@@ -1,63 +1,235 @@
 package app.freesail.tv.ui
 
-import app.freesail.tv.R
-import app.freesail.tv.util.t
-import app.freesail.tv.util.tn
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
+import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.Surface
+import androidx.tv.material3.Tab
+import androidx.tv.material3.TabDefaults
+import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
+import app.freesail.tv.BuildConfig
+import app.freesail.tv.R
 import app.freesail.tv.util.formatCount
+import app.freesail.tv.util.resolveStorageUrl
+import app.freesail.tv.util.t
+import app.freesail.tv.util.tn
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.yield
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
-val CardShape = RoundedCornerShape(22.px)
+/** Subtle colored ambient glow around focused TV cards (inspired by Aperture FocusGlow). */
+@Composable
+fun Modifier.fsFocusGlow(
+    isFocused: Boolean,
+    shape: Shape = FsShapes.Card,
+    color: Color = FsColors.Accent,
+): Modifier {
+    val progress by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = if (isFocused) FsMotion.focusGlowEnter() else FsMotion.focusGlowExit(),
+        label = "fsFocusGlow",
+    )
+    if (progress <= 0.01f) return this
+    val glow = color.copy(alpha = 0.42f * progress)
+    return shadow(
+        elevation = 16.dp * progress,
+        shape = shape,
+        clip = false,
+        ambientColor = glow,
+        spotColor = glow,
+    )
+}
 
 /**
- * The one focusable building block. Focus = 2dp accent border + scale
- * (1.05 per SPEC §7; full-width list rows use 1.0, as in the leaderboard design).
+ * Material 3 Expressive wavy linear progress indicator.
+ * Renders an animated sine-wave active segment for both determinate (`progress != null`)
+ * and indeterminate (`progress == null`) progress states.
  */
 @Composable
-fun GlassSurface(
+fun FsWavyProgressIndicator(
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    color: Color = FsColors.Accent,
+    trackColor: Color = FsColors.SurfaceContainerHighest,
+    strokeWidth: Dp = 4.dp,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "wavy")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "wavePhase",
+    )
+    val slideFraction by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FsMotion.Emphasized), RepeatMode.Restart),
+        label = "slideFrac",
+    )
+
+    Canvas(modifier.fillMaxWidth().height(12.dp)) {
+        val strokePx = strokeWidth.toPx()
+        val cy = size.height / 2f
+        val padX = strokePx / 2f
+        val usableWidth = (size.width - strokePx).coerceAtLeast(1f)
+        val amplitudePx = ((size.height - strokePx) * 0.45f).coerceAtMost(3.2.dp.toPx())
+        val wavelengthPx = 20.dp.toPx()
+        val gapPx = 5.dp.toPx()
+
+        fun drawWave(startX: Float, endX: Float) {
+            val len = endX - startX
+            if (len <= 1f) return
+            val path = Path()
+            val step = 2.5f
+            var x = startX
+            var first = true
+            while (true) {
+                val clampedX = x.coerceAtMost(endX)
+                val edgeT = ((clampedX - startX) / 14f).coerceAtMost((endX - clampedX) / 14f).coerceIn(0f, 1f)
+                val angle = (clampedX / wavelengthPx) * (2f * PI).toFloat() - wavePhase
+                val y = cy + sin(angle) * amplitudePx * edgeT
+                if (first) {
+                    path.moveTo(clampedX, y)
+                    first = false
+                } else {
+                    path.lineTo(clampedX, y)
+                }
+                if (clampedX >= endX) break
+                x += step
+            }
+            drawPath(path, color = color, style = Stroke(width = strokePx, cap = StrokeCap.Round))
+        }
+
+        if (progress != null) {
+            val clamped = progress.coerceIn(0f, 1f)
+            val activeEnd = padX + usableWidth * clamped
+            if (clamped > 0.01f) drawWave(padX, activeEnd)
+            val trackStart = if (clamped > 0.01f) (activeEnd + gapPx).coerceAtMost(padX + usableWidth) else padX
+            if (trackStart < padX + usableWidth) {
+                drawLine(trackColor, Offset(trackStart, cy), Offset(padX + usableWidth, cy), strokePx, StrokeCap.Round)
+            }
+        } else {
+            drawLine(trackColor, Offset(padX, cy), Offset(padX + usableWidth, cy), strokePx, StrokeCap.Round)
+            val segW = usableWidth * 0.36f
+            val travel = usableWidth + segW
+            val rawStart = padX - segW + travel * slideFraction
+            val activeStart = rawStart.coerceIn(padX, padX + usableWidth)
+            val activeEnd = (rawStart + segW).coerceIn(padX, padX + usableWidth)
+            if (activeEnd > activeStart + 2f) drawWave(activeStart, activeEnd)
+        }
+    }
+}
+
+val CardShape = FsShapes.Card
+
+/**
+ * Tonal M3 focusable surface with clean hierarchy: no resting grey outline,
+ * tonal elevation + 2dp focus border + smooth scale on focus.
+ */
+@Composable
+fun TonalSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = CardShape,
-    container: Color = FsColors.Glass,
-    focusedContainer: Color = FsColors.GlassFocused,
-    border: Color = FsColors.GlassBorder,
-    borderWidth: Dp = 1.dp,
-    focusedBorder: Color = FsColors.Accent,
-    focusedScale: Float = 1.05f,
+    shape: Shape = FsShapes.Card,
+    container: Color = FsColors.SurfaceContainerLow,
+    focusedContainer: Color = FsColors.SurfaceContainerHigh,
+    border: Border = Border.None,
+    focusedBorder: Color = if (container == FsColors.Accent) FsColors.FocusRingOnAccent else FsColors.Accent,
+    focusedScale: Float = 1.04f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Surface(
@@ -72,21 +244,27 @@ fun GlassSurface(
             focusedContentColor = FsColors.Text,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(borderWidth, border), shape = shape),
+            border = border,
             focusedBorder = Border(BorderStroke(2.dp, focusedBorder), shape = shape),
+            pressedBorder = Border(BorderStroke(2.dp, focusedBorder), shape = shape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
         content = content,
     )
 }
 
-/** Non-focusable glass panel. */
-fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.Glass, border: Color = FsColors.GlassBorder): Modifier =
-    this.clip(shape).background(fill).border(1.dp, border, shape)
+/** Non-focusable tonal M3 container (opaque tonal step without resting grey borders). */
+fun Modifier.tonalCard(
+    shape: Shape = FsShapes.Card,
+    fill: Color = FsColors.SurfaceContainer,
+): Modifier = this.clip(shape).background(fill)
 
 enum class ButtonKind { Primary, Secondary, Ghost }
 
-/** Buttons from the designs: 14px corners, 14px vertical padding, 16px text. */
+/**
+ * Native TV Material 3 action button wrapper (`Button` / `OutlinedButton`)
+ * supporting optional leading icons, selected state, and destructive styling.
+ */
 @Composable
 fun FsButton(
     text: String,
@@ -95,34 +273,154 @@ fun FsButton(
     primary: Boolean = false,
     kind: ButtonKind = if (primary) ButtonKind.Primary else ButtonKind.Secondary,
     enabled: Boolean = true,
-    sizePx: Int = 16,
-    padH: Int = if (kind == ButtonKind.Primary) 30 else 24,
+    selected: Boolean = false,
+    destructive: Boolean = false,
+    compact: Boolean = false,
+    selectedAccent: Color = FsColors.Accent,
+    icon: ImageVector? = null,
+    sizePx: Int = if (compact) 14 else 16,
+    padH: Int = if (compact) 18 else if (kind == ButtonKind.Primary) 28 else 24,
 ) {
-    val fill: Color; val border: Color; val color: Color; val weight: Int
-    when {
-        !enabled -> { fill = FsColors.Control; border = FsColors.ControlBorder; color = FsColors.TextFaint; weight = 600 }
-        kind == ButtonKind.Primary -> { fill = FsColors.Accent; border = FsColors.Accent; color = FsColors.OnAccent; weight = 700 }
-        kind == ButtonKind.Secondary -> { fill = FsColors.Control; border = FsColors.ControlBorder; color = FsColors.Text; weight = 600 }
-        else -> { fill = Color.Transparent; border = FsColors.ControlBorder; color = FsColors.TextNav; weight = 500 }
+    val contentPad = PaddingValues(horizontal = padH.px, vertical = if (compact) 10.px else 14.px)
+    val sizedModifier = modifier.heightIn(min = if (compact) 40.px else 48.px)
+
+    if (kind == ButtonKind.Ghost && !selected && !destructive && enabled) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = sizedModifier,
+            shape = OutlinedButtonDefaults.shape(FsShapes.Button),
+            colors = OutlinedButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = FsColors.TextNav,
+                focusedContainerColor = FsColors.SurfaceContainerHigh,
+                focusedContentColor = FsColors.Text,
+            ),
+            border = OutlinedButtonDefaults.border(
+                border = Border(BorderStroke(1.dp, FsColors.Outline), shape = FsShapes.Button),
+                focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Button),
+            ),
+            scale = OutlinedButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.96f),
+            contentPadding = contentPad,
+        ) {
+            ButtonBody(text, icon, sizePx, 500, compact)
+        }
+        return
     }
-    GlassSurface(
+
+    val targetContainer: Color
+    val targetContent: Color
+    val targetFocusedContainer: Color
+    val targetFocusedContent: Color
+    val focusedBorderColor: Color
+    val weight: Int
+
+    when {
+        !enabled -> {
+            targetContainer = FsColors.SurfaceContainer
+            targetContent = FsColors.TextFaint
+            targetFocusedContainer = FsColors.SurfaceContainer
+            targetFocusedContent = FsColors.TextFaint
+            focusedBorderColor = FsColors.Outline
+            weight = 600
+        }
+        destructive -> {
+            targetContainer = FsColors.DestructiveContainer
+            targetContent = FsColors.OnDestructiveContainer
+            targetFocusedContainer = FsColors.Destructive
+            targetFocusedContent = FsColors.Background
+            focusedBorderColor = FsColors.FocusRingOnAccent
+            weight = 600
+        }
+        selected -> {
+            val isDefaultAccent = selectedAccent == FsColors.Accent
+            targetContainer = if (isDefaultAccent) FsColors.PrimaryContainer else selectedAccent.copy(alpha = 0.20f)
+            targetContent = if (isDefaultAccent) FsColors.OnPrimaryContainer else selectedAccent
+            targetFocusedContainer = selectedAccent
+            targetFocusedContent = FsColors.OnAccent
+            focusedBorderColor = FsColors.FocusRingOnAccent
+            weight = 700
+        }
+        kind == ButtonKind.Primary -> {
+            targetContainer = FsColors.Accent
+            targetContent = FsColors.OnAccent
+            targetFocusedContainer = FsColors.Accent
+            targetFocusedContent = FsColors.OnAccent
+            focusedBorderColor = FsColors.FocusRingOnAccent
+            weight = 700
+        }
+        else -> {
+            targetContainer = FsColors.SurfaceContainerHigh
+            targetContent = FsColors.Text
+            targetFocusedContainer = FsColors.SurfaceContainerHighest
+            targetFocusedContent = FsColors.Text
+            focusedBorderColor = FsColors.Accent
+            weight = 600
+        }
+    }
+
+    val container by animateColorAsState(targetContainer, FsMotion.effects(), label = "m3BtnBg")
+    val content by animateColorAsState(targetContent, FsMotion.effects(), label = "m3BtnFg")
+    val focusedContainer by animateColorAsState(targetFocusedContainer, FsMotion.effects(), label = "m3BtnFocusBg")
+    val focusedContent by animateColorAsState(targetFocusedContent, FsMotion.effects(), label = "m3BtnFocusFg")
+
+    Button(
         onClick = { if (enabled) onClick() },
-        modifier = modifier,
-        shape = RoundedCornerShape(14.px),
-        container = fill,
-        focusedContainer = if (kind == ButtonKind.Primary && enabled) fill else FsColors.GlassFocused,
-        border = border,
-        // A blue ring on a blue button can't be seen: primary buttons get a white one.
-        focusedBorder = if (kind == ButtonKind.Primary && enabled) Color.White else FsColors.Accent,
+        modifier = sizedModifier,
+        shape = ButtonDefaults.shape(FsShapes.Button),
+        colors = ButtonDefaults.colors(
+            containerColor = container,
+            contentColor = content,
+            focusedContainerColor = focusedContainer,
+            focusedContentColor = focusedContent,
+        ),
+        border = ButtonDefaults.border(
+            border = Border.None,
+            focusedBorder = Border(BorderStroke(2.dp, focusedBorderColor), shape = FsShapes.Button),
+        ),
+        scale = ButtonDefaults.scale(focusedScale = if (enabled) 1.05f else 1.0f, pressedScale = 0.96f),
+        contentPadding = contentPad,
     ) {
-        Text(
-            text, style = inter(sizePx, weight, color), maxLines = 1,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = padH.px, vertical = 14.px),
-        )
+        ButtonBody(text, icon, sizePx, weight, compact)
     }
 }
 
-// Letter tiles for apps without an icon, in the designs' tile colors.
+@Composable
+private fun RowScope.ButtonBody(text: String, icon: ImageVector?, sizePx: Int, weight: Int, compact: Boolean) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 17.px else 20.px))
+        Spacer(Modifier.width(if (compact) 7.px else 10.px))
+    }
+    Text(
+        text = text,
+        style = inter(sizePx, weight, color = Color.Unspecified),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** Reusable FreeSail sails mark + two-tone wordmark ("Free" white, "Sail" #3D9BFF). */
+@Composable
+fun FreeSailBrandMark(
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 34.px,
+    iconRadius: Dp = 10.px,
+    textSizePx: Int = 18,
+    textWeight: Int = 600,
+    gap: Dp = 10.px,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Image(
+            painter = painterResource(R.drawable.fs_sails),
+            contentDescription = null,
+            modifier = Modifier.size(iconSize).clip(RoundedCornerShape(iconRadius)).background(Color.Black),
+        )
+        Row {
+            Text("Free", style = grotesk(textSizePx, textWeight))
+            Text("Sail", style = grotesk(textSizePx, textWeight, FsColors.Accent))
+        }
+    }
+}
+
 private val TILE_COLORS = listOf(
     Color(0xFFE5484D) to Color.White, Color(0xFF3B82F6) to Color.White, Color(0xFF8B5CF6) to Color.White,
     Color(0xFFF59E0B) to Color(0xFF2A1700), Color(0xFF14B8A6) to Color(0xFF03211D),
@@ -142,182 +440,504 @@ fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier,
     }
 }
 
-@Composable
-fun Heart(sizePx: Int, color: Color = FsColors.Accent) =
-    Text("♥︎", style = inter(sizePx, 600, color)) // text-style heart, not the red emoji
-
-/** "♥ 4,812 likes" in accent. */
+/** "♥ 4,812 likes" with Material icon. */
 @Composable
 fun Likes(count: Int, sizePx: Int = 15) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
-        Heart(sizePx)
+        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size((sizePx + 1).px))
         Text(tn(R.plurals.count_likes, count), style = inter(sizePx, 600, FsColors.Accent))
     }
 }
 
 fun workingColor(pct: Double) = if (pct >= 50) FsColors.Working else FsColors.Broken
 
-/** "● 96% working" (green/red only here, SPEC §7). */
+/** Working/broken indicator with Material icon (green/red strictly here, SPEC §7). */
 @Composable
 fun WorkingDot(pct: Double?, sizePx: Int = 15) {
-    if (pct == null) { Text(t(R.string.not_enough_reports_yet), style = inter(sizePx, 400, FsColors.TextFaint)); return }
+    if (pct == null) {
+        Text(t(R.string.not_enough_reports_yet), style = inter(sizePx, 400, FsColors.TextFaint))
+        return
+    }
+    val ok = pct >= 50
     val c = workingColor(pct)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
-        Box(Modifier.size(8.px).clip(CircleShape).background(c))
+        Icon(
+            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = c,
+            modifier = Modifier.size((sizePx + 1).px),
+        )
         Text(t(R.string.pct_working, pct.toInt()), style = inter(sizePx, 600, c))
     }
 }
 
-/** Tinted pill, leaderboard rows. */
+/** Tonal pill badge for leaderboard rows. */
 @Composable
 fun WorkingChip(pct: Double?) {
-    if (pct == null) { Text(t(R.string.no_reports_short), style = inter(13, 500, FsColors.TextFaint)); return }
+    if (pct == null) {
+        Text(t(R.string.no_reports_short), style = inter(13, 500, FsColors.TextFaint))
+        return
+    }
+    val ok = pct >= 50
     val c = workingColor(pct)
-    Text(
-        t(R.string.pct_working, pct.toInt()), style = inter(13, 600, c),
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.px, vertical = 6.px),
-    )
-}
-
-/** Green/red split bar. [single] draws one colored bar on a faint track (home tiles). */
-@Composable
-fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single: Boolean = false) {
-    Row(modifier.fillMaxWidth().height(heightPx.px).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))) {
-        if (pct == null) return@Row
-        val w = (pct / 100).toFloat().coerceIn(0f, 1f)
-        if (w > 0f) Box(Modifier.weight(w).fillMaxHeight().background(if (single) workingColor(pct) else FsColors.Working))
-        if (w < 1f) Box(Modifier.weight(1f - w).fillMaxHeight().background(if (single) Color.Transparent else FsColors.Broken))
+    val bg = if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer
+    Row(
+        Modifier.clip(FsShapes.Pill).background(bg).padding(horizontal = 10.px, vertical = 5.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.px),
+    ) {
+        Icon(
+            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = c,
+            modifier = Modifier.size(14.px),
+        )
+        Text(t(R.string.pct_working, pct.toInt()), style = inter(13, 600, c))
     }
 }
 
-/** "Code 40271". */
+/** Tonal pill status badge (with optional icon) for My Apps & Setup status. */
+@Composable
+fun FsStatusBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    Row(
+        modifier = modifier.clip(FsShapes.Pill).background(containerColor).padding(horizontal = 12.px, vertical = 6.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.px),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.px))
+        }
+        Text(text = text, style = inter(13, 600, contentColor), maxLines = 1)
+    }
+}
+
+/** Green/red split bar with smooth spring fill. */
+@Composable
+fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single: Boolean = false) {
+    val targetFraction = if (pct == null) 0f else (pct / 100.0).toFloat().coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(targetValue = targetFraction, animationSpec = FsMotion.spatial(), label = "splitBar")
+    Row(modifier.fillMaxWidth().height(heightPx.px).clip(FsShapes.Pill).background(FsColors.Track)) {
+        if (pct == null) return@Row
+        if (animatedFraction > 0.001f) {
+            Box(Modifier.weight(animatedFraction).fillMaxHeight().background(if (single) workingColor(pct) else FsColors.Working))
+        }
+        val rem = 1f - animatedFraction
+        if (rem > 0.001f) {
+            Box(Modifier.weight(rem).fillMaxHeight().background(if (single) Color.Transparent else FsColors.Broken))
+        }
+    }
+}
+
+/** "# Code 40271" with Material tag icon. */
 @Composable
 fun CodeText(code: String?, sizePx: Int = 15) {
     if (code == null) return
-    Row {
-        Text(t(R.string.code_label) + " ", style = inter(sizePx, 400, FsColors.TextDim))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
+        Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(sizePx.px))
         Text(code, style = inter(sizePx, 700).copy(letterSpacing = 0.06.em))
     }
 }
 
-/** Home "Most liked" tile and Browse grid tile. */
+/** Borderless tonal M3 app tile for Home "Most liked" and Browse/Categories grids. */
 @Composable
 fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GlassSurface(onClick, modifier, shape = RoundedCornerShape(20.px)) {
+    TonalSurface(onClick, modifier, shape = FsShapes.Tile) {
         Column(Modifier.padding(14.px), verticalArrangement = Arrangement.spacedBy(8.px)) {
             AppIcon(icon, name, 48.px, radius = 14.px)
             Text(name, style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatCount(likes), style = inter(13, 600, FsColors.Accent))
-                Text(pct?.let { "${it.toInt()}%" } ?: "–", style = inter(13, 400, pct?.let(::workingColor) ?: FsColors.TextFaint))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(13.px))
+                    Text(formatCount(likes), style = inter(13, 600, FsColors.Accent))
+                }
+                Text(pct?.let { "${it.toInt()}%" } ?: "–", style = inter(13, 500, pct?.let(::workingColor) ?: FsColors.TextFaint))
             }
             SplitBar(pct, 4, single = true)
         }
     }
 }
 
-/** Top bar: logo left, floating pill nav centered (SPEC §7). */
-enum class Tab(@StringRes val label: Int) {
-    Home(R.string.tab_home), Leaderboard(R.string.tab_leaderboard), Browse(R.string.tab_browse),
-    Categories(R.string.tab_categories), Code(R.string.tab_code), MyApps(R.string.tab_myapps),
-}
-
+/**
+ * Aperture / Play Store style 16:9 banner card with title & metadata cleanly underneath.
+ * Uses cover artwork when available, falling back to an icon-tinted expressive tonal banner.
+ */
 @Composable
-fun TopBar(
-    current: Tab?, onSelect: (Tab) -> Unit,
-    onPost: () -> Unit, postSelected: Boolean,
-    onSettings: () -> Unit, settingsSelected: Boolean, updateReady: Boolean,
+fun AppBannerCard(
+    name: String,
+    developer: String,
+    icon: String?,
+    cover: String?,
+    likes: Int,
+    pct: Double?,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
-    val downTarget = LocalDownTarget.current
-    // Down from anywhere in the bar goes to the page's main button, if it has one.
-    Box(modifier.fillMaxWidth().height(48.px).focusProperties { downTarget.value?.let { down = it } }) {
-        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
-            // Brand sails icon (docs/brand), in the design's 34px rounded square.
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(app.freesail.tv.R.drawable.fs_sails),
-                contentDescription = null,
-                modifier = Modifier.size(34.px).clip(RoundedCornerShape(10.px)),
-            )
-            Row {
-                Text("Free", style = grotesk(18, 600))
-                Text("Sail", style = grotesk(18, 600, FsColors.Accent))
-            }
-        }
-        Row(
-            Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), FsColors.Control).padding(5.px),
-            horizontalArrangement = Arrangement.spacedBy(4.px),
+    var isFocused by remember { mutableStateOf(false) }
+    val resolvedCover = remember(cover) { resolveStorageUrl(cover, BuildConfig.SUPABASE_URL) }
+    val (brandTint, _) = remember(name) { tileColors(name) }
+
+    Column(
+        modifier = modifier.graphicsLayer { clip = false },
+        verticalArrangement = Arrangement.spacedBy(10.px),
+    ) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .fsFocusGlow(isFocused, FsShapes.Card)
+                .onFocusChanged { isFocused = it.isFocused },
+            shape = ClickableSurfaceDefaults.shape(FsShapes.Card),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = FsColors.SurfaceContainerLow,
+                focusedContainerColor = FsColors.SurfaceContainerHigh,
+                pressedContainerColor = FsColors.SurfaceContainerHigh,
+                contentColor = FsColors.Text,
+                focusedContentColor = FsColors.Text,
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = Border.None,
+                focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Card),
+                pressedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Card),
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.97f),
         ) {
-            Tab.entries.forEach { tab ->
-                val selected = tab == current
-                GlassSurface(
-                    onClick = { onSelect(tab) },
-                    shape = RoundedCornerShape(50),
-                    container = if (selected) FsColors.Text else Color.Transparent,
-                    focusedContainer = if (selected) FsColors.Text else FsColors.GlassFocused,
-                    border = Color.Transparent,
-                ) {
-                    Text(
-                        t(tab.label),
-                        style = inter(14, if (selected) 600 else 500, if (selected) FsColors.Background else FsColors.TextNav),
-                        modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
+            Box(Modifier.fillMaxSize()) {
+                if (resolvedCover != null) {
+                    AsyncImage(
+                        model = resolvedCover,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.35f to Color.Transparent,
+                                    1.0f to FsColors.Background.copy(alpha = 0.82f),
+                                ),
+                            ),
+                    )
+                    AppIcon(
+                        url = icon,
+                        name = name,
+                        size = 38.px,
+                        radius = 10.px,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.px),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        lerp(FsColors.SurfaceContainer, brandTint, 0.28f),
+                                        FsColors.SurfaceContainerLow,
+                                    ),
+                                ),
+                            ),
+                    )
+                    AppIcon(
+                        url = icon,
+                        name = name,
+                        size = 136.px,
+                        radius = 36.px,
+                        modifier = Modifier.align(Alignment.CenterEnd).offset(x = 20.px).alpha(0.14f),
+                    )
+                    AppIcon(
+                        url = icon,
+                        name = name,
+                        size = 56.px,
+                        radius = 16.px,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(14.px),
+                    )
+                }
+
+                if (pct != null) {
+                    val ok = pct >= 50
+                    Row(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.px)
+                            .clip(FsShapes.Pill)
+                            .background(if (ok) FsColors.WorkingContainer.copy(alpha = 0.92f) else FsColors.BrokenContainer.copy(alpha = 0.92f))
+                            .padding(horizontal = 8.px, vertical = 4.px),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.px),
+                    ) {
+                        Icon(
+                            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = workingColor(pct),
+                            modifier = Modifier.size(12.px),
+                        )
+                        Text("${pct.toInt()}%", style = inter(11, 700, workingColor(pct)))
+                    }
                 }
             }
         }
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
-        // Settings: a quiet pill that turns accent-outlined when FreeSail has an update.
-        GlassSurface(
-            onClick = onSettings,
-            shape = RoundedCornerShape(50),
-            container = if (settingsSelected) FsColors.Text else FsColors.Control,
-            focusedContainer = if (settingsSelected) FsColors.Text else FsColors.GlassFocused,
-            border = if (updateReady && !settingsSelected) FsColors.Accent else FsColors.ControlBorder,
-        ) {
+
+        Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(2.px)) {
             Text(
-                t(if (updateReady) R.string.nav_update else R.string.nav_settings),
-                style = inter(14, 600, when {
-                    settingsSelected -> FsColors.Background
-                    updateReady -> FsColors.Accent
-                    else -> FsColors.TextNav
-                }),
-                modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
+                text = name,
+                style = inter(15, 600, if (isFocused) Color.White else FsColors.Text),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        // Design 4: accent pill on the right. Outlined while its screen is open.
-        GlassSurface(
-            onClick = onPost,
-            shape = RoundedCornerShape(50),
-            container = if (postSelected) Color.Transparent else FsColors.Accent,
-            focusedContainer = if (postSelected) FsColors.GlassFocused else FsColors.Accent,
-            border = if (postSelected) FsColors.Accent else Color.Transparent,
-        ) {
-            Text(
-                t(R.string.nav_post),
-                style = inter(14, 700, if (postSelected) FsColors.Accent else FsColors.OnAccent),
-                modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
-            )
-        }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.px),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = developer.ifBlank { " " },
+                    style = inter(13, 400, FsColors.TextDim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(12.px))
+                    Text(formatCount(likes), style = inter(12, 600, FsColors.Accent))
+                }
+            }
         }
     }
 }
 
-/** Segmented pill control (leaderboard periods). */
+/** Top navigation tabs — Play Store layout, clean text labels, focus-to-switch. */
+enum class Tab(@StringRes val label: Int) {
+    Home(R.string.tab_home),
+    Apps(R.string.tab_apps),
+    Charts(R.string.tab_leaderboard),
+    MyApps(R.string.tab_myapps),
+}
+
+/**
+ * Play Store inspired TopBar built on native [TabRow] + [Tab] + animated [FsPillIndicator].
+ * Focus moves seamlessly between text tabs and switches active pages immediately.
+ */
+@Composable
+fun TopBar(
+    current: Tab?,
+    onSelect: (Tab) -> Unit,
+    onCode: () -> Unit,
+    codeSelected: Boolean,
+    onPost: () -> Unit,
+    postSelected: Boolean,
+    onSettings: () -> Unit,
+    settingsSelected: Boolean,
+    updateReady: Boolean,
+    overlay: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val downTarget = LocalDownTarget.current
+    val trackFill = if (overlay) FsColors.Background.copy(alpha = 0.64f) else FsColors.SurfaceContainer
+    val inactiveTabFill = if (overlay) FsColors.PrimaryContainer.copy(alpha = 0.90f) else FsColors.PrimaryContainer
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(60.px)
+            .focusProperties { downTarget.value?.let { down = it } },
+    ) {
+        FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
+
+        val selectedIdx = current?.ordinal ?: 0
+        var focusedTabIndex by remember { mutableIntStateOf(0) }
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .tonalCard(FsShapes.Pill, trackFill)
+                .padding(horizontal = 6.px, vertical = 5.px),
+        ) {
+            TabRow(
+                selectedTabIndex = selectedIdx,
+                separator = { Spacer(Modifier.width(4.px)) },
+                indicator = { tabPositions, doesTabRowHaveFocus ->
+                    val indicatorIdx = if (current != null) selectedIdx else if (doesTabRowHaveFocus) focusedTabIndex else -1
+                    if (indicatorIdx >= 0) {
+                        tabPositions.getOrNull(indicatorIdx)?.let { pos ->
+                            FsPillIndicator(
+                                currentTabPosition = pos,
+                                doesTabRowHaveFocus = doesTabRowHaveFocus,
+                                activeColor = FsColors.Text,
+                                inactiveColor = inactiveTabFill,
+                            )
+                        }
+                    }
+                },
+            ) {
+                val upTarget = LocalTopBarFocus.current
+                Tab.entries.forEach { tab ->
+                    val selected = tab == current
+                    Tab(
+                        selected = selected,
+                        onFocus = {
+                            focusedTabIndex = tab.ordinal
+                            if (current != null && current != tab) onSelect(tab)
+                        },
+                        onClick = { onSelect(tab) },
+                        modifier = Modifier
+                            .then(if (selected && upTarget != null) Modifier.focusRequester(upTarget) else Modifier)
+                            .focusProperties { downTarget.value?.let { down = it } },
+                        colors = TabDefaults.pillIndicatorTabColors(
+                            contentColor = FsColors.TextNav,
+                            inactiveContentColor = FsColors.TextNav,
+                            selectedContentColor = FsColors.OnPrimaryContainer,
+                            focusedContentColor = FsColors.Background,
+                            focusedSelectedContentColor = FsColors.Background,
+                        ),
+                    ) {
+                        Text(
+                            text = t(tab.label),
+                            style = inter(15, if (selected) 600 else 500, Color.Unspecified),
+                            modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            Modifier.align(Alignment.CenterEnd),
+            horizontalArrangement = Arrangement.spacedBy(10.px),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FsButton(
+                text = t(R.string.tab_code),
+                onClick = onCode,
+                modifier = Modifier.focusProperties { downTarget.value?.let { down = it } },
+                kind = ButtonKind.Secondary,
+                selected = codeSelected,
+                compact = true,
+                icon = Icons.Rounded.Dialpad,
+                sizePx = 14,
+                padH = 16,
+            )
+
+            Box {
+                IconButton(
+                    onClick = onSettings,
+                    modifier = Modifier.size(44.px).focusProperties { downTarget.value?.let { down = it } },
+                    shape = IconButtonDefaults.shape(CircleShape),
+                    colors = IconButtonDefaults.colors(
+                        containerColor = if (settingsSelected) FsColors.PrimaryContainer else trackFill,
+                        contentColor = if (settingsSelected) FsColors.OnPrimaryContainer else FsColors.TextNav,
+                        focusedContainerColor = FsColors.Text,
+                        focusedContentColor = FsColors.Background,
+                    ),
+                    border = IconButtonDefaults.border(
+                        border = if (updateReady && !settingsSelected) Border(BorderStroke(1.5.dp, FsColors.Accent), shape = CircleShape) else Border.None,
+                        focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = CircleShape),
+                    ),
+                    scale = IconButtonDefaults.scale(focusedScale = 1.06f),
+                ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = t(R.string.nav_settings), modifier = Modifier.size(20.px))
+                }
+                if (updateReady) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.px)
+                            .size(9.px)
+                            .clip(CircleShape)
+                            .background(FsColors.Accent),
+                    )
+                }
+            }
+
+            FsButton(
+                text = t(R.string.nav_post),
+                onClick = onPost,
+                modifier = Modifier.focusProperties { downTarget.value?.let { down = it } },
+                kind = ButtonKind.Primary,
+                selected = postSelected,
+                compact = true,
+                icon = Icons.Rounded.Add,
+                sizePx = 14,
+                padH = 18,
+            )
+        }
+    }
+}
+
+/** Expressive spring pill indicator so tab focus glides cleanly without lag. */
+@Composable
+private fun FsPillIndicator(
+    currentTabPosition: DpRect,
+    doesTabRowHaveFocus: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+) {
+    val width by animateDpAsState(currentTabPosition.width, FsMotion.pillSpring(), label = "pillW")
+    val leftOffset by animateDpAsState(currentTabPosition.left, FsMotion.pillSpring(), label = "pillL")
+    val pillColor by animateColorAsState(if (doesTabRowHaveFocus) activeColor else inactiveColor, tween(110), label = "pillC")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .wrapContentSize(Alignment.BottomStart)
+            .offset { IntOffset(x = leftOffset.roundToPx(), y = currentTabPosition.top.roundToPx()) }
+            .width(width)
+            .height(currentTabPosition.height)
+            .background(color = pillColor, shape = FsShapes.Pill)
+            .zIndex(-1f),
+    )
+}
+
+/** Native M3 pill TabRow for segmented selections (e.g. Charts period filter), switching on focus. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.glass(RoundedCornerShape(50), FsColors.Control).padding(4.px), horizontalArrangement = Arrangement.spacedBy(4.px)) {
-        options.forEach { o ->
-            val on = o == selected
-            GlassSurface(
-                onClick = { onSelect(o) }, shape = RoundedCornerShape(50),
-                container = if (on) FsColors.Accent else Color.Transparent,
-                focusedContainer = if (on) FsColors.Accent else FsColors.GlassFocused,
-                border = Color.Transparent,
-            ) {
-                Text(
-                    label(o), style = inter(13, if (on) 700 else 500, if (on) FsColors.OnAccent else FsColors.TextNav),
-                    modifier = Modifier.padding(horizontal = 16.px, vertical = 8.px),
-                )
+    val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
+    Box(
+        Modifier
+            .tonalCard(FsShapes.Pill, FsColors.SurfaceContainer)
+            .padding(horizontal = 5.px, vertical = 4.px),
+    ) {
+        TabRow(
+            selectedTabIndex = selectedIdx,
+            separator = { Spacer(Modifier.width(4.px)) },
+            indicator = { tabPositions, doesTabRowHaveFocus ->
+                tabPositions.getOrNull(selectedIdx)?.let { pos ->
+                    FsPillIndicator(
+                        currentTabPosition = pos,
+                        doesTabRowHaveFocus = doesTabRowHaveFocus,
+                        activeColor = FsColors.Accent,
+                        inactiveColor = FsColors.PrimaryContainer,
+                    )
+                }
+            },
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Tab(
+                    selected = isSelected,
+                    onFocus = { onSelect(option) },
+                    onClick = { onSelect(option) },
+                    colors = TabDefaults.pillIndicatorTabColors(
+                        contentColor = FsColors.TextNav,
+                        inactiveContentColor = FsColors.TextNav,
+                        selectedContentColor = FsColors.OnPrimaryContainer,
+                        focusedContentColor = FsColors.OnAccent,
+                        focusedSelectedContentColor = FsColors.OnAccent,
+                    ),
+                ) {
+                    Text(
+                        label(option),
+                        style = inter(13, if (isSelected) 700 else 500, Color.Unspecified),
+                        modifier = Modifier.padding(horizontal = 14.px, vertical = 7.px),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -325,27 +945,107 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 
 @Composable
 fun Message(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(48.px), contentAlignment = Alignment.Center) {
         Text(text, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/**
- * Focus return after Back. Opening an app stores its id here; when the list
- * underneath is shown again, the tile/row with that id takes focus once.
- * (Screens are rebuilt on Back, so without this focus lands on the nav.)
- */
-val LocalReturnFocus = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableStateOf<String?>(null) }
+/** Subtle tonal skeleton pulse for loading states. */
+@Composable
+fun FsSkeletonBox(modifier: Modifier = Modifier, shape: Shape = FsShapes.Media) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FsMotion.Emphasized),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonPulse",
+    )
+    val color = lerp(FsColors.SkeletonBase, FsColors.SkeletonHighlight, pulse)
+    Box(modifier.clip(shape).background(color))
+}
 
-/** Where Down from the top bar lands: set by a page's main button, null to go by position. */
-val LocalDownTarget = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.focus.FocusRequester?>(null) }
+@Composable
+fun FsLoadingGrid(columns: Int, count: Int, itemHeight: Dp = 152.px, modifier: Modifier = Modifier) {
+    val rows = (count + columns - 1) / columns
+    Column(modifier.fillMaxWidth().padding(horizontal = FsSpacing.FocusSafePadding, vertical = 10.px), verticalArrangement = Arrangement.spacedBy(22.px)) {
+        FsWavyProgressIndicator(Modifier.width(180.px))
+        repeat(rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                repeat(columns) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
+                        FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = FsShapes.Card)
+                        FsSkeletonBox(Modifier.width(140.px).height(16.px), shape = FsShapes.Small)
+                        FsSkeletonBox(Modifier.width(96.px).height(12.px), shape = FsShapes.Small)
+                    }
+                }
+            }
+        }
+    }
+}
 
-/** Marks the page's main button, where Down from the top bar lands. */
+@Composable
+fun FsLoadingList(count: Int, itemHeight: Dp = 76.px, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 4.px, vertical = 8.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
+        FsWavyProgressIndicator(Modifier.width(180.px))
+        repeat(count) {
+            FsSkeletonBox(Modifier.fillMaxWidth().height(itemHeight), shape = FsShapes.Tile)
+        }
+    }
+}
+
+/** Shared modal dialog shell using M3 high tonal surface (no harsh border). */
+@Composable
+fun FsDialogShell(
+    onDismissRequest: () -> Unit,
+    width: Dp = 980.px,
+    content: @Composable RowScope.() -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, FsMotion.fastEffects(), label = "dialogAlpha")
+    val scale by animateFloatAsState(if (visible) 1f else 0.96f, FsMotion.spatial(), label = "dialogScale")
+
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(FsColors.Scrim.copy(alpha = 0.78f * alpha)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier
+                    .width(width)
+                    .graphicsLayer {
+                        this.alpha = alpha
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .tonalCard(FsShapes.Dialog, FsColors.SurfaceContainer)
+                    .padding(40.px),
+                horizontalArrangement = Arrangement.spacedBy(40.px),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
+val LocalReturnFocus = staticCompositionLocalOf { mutableStateOf<String?>(null) }
+val LocalDownTarget = staticCompositionLocalOf { mutableStateOf<FocusRequester?>(null) }
+val LocalTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
+
+@Composable
+fun Modifier.upToTopBar(): Modifier {
+    val upTarget = LocalTopBarFocus.current ?: return this
+    return this.focusProperties { up = upTarget }
+}
+
 @Composable
 fun Modifier.topBarDownTarget(): Modifier {
     val target = LocalDownTarget.current
-    val requester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.DisposableEffect(target, requester) {
+    val requester = remember { FocusRequester() }
+    DisposableEffect(target, requester) {
         target.value = requester
         onDispose { if (target.value === requester) target.value = null }
     }
@@ -355,10 +1055,10 @@ fun Modifier.topBarDownTarget(): Modifier {
 @Composable
 fun Modifier.returnFocusTarget(key: String): Modifier {
     val target = LocalReturnFocus.current
-    val requester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(target.value) {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(target.value) {
         if (target.value == key) {
-            kotlinx.coroutines.yield() // let the item finish laying out first
+            yield()
             if (runCatching { requester.requestFocus() }.isSuccess) target.value = null
         }
     }
