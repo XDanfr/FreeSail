@@ -1,5 +1,7 @@
 <resources>
     <string name="lang_tag">de</string>
+    <string name="tab_apps">Apps</string>
+    <string name="filter_all">Alle</string>
     <string name="language">Sprache</string>
     <string name="language_system">Wie der Fernseher</string>
     <string name="offline">FreeSail ist gerade nicht erreichbar. Prüfe die Internetverbindung des Fernsehers.</string>
@@ -85,8 +87,8 @@
     <string name="tab_code">Code</string>
     <string name="tab_myapps">Meine Apps</string>
     <string name="nav_settings">Optionen</string>
-    <string name="nav_update">● Update</string>
-    <string name="nav_post">+ App posten</string>
+    <string name="nav_update">Update</string>
+    <string name="nav_post">Posten</string>
     <string name="viewer_move">◀ ▶ zum Blättern · Zurück zum Schließen</string>
     <string name="viewer_close">Zurück zum Schließen</string>
     <string name="settings">Optionen</string>
@@ -98,8 +100,7 @@
     <string name="upd_have">Du hast FreeSail %1$s.</string>
     <string name="update_now">Jetzt aktualisieren</string>
     <string name="check_updates">Nach Updates suchen</string>
-    <string name="auto_on">Automatisch suchen: Ein</string>
-    <string name="auto_off">Automatisch suchen: Aus</string>
+    <string name="auto_check">Automatisch suchen</string>
     <string name="upd_note">Einmal täglich wird nach Updates gesucht. Jedes wird vor der Installation mit dem veröffentlichten Fingerabdruck und dem Signaturschlüssel von FreeSail abgeglichen.</string>
     <string name="installing_apps">Apps installieren</string>
     <string name="allowed_yes">✓ FreeSail darf Apps installieren.</string>
@@ -156,7 +157,7 @@
     <string name="download_failed_http">Download fehlgeschlagen (HTTP %1$s).</string>
     <string name="hash_mismatch">Die Datei stimmt nicht mit dem Eintrag überein. Sie wurde gelöscht und nicht installiert.</string>
     <string name="save_failed">Nicht gespeichert. Später erneut.</string>
-    <string name="back_link">←\u0020\u0020Zurück</string>
+    <string name="back_link">Zurück</string>
     <string name="modified_version">Geänderte Version von %1$s</string>
     <string name="no_description">Keine Beschreibung.</string>
     <string name="by_developer">Von %1$s.</string>

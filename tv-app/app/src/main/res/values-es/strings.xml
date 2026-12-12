@@ -1,5 +1,7 @@
 <resources>
     <string name="lang_tag">es</string>
+    <string name="tab_apps">Apps</string>
+    <string name="filter_all">Todas</string>
     <string name="language">Idioma</string>
     <string name="language_system">Igual que la TV</string>
     <string name="offline">No se puede conectar con FreeSail. Comprueba la conexión a internet de la TV.</string>
@@ -85,8 +87,8 @@
     <string name="tab_code">Código</string>
     <string name="tab_myapps">Mis apps</string>
     <string name="nav_settings">Ajustes</string>
-    <string name="nav_update">● Actualizar</string>
-    <string name="nav_post">+ Publicar app</string>
+    <string name="nav_update">Actualizar</string>
+    <string name="nav_post">Publicar</string>
     <string name="viewer_move">◀ ▶ para mover · Atrás para cerrar</string>
     <string name="viewer_close">Atrás para cerrar</string>
     <string name="settings">Ajustes</string>
@@ -98,8 +100,7 @@
     <string name="upd_have">Tienes FreeSail %1$s.</string>
     <string name="update_now">Actualizar ahora</string>
     <string name="check_updates">Buscar actualizaciones</string>
-    <string name="auto_on">Búsqueda automática: sí</string>
-    <string name="auto_off">Búsqueda automática: no</string>
+    <string name="auto_check">Búsqueda automática</string>
     <string name="upd_note">Se buscan actualizaciones una vez al día. Antes de instalarse, cada una se compara con su huella publicada y con la clave de firma de FreeSail.</string>
     <string name="installing_apps">Instalación de apps</string>
     <string name="allowed_yes">✓ FreeSail tiene permiso para instalar apps.</string>
@@ -156,7 +157,7 @@
     <string name="download_failed_http">Error en la descarga (HTTP %1$s).</string>
     <string name="hash_mismatch">El archivo descargado no coincide con el publicado, así que se borró y no se instaló.</string>
     <string name="save_failed">No se guardó. Prueba luego.</string>
-    <string name="back_link">←\u0020\u0020Atrás</string>
+    <string name="back_link">Atrás</string>
     <string name="modified_version">Versión modificada de %1$s</string>
     <string name="no_description">Sin descripción.</string>
     <string name="by_developer">De %1$s.</string>

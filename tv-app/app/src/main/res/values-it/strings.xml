@@ -1,5 +1,7 @@
 <resources>
     <string name="lang_tag">it</string>
+    <string name="tab_apps">App</string>
+    <string name="filter_all">Tutte</string>
     <string name="language">Lingua</string>
     <string name="language_system">Come la TV</string>
     <string name="offline">Impossibile raggiungere FreeSail. Controlla la connessione internet della TV.</string>
@@ -85,8 +87,8 @@
     <string name="tab_code">Codice</string>
     <string name="tab_myapps">Le mie app</string>
     <string name="nav_settings">Opzioni</string>
-    <string name="nav_update">● Aggiorna</string>
-    <string name="nav_post">+ Pubblica</string>
+    <string name="nav_update">Aggiorna</string>
+    <string name="nav_post">Pubblica</string>
     <string name="viewer_move">◀ ▶ per scorrere · Indietro per chiudere</string>
     <string name="viewer_close">Indietro per chiudere</string>
     <string name="settings">Opzioni</string>
@@ -98,8 +100,7 @@
     <string name="upd_have">Hai FreeSail %1$s.</string>
     <string name="update_now">Aggiorna ora</string>
     <string name="check_updates">Cerca aggiornamenti</string>
-    <string name="auto_on">Ricerca automatica: sì</string>
-    <string name="auto_off">Ricerca automatica: no</string>
+    <string name="auto_check">Ricerca automatica</string>
     <string name="upd_note">Gli aggiornamenti vengono cercati una volta al giorno. Prima dell\'installazione ognuno viene confrontato con l\'impronta pubblicata e la chiave di firma di FreeSail.</string>
     <string name="installing_apps">Installazione di app</string>
     <string name="allowed_yes">✓ FreeSail è autorizzata a installare app.</string>
@@ -156,7 +157,7 @@
     <string name="download_failed_http">Download non riuscito (HTTP %1$s).</string>
     <string name="hash_mismatch">Il file scaricato non corrisponde a quello pubblicato: è stato eliminato e non installato.</string>
     <string name="save_failed">Non salvato. Riprova dopo.</string>
-    <string name="back_link">←\u0020\u0020Indietro</string>
+    <string name="back_link">Indietro</string>
     <string name="modified_version">Versione modificata di %1$s</string>
     <string name="no_description">Nessuna descrizione.</string>
     <string name="by_developer">Di %1$s.</string>
