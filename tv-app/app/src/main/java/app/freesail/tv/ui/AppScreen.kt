@@ -1,23 +1,18 @@
 package app.freesail.tv.ui
 
-import app.freesail.tv.R
-import app.freesail.tv.util.t
-import app.freesail.tv.util.Lang
-import app.freesail.tv.install.UserException
-import app.freesail.tv.install.PackageChanges
 import android.app.Application
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,16 +21,34 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,16 +58,24 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Border
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.FilterChip
+import androidx.tv.material3.FilterChipDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.MyReport
@@ -65,14 +86,18 @@ import app.freesail.tv.install.InstallEvents
 import app.freesail.tv.install.InstallResult
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.Installed
+import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.UnknownSources
+import app.freesail.tv.install.UserException
 import app.freesail.tv.install.installState
+import app.freesail.tv.util.Lang
 import app.freesail.tv.util.ageLabel
 import app.freesail.tv.util.androidVersionName
 import app.freesail.tv.util.formatCount
 import app.freesail.tv.util.formatSize
 import app.freesail.tv.util.galleryImages
 import app.freesail.tv.util.resolveStorageUrl
+import app.freesail.tv.util.t
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -92,9 +117,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var progress by mutableStateOf<Progress>(Progress.Idle); private set
     var error by mutableStateOf<String?>(null); private set
     var reported by mutableStateOf<String?>(null); private set
-    /** This TV's own working/broken report on the latest version, if any. */
     var mine by mutableStateOf<MyReport?>(null); private set
-    /** "Install" pressed on Home/Leaderboard: start once, as soon as the page has loaded. */
     var autoInstallHandled = false
     private val installer = ApkInstaller(app, Services.api.http)
 
@@ -183,18 +206,21 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** App page, docs/designs/3-app-page.html. */
+/** App page, M3 Expressive tonal layout. */
 @Composable
 fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
     val vm: AppVm = viewModel(key = "app-$appId")
     val context = LocalContext.current
     LaunchedEffect(appId) { vm.load(appId) }
-    // Back from Android's installer dialog or Settings: re-check what's installed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
     LaunchedEffect(PackageChanges.count) { vm.refreshInstalled() }
 
     vm.error?.let { Message(it); return }
-    val d = vm.detail ?: return
+    val d = vm.detail
+    if (d == null) {
+        AppScreenLoadingSkeleton(onBack)
+        return
+    }
     val startInstall = { if (!UnknownSources.allowed(context)) needsSetup() else vm.install() }
 
     LaunchedEffect(d.id) {
@@ -204,12 +230,11 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
         }
     }
     val primaryFocus = remember { FocusRequester() }
-    // The main button changes (Install -> Downloading -> Open); keep focus on it so it never jumps to the nav.
     LaunchedEffect(d.id, vm.state, vm.progress::class) { runCatching { primaryFocus.requestFocus() } }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.px)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
-        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 32.px), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             Card { Screenshots(d) }
             Card { Working(vm, d) }
         }
@@ -217,47 +242,134 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
 }
 
 @Composable
+private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
+    val loadingFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { loadingFocus.requestFocus() } }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(324.px)
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                .padding(horizontal = 32.px, vertical = 20.px),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
+                TonalSurface(
+                    onClick = onBack,
+                    modifier = Modifier.focusRequester(loadingFocus),
+                    shape = FsShapes.Pill,
+                    container = FsColors.SurfaceContainerHigh,
+                    focusedContainer = FsColors.SurfaceContainerHighest,
+                    focusedScale = 1.03f,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.px, vertical = 7.px),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.px),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
+                        Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                    }
+                }
+                FsSkeletonBox(Modifier.size(160.px, 16.px), FsShapes.Pill)
+                FsSkeletonBox(Modifier.size(380.px, 52.px), FsShapes.Media)
+                FsSkeletonBox(Modifier.size(460.px, 36.px), FsShapes.Media)
+                FsWavyProgressIndicator(Modifier.width(240.px))
+                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                    FsSkeletonBox(Modifier.size(150.px, 44.px), FsShapes.Button)
+                    FsSkeletonBox(Modifier.size(110.px, 44.px), FsShapes.Button)
+                    FsSkeletonBox(Modifier.size(110.px, 44.px), FsShapes.Button)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+            FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
+            FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
+        }
+    }
+}
+
+@Composable
 private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> Unit, onInstall: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 320.px).glass(RoundedCornerShape(28.px), FsColors.GlassHero, FsColors.HeroBorder)
-            .padding(horizontal = 34.px, vertical = 28.px),
+        Modifier
+            .fillMaxWidth()
+            .height(324.px)
+            .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+            .padding(horizontal = 32.px, vertical = 20.px),
     ) {
-        // Big tilted icon bleeding off the top-right corner (clipped by the card).
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (34 + 50).px, y = (-28 - 60).px).rotate(-10f)) {
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (34 + 50).px, y = (-26 - 60).px).rotate(-10f)) {
             AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px)
         }
-        Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            GlassSurface(onBack, shape = RoundedCornerShape(50), container = Color.Transparent, border = Color.Transparent) {
-                Text(t(R.string.back_link), style = inter(14, color = FsColors.TextDim), modifier = Modifier.padding(horizontal = 8.px, vertical = 2.px))
+        Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+            TonalSurface(
+                onClick = onBack,
+                shape = FsShapes.Pill,
+                container = FsColors.SurfaceContainerHigh,
+                focusedContainer = FsColors.SurfaceContainerHighest,
+                focusedScale = 1.03f,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.px, vertical = 7.px),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.px),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
+                    Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                }
             }
             val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
             if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1)
-            // Long names step down in size so they fit on one line (the hero card is only as tall as it needs to be).
-            val titlePx = when { d.name.length > 30 -> 40; d.name.length > 20 -> 48; else -> 60 }
-            Text(d.name, style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 680.px))
+            val titlePx = when {
+                d.name.length > 30 -> 36
+                d.name.length > 20 -> 44
+                else -> 52
+            }
+            Text(
+                d.name,
+                style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 680.px),
+            )
             Text(
                 listOf(d.description.trim().ifBlank { t(R.string.no_description) }, d.developerName.takeIf { it.isNotBlank() }?.let { t(R.string.by_developer, it) })
                     .filterNotNull().joinToString(" "),
-                style = inter(16, color = FsColors.TextDim, lineHeight = 1.5f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = FsType.Body,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 680.px),
             )
-            Row(Modifier.padding(top = 8.px), horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.padding(top = FsSpacing.Xs),
+                horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 InstallButtons(vm, d, focus, onInstall)
-                FsButton("${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}", vm::toggleLike)
-                // Share needs a code (every live app has one).
-                var sharing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                FsButton(
+                    text = "${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}",
+                    onClick = vm::toggleLike,
+                    selected = vm.liked,
+                    icon = if (vm.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                )
+                var sharing by rememberSaveable { mutableStateOf(false) }
                 d.shortCode?.let { code ->
-                    FsButton(t(R.string.share), { sharing = true }, kind = ButtonKind.Ghost)
+                    FsButton(t(R.string.share), { sharing = true }, kind = ButtonKind.Ghost, icon = Icons.Rounded.Share)
                     if (sharing) ShareDialog(code, d.name, onClose = { sharing = false })
                 }
-                if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = 8.px)) { CodeText(d.shortCode) }
-                // Inline: the hero card has a fixed height, so a line below would be clipped.
+                if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = FsSpacing.Xs)) { CodeText(d.shortCode) }
                 (vm.progress as? Progress.Failed)?.let {
-                    Text(it.message, style = inter(14, 600, FsColors.Accent), maxLines = 2, modifier = Modifier.padding(start = 8.px))
+                    Text(it.message, style = inter(14, 600, FsColors.Warning), maxLines = 2, modifier = Modifier.padding(start = FsSpacing.Xs))
                 }
             }
+            if (vm.progress is Progress.Downloading || vm.progress is Progress.Installing) {
+                FsWavyProgressIndicator(
+                    progress = (vm.progress as? Progress.Downloading)?.fraction,
+                    modifier = Modifier.width(360.px).padding(top = 4.px),
+                )
+            }
             if (vm.state == InstallState.SignedDifferently) {
-                Text(t(R.string.other_source), style = inter(13, color = FsColors.TextFaint))
+                Text(t(R.string.other_source), style = FsType.Small)
             }
         }
     }
@@ -271,18 +383,18 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
     val size = v?.fileSize?.let { " · ${formatSize(it)}" }.orEmpty()
     val open: @Composable (Modifier) -> Unit = { m ->
         Installed.launchIntent(context, d.packageName)?.let { intent ->
-            FsButton(t(R.string.open), { context.startActivity(intent) }, m, kind = ButtonKind.Primary)
+            FsButton(t(R.string.open), { context.startActivity(intent) }, m, kind = ButtonKind.Primary, icon = Icons.AutoMirrored.Rounded.OpenInNew)
         }
     }
     when {
-        v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false)
-        (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false)
+        v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false, icon = Icons.Rounded.Block)
+        (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false, icon = Icons.Rounded.Block)
         else -> when (val p = vm.progress) {
-            is Progress.Downloading -> FsButton(t(R.string.downloading, (p.fraction * 100).toInt()), {}, main, kind = ButtonKind.Primary)
-            Progress.Installing -> FsButton(t(R.string.verified_installing), {}, main, kind = ButtonKind.Primary)
+            is Progress.Downloading -> FsButton(t(R.string.downloading, (p.fraction * 100).toInt()), {}, main, kind = ButtonKind.Primary, icon = Icons.Rounded.HourglassTop)
+            Progress.Installing -> FsButton(t(R.string.verified_installing), {}, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Verified)
             else -> when (vm.state) {
-                InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32)
-                InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32); open(Modifier) }
+                InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, padH = 26)
+                InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdate, padH = 26); open(Modifier) }
                 InstallState.UpToDate, InstallState.SignedDifferently -> open(main)
             }
         }
@@ -291,63 +403,74 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Card(content: @Composable ColumnScope.() -> Unit) {
+private fun RowScope.Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.weight(1f).fillMaxHeight().glass(RoundedCornerShape(22.px)).padding(20.px),
-        verticalArrangement = Arrangement.spacedBy(12.px), content = content,
+        Modifier.weight(1f).fillMaxHeight().tonalCard(FsShapes.Card, FsColors.SurfaceContainerLow).padding(20.px),
+        verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+        content = content,
     )
 }
 
 @Composable
-private fun CardTitle(text: String) = Text(text, style = inter(16, 600))
+private fun CardTitle(text: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
+        Icon(icon, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
+        Text(text, style = FsType.CardTitle)
+    }
+}
 
-/**
- * Every screenshot (the cover first) in a row the remote moves through; the row
- * scrolls by itself as focus moves. OK opens the full-screen viewer.
- */
 @Composable
 private fun ColumnScope.Screenshots(d: AppDetail) {
     val shots = remember(d.id) { galleryImages(d.coverUrl, d.previewUrls) }
     var focused by remember { mutableIntStateOf(0) }
     var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(t(R.string.screenshots))
-        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = inter(13, color = FsColors.TextFaint))
+        CardTitle(t(R.string.screenshots), Icons.Rounded.PhotoLibrary)
+        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = FsType.Small)
     }
     if (shots.isEmpty()) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.px)).background(Color(0xFF12151B)), contentAlignment = Alignment.Center) {
-            Text(t(R.string.no_screenshots), style = inter(13, color = FsColors.TextFaint))
+        Box(Modifier.fillMaxWidth().weight(1f).clip(FsShapes.Media).background(FsColors.SurfaceContainerLowest), contentAlignment = Alignment.Center) {
+            Text(t(R.string.no_screenshots), style = FsType.Small)
         }
         return
     }
-    // Vertical padding leaves room for the focused picture to grow without being clipped.
-    // Pictures take the card's height (16:9 from there), so they fit however wide the card is.
     LazyRow(
-        Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.px),
-        contentPadding = PaddingValues(vertical = 6.px, horizontal = 4.px),
+        Modifier.fillMaxWidth().weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+        contentPadding = PaddingValues(vertical = 4.px, horizontal = 6.px),
     ) {
         itemsIndexed(shots) { i, url ->
-            GlassSurface(
-                { viewing = i },
-                Modifier.fillParentMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+            TonalSurface(
+                onClick = { viewing = i },
+                modifier = Modifier
+                    .fillParentMaxHeight()
+                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                     .onFocusChanged { if (it.isFocused) focused = i },
-                shape = RoundedCornerShape(14.px), container = Color(0xFF12151B), focusedScale = 1.03f,
+                shape = FsShapes.Media,
+                container = FsColors.SurfaceContainerLowest,
+                focusedContainer = FsColors.SurfaceContainerLowest,
+                focusedScale = 1.03f,
             ) {
-                AsyncImage(resolveStorageUrl(url, BuildConfig.SUPABASE_URL), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.px)))
+                AsyncImage(
+                    resolveStorageUrl(url, BuildConfig.SUPABASE_URL),
+                    null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(FsShapes.Media),
+                )
             }
         }
     }
     viewing?.let { ScreenshotViewer(shots, it, onClose = { viewing = null }) }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     val pct = d.workingPct
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(t(R.string.is_it_working))
+        CardTitle(t(R.string.is_it_working), Icons.Rounded.Verified)
         if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = inter(14, 700, workingColor(pct)))
-        else Text(t(R.string.not_enough_reports), style = inter(13, color = FsColors.TextFaint))
+        else Text(t(R.string.not_enough_reports), style = FsType.Small)
     }
     SplitBar(pct, 6)
     val canReport = vm.state == InstallState.UpToDate || vm.state == InstallState.UpdateAvailable
@@ -357,35 +480,105 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
         shown.forEach { r ->
             val ok = r.kind == "working"
-            Row(horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.px).clip(CircleShape).background(if (ok) FsColors.Working else FsColors.Broken))
-                Text(
-                    t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)), style = inter(14),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.px), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = if (ok) FsColors.Working else FsColors.Broken,
+                    modifier = Modifier.size(16.px),
                 )
-                Text(ageLabel(r.createdAt), style = inter(13, color = FsColors.TextFaint))
+                Text(
+                    t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)),
+                    style = inter(14),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(ageLabel(r.createdAt), style = FsType.Small)
             }
             r.note?.let {
                 Text(
-                    "\u201C$it\u201D", style = inter(13, 400, FsColors.TextDim, lineHeight = 1.4f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.px),
+                    "\u201C$it\u201D",
+                    style = inter(13, 400, FsColors.TextDim, lineHeight = 1.4f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 24.px),
                 )
             }
         }
     }
     Spacer(Modifier.weight(1f))
     if (canReport) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.px), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs), verticalAlignment = Alignment.CenterVertically) {
             val mine = vm.mine
-            FsButton((if (mine?.kind == "working") "✓ " else "") + t(R.string.it_works), { vm.report(true) }, sizePx = 13, padH = 14)
-            FsButton((if (mine?.kind == "broken") "✓ " else "") + t(R.string.its_broken), { vm.report(false) }, sizePx = 13, padH = 14)
-            if (mine != null) FsButton(if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note), { noting = true }, sizePx = 13, padH = 14)
-            vm.reported?.let { Text(it, style = inter(12, color = FsColors.TextFaint)) }
+            ReportFilterChip(
+                text = t(R.string.it_works),
+                selected = mine?.kind == "working",
+                accent = FsColors.Working,
+                containerTint = FsColors.WorkingContainer,
+                icon = Icons.Rounded.ThumbUp,
+                onClick = { vm.report(true) },
+            )
+            ReportFilterChip(
+                text = t(R.string.its_broken),
+                selected = mine?.kind == "broken",
+                accent = FsColors.Broken,
+                containerTint = FsColors.BrokenContainer,
+                icon = Icons.Rounded.ThumbDown,
+                onClick = { vm.report(false) },
+            )
+            if (mine != null) {
+                FsButton(
+                    text = if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note),
+                    onClick = { noting = true },
+                    icon = Icons.Rounded.EditNote,
+                    sizePx = 13,
+                    padH = 14,
+                )
+            }
+            vm.reported?.let { Text(it, style = inter(13, color = FsColors.Warning)) }
         }
         val mine = vm.mine
         val v = d.latest
         if (noting && mine != null && v != null) {
             NoteDialog(d.name, v.id, mine.id, mine.note, onSaved = vm::noteSaved, onClose = { noting = false })
         }
-    } else Text(t(R.string.install_to_report), style = inter(13, color = FsColors.TextFaint))
+    } else Text(t(R.string.install_to_report), style = FsType.Small)
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ReportFilterChip(
+    text: String,
+    selected: Boolean,
+    accent: Color,
+    containerTint: Color,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.px)) },
+        shape = FilterChipDefaults.shape(FsShapes.Pill),
+        colors = FilterChipDefaults.colors(
+            containerColor = FsColors.SurfaceContainerHigh,
+            contentColor = FsColors.TextNav,
+            focusedContainerColor = FsColors.SurfaceContainerHighest,
+            focusedContentColor = FsColors.Text,
+            selectedContainerColor = containerTint,
+            selectedContentColor = accent,
+            focusedSelectedContainerColor = accent,
+            focusedSelectedContentColor = FsColors.OnAccent,
+        ),
+        border = FilterChipDefaults.border(
+            border = Border.None,
+            selectedBorder = Border.None,
+            focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Pill),
+            focusedSelectedBorder = Border(BorderStroke(2.dp, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
+        ),
+        scale = FilterChipDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Text(text, style = inter(13, if (selected) 700 else 600, Color.Unspecified))
+    }
 }
