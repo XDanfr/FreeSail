@@ -31,7 +31,7 @@ object Intro {
 }
 
 /**
- * Full-screen FreeSail logo animation (res/raw/intro.mp4, 5.2 s, square, black background).
+ * Full-screen FreeSail logo animation (res/raw/intro.mp4, 2.5 s, square, black background).
  * Any remote button skips it, and so does Back. If the video can't play, or the TV
  * pauses it, we move on anyway after a few seconds.
  */
@@ -45,7 +45,7 @@ fun IntroVideo(onDone: () -> Unit) {
     BackHandler { finish() }
     LaunchedEffect(Unit) {
         focus.requestFocus()
-        delay(8_000)
+        delay(5_000)
         finish()
     }
 
