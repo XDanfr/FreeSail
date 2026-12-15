@@ -46,6 +46,21 @@ export function parseRepo(input: string): string | null {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
+// A ".../releases/latest/download/<file>" link always points at the newest
+// release, so the file behind it changes and its stored hash stops matching.
+// Returns the repo and file name so the caller can pin the exact release.
+export function parseLatestDownload(url: string): { repo: string; asset: string } | null {
+  const m = url.trim().match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/releases\/latest\/download\/([^/?#]+)\/?(?:[?#].*)?$/i);
+  if (!m) return null;
+  let asset: string;
+  try {
+    asset = decodeURIComponent(m[3]);
+  } catch {
+    return null;
+  }
+  return { repo: `${m[1]}/${m[2]}`, asset };
+}
+
 export async function latestReleaseAsset(repo: string, requested?: string, token?: string): Promise<AssetChoice & { repo: string }> {
   const headers: Record<string, string> = { accept: "application/vnd.github+json", "user-agent": "FreeSail-ingest" };
   if (token) headers.authorization = `Bearer ${token}`;

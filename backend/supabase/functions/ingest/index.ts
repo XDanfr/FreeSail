@@ -25,7 +25,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   BLOCK_MESSAGES, checkContent, checkNote, compileTerms, FIELD_LABELS, type FilterTerm,
 } from "../_shared/contentFilter.ts";
-import { latestReleaseAsset, parseRepo } from "../_shared/github.ts";
+import { latestReleaseAsset, parseLatestDownload, parseRepo } from "../_shared/github.ts";
 import { message } from "../_shared/messages.ts";
 import {
   type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, virusTotalScanner, virusTotalUploadUrl,
@@ -130,7 +130,13 @@ async function userId(req: Request): Promise<string> {
 
 async function resolveApkUrl(input: PostInput, user: string): Promise<{ url: string; sourceUrl: string }> {
   const s = input.source;
-  if (s.type === "apk_url") return { url: s.url!, sourceUrl: s.url! };
+  if (s.type === "apk_url") {
+    // A "latest release" link would serve a different file after the next
+    // release; pin it to the release it points at today.
+    const latest = parseLatestDownload(s.url!);
+    if (!latest) return { url: s.url!, sourceUrl: s.url! };
+    return await pinnedReleaseAsset(latest.repo, latest.asset, "source.url");
+  }
   if (s.type === "upload") {
     // Uploads go to the public "apks" bucket under the poster's own folder
     // (storage policy in migration 08), so the TV gets a permanent link.
@@ -142,14 +148,19 @@ async function resolveApkUrl(input: PostInput, user: string): Promise<{ url: str
   }
   const repo = parseRepo(s.repo!);
   if (!repo) throw new Fail(422, "github_no_apk", { field: "source.repo" });
+  return await pinnedReleaseAsset(repo, s.asset, "source.repo");
+}
+
+// The APK on the repo's latest release, as that release's own (fixed) download link.
+async function pinnedReleaseAsset(repo: string, asset: string | undefined, field: string): Promise<{ url: string; sourceUrl: string }> {
   let choice;
   try {
-    choice = await latestReleaseAsset(repo, s.asset, GITHUB_TOKEN);
+    choice = await latestReleaseAsset(repo, asset, GITHUB_TOKEN);
   } catch {
     throw new Fail(502, "github_unavailable");
   }
   if (!choice.ok) {
-    throw new Fail(422, choice.code, { field: "source.repo", detail: choice.message, extra: { options: choice.options } });
+    throw new Fail(422, choice.code, { field, detail: choice.message, extra: { options: choice.options } });
   }
   return { url: choice.asset.browser_download_url, sourceUrl: `https://github.com/${repo}` };
 }
