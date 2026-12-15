@@ -63,7 +63,7 @@ fun IntroVideo(onDone: () -> Unit) {
             factory = { context ->
                 VideoView(context).apply {
                     isFocusable = false // keys go to the Box above, which skips
-                    setVideoURI(Uri.parse("android.resource://${context.packageName}/raw/intro"))
+                    setVideoURI(Uri.parse("android.resource://${context.packageName}/${app.freesail.tv.R.raw.intro}"))
                     setOnPreparedListener { it.setVolume(0f, 0f) }
                     setOnCompletionListener { finish() }
                     setOnErrorListener { _, _, _ -> finish(); true }
