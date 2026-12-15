@@ -47,8 +47,8 @@ android {
         minSdk = if (playBuild) 24 else 23 // Play automatic protection needs 24
         targetSdk = 37
         // -Pfreesail.versionCode=N overrides, only for testing self-updates locally.
-        versionCode = (findProperty("freesail.versionCode") as String?)?.toInt() ?: 11
-        versionName = "0.8.3"
+        versionCode = (findProperty("freesail.versionCode") as String?)?.toInt() ?: 12
+        versionName = "0.8.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${prop("freesail.supabaseUrl", "http://10.0.2.2:54321")}\"")
