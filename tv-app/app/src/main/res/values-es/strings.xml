@@ -165,6 +165,9 @@
     <string name="not_available">No disponible</string>
     <string name="needs_android">Requiere Android %1$s+</string>
     <string name="downloading">Descargando %1$s%%</string>
+    <string name="downloading_unknown">Descargando…</string>
+    <string name="download_cancelled">Descarga cancelada.</string>
+    <string name="press_again_cancel">Pulsa OK otra vez para cancelar</string>
     <string name="verified_installing">Verificada ✓\u0020\u0020Instalando…</string>
     <string name="update">Actualizar</string>
     <string name="screenshots">Capturas</string>

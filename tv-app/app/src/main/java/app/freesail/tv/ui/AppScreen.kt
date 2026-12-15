@@ -79,7 +79,8 @@ import kotlinx.coroutines.launch
 /** Where the install button is in its journey. */
 sealed interface Progress {
     data object Idle : Progress
-    data class Downloading(val fraction: Float) : Progress
+    /** [fraction] is null while the size is unknown. */
+    data class Downloading(val fraction: Float?) : Progress
     data object Installing : Progress
     data class Failed(val message: String) : Progress
 }
@@ -150,6 +151,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 progress = Progress.Failed((e as? UserException)?.message ?: t(R.string.download_failed))
             }
         }
+    }
+
+    /** Stops a download in progress; [install] then reports "Download cancelled." */
+    fun cancelDownload() {
+        if (progress is Progress.Downloading) installer.cancelDownload()
     }
 
     fun toggleLike() {
@@ -278,8 +284,18 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
         v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false)
         (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false)
         else -> when (val p = vm.progress) {
-            is Progress.Downloading -> FsButton(t(R.string.downloading, (p.fraction * 100).toInt()), {}, main, kind = ButtonKind.Primary)
-            Progress.Installing -> FsButton(t(R.string.verified_installing), {}, main, kind = ButtonKind.Primary)
+            // One button for both steps, so the waves can ease flat as the download completes.
+            is Progress.Downloading, Progress.Installing -> DownloadProgressButton(
+                text = when {
+                    p == Progress.Installing -> t(R.string.verified_installing)
+                    (p as Progress.Downloading).fraction == null -> t(R.string.downloading_unknown)
+                    else -> t(R.string.downloading, (p.fraction!! * 100).toInt())
+                },
+                fraction = if (p is Progress.Downloading) p.fraction else 1f,
+                modifier = main,
+                isActive = p is Progress.Downloading,
+                onCancel = if (p is Progress.Downloading) vm::cancelDownload else null,
+            )
             else -> when (vm.state) {
                 InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32)
                 InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32); open(Modifier) }

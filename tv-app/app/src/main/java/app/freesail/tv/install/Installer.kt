@@ -16,9 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 
@@ -26,6 +28,8 @@ import java.security.MessageDigest
 open class UserException(message: String) : Exception(message)
 
 class HashMismatchException : UserException(t(R.string.hash_mismatch))
+/** The person stopped the download ([ApkInstaller.cancelDownload]). */
+class DownloadCancelledException : UserException(t(R.string.download_cancelled))
 
 object Installed {
     private val certFlags =
@@ -106,17 +110,29 @@ object InstallEvents {
 
 class ApkInstaller(private val context: Context, private val http: OkHttpClient) {
 
+    @Volatile private var call: Call? = null
+    @Volatile private var cancelled = false
+
+    /** Stops the download in progress, if any: [download] then throws [DownloadCancelledException]. */
+    fun cancelDownload() {
+        cancelled = true
+        call?.cancel() // also wakes a read that is waiting on a stalled connection
+    }
+
     /**
      * Downloads to app-private cache while hashing, then checks the hash
      * against the listing. On mismatch the file is deleted (SPEC §4.7).
+     * [onProgress] gets the fraction done, or null while bytes arrive but the size is unknown.
      */
-    suspend fun download(url: String, expectedSha256: String, expectedSize: Long?, onProgress: (Float) -> Unit): File =
+    suspend fun download(url: String, expectedSha256: String, expectedSize: Long?, onProgress: (Float?) -> Unit): File =
         withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "apks").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val file = File(dir, "download.apk")
             val digest = MessageDigest.getInstance("SHA-256")
-            http.newCall(Request.Builder().url(url).build()).execute().use { res ->
+            cancelled = false
+            val call = http.newCall(Request.Builder().url(url).build()).also { this@ApkInstaller.call = it }
+            try { call.execute().use { res ->
                 if (!res.isSuccessful) throw UserException(t(R.string.download_failed_http, res.code))
                 val body = res.body ?: throw UserException(t(R.string.download_failed))
                 val total = expectedSize ?: body.contentLength().takeIf { it > 0 }
@@ -129,11 +145,17 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                             if (n < 0) break
                             out.write(buf, 0, n)
                             done += n
-                            if (total != null) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+                            onProgress(total?.let { (done.toFloat() / it).coerceIn(0f, 1f) })
                         }
                     }
                 }
+            } } catch (e: IOException) {
+                file.delete()
+                throw if (cancelled) DownloadCancelledException() else e
+            } finally {
+                this@ApkInstaller.call = null
             }
+            if (cancelled) { file.delete(); throw DownloadCancelledException() }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             if (!hashMatches(actual, expectedSha256)) {
                 file.delete()

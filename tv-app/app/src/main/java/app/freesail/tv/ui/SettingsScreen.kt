@@ -87,14 +87,29 @@ fun SettingsScreen() {
                     else -> up.message ?: t(R.string.upd_have, up.installedName)
                 }
                 Text(status, style = inter(16, 400, if (u != null) FsColors.Text else FsColors.TextDim, lineHeight = 1.5f))
+                up.progress?.let { FreeSailWaveProgress(it, Modifier.widthIn(max = 520.px).fillMaxWidth()) }
                 installNote?.let { Text(it, style = inter(15, 400, FsColors.Broken, lineHeight = 1.4f)) }
                 up.message?.takeIf { u != null && installNote == null }?.let {
                     Text(it, style = inter(15, 400, if (up.failed) FsColors.Broken else FsColors.TextNav, lineHeight = 1.4f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.px)) {
                     if (u != null) {
-                        FsButton(t(R.string.update_now), { installNote = null; scope.launch { up.update() } }, Modifier.focusRequester(first),
-                            kind = ButtonKind.Primary, enabled = up.progress == null)
+                        // While downloading, the same button cancels: press once to arm, again to confirm.
+                        val downloading = up.progress != null
+                        var armed by remember { mutableStateOf(false) }
+                        LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
+                        FsButton(
+                            when { !downloading -> t(R.string.update_now); armed -> t(R.string.press_again_cancel); else -> t(R.string.cancel) },
+                            {
+                                when {
+                                    !downloading -> { installNote = null; scope.launch { up.update() } }
+                                    armed -> { armed = false; up.cancel() }
+                                    else -> armed = true
+                                }
+                            },
+                            Modifier.focusRequester(first),
+                            kind = if (downloading) ButtonKind.Secondary else ButtonKind.Primary,
+                        )
                         if (up.highlight) FsButton(t(R.string.later), up::later, kind = ButtonKind.Ghost)
                     } else {
                         FsButton(t(R.string.check_updates), { scope.launch { up.check() } }, Modifier.focusRequester(first), enabled = !up.checking)

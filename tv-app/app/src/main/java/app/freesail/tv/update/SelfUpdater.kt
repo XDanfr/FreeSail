@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.install.ApkInstaller
+import app.freesail.tv.install.DownloadCancelledException
 import app.freesail.tv.install.HashMismatchException
 import app.freesail.tv.install.Installed
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +84,7 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient) 
         if (progress != null) return
         message = null; failed = false; progress = 0f
         try {
-            val file = installer.download(u.url, u.sha256, u.size) { progress = it }
+            val file = installer.download(u.url, u.sha256, u.size) { progress = it ?: 0f }
             val own = Installed.info(context, context.packageName)
             val got = Installed.archiveInfo(context, file)
             UpdateRules.verifyFile(u, context.packageName, own?.certSha256, got?.first, got?.second, got?.third)?.let {
@@ -94,11 +95,18 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient) 
             installer.install(file, context.packageName)
         } catch (e: HashMismatchException) {
             message = e.message; failed = true
+        } catch (e: DownloadCancelledException) {
+            message = e.message; failed = false
         } catch (e: Exception) {
             message = (e as? UserException)?.message ?: t(R.string.upd_failed); failed = true
         } finally {
             progress = null
         }
+    }
+
+    /** Stops the update download, if one is running. */
+    fun cancel() {
+        if (progress != null) installer.cancelDownload()
     }
 
     fun later() {
