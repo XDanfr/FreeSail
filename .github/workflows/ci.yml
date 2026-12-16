@@ -1,16 +1,22 @@
 # FreeSail CI. What each job does, and how to run it locally: docs/ci.md.
 #
 # Changing this file is a review-level change (guard rule R3): it needs the
-# owner's "guard-review-approved" label.
+# owner's "/approve <head SHA>" comment, checked by guard-gate.
 #
 # NOTE: branch protection is NOT enabled yet. Until the owner approves and turns
 # it on, these checks are informative: a red check does not stop a merge.
+#
+# This workflow runs the pull request's OWN copy of this file, so it can't be
+# the authority on the guard: a pull request could edit it. The authoritative
+# guard is .github/workflows/guard-gate.yml (pull_request_target, from main).
+# The guard job here runs the pull request's guard self-tests and gives an
+# early, informational verdict.
 
 name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
 
@@ -129,7 +135,7 @@ jobs:
         run: supabase stop --no-backup || true
 
   guards:
-    name: Upload/storage guard
+    name: Upload/storage guard (informational; guard-gate decides)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -143,6 +149,8 @@ jobs:
       # The guard is only trusted if it passes its own scenarios first.
       - name: Guard self-tests
         run: bash scripts/ci/guard_uploads_test.sh
+      - name: Approval check tests
+        run: bash scripts/ci/approval_check_test.sh
       # Run the guard as it existed before this change (the base branch for a
       # pull request, the previous commit for a push), so a change can't weaken
       # the guard and be judged by the weakened copy. (The first PR, which adds
@@ -163,4 +171,6 @@ jobs:
             echo "No earlier guard at $TRUSTED_REV; using the one in this commit"
             cp scripts/ci/guard_uploads.sh scripts/ci/protected_paths.txt "$guard_dir/"
           fi
+          # Informational: this run can't verify the owner's approval, so
+          # review-level changes always show as held here. guard-gate decides.
           bash "$guard_dir/guard_uploads.sh" --paths "$guard_dir/protected_paths.txt"

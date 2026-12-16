@@ -7,20 +7,25 @@
 # files for the owner's review. It fails closed: if it can't tell what changed,
 # it fails.
 #
-#   Hard rules  (H*)  fail, whatever labels the PR has.
-#   Review rules (R*) fail unless the PR has the "guard-review-approved" label,
-#                     which only the project owner applies.
+#   Hard rules  (H*)  fail, even with the owner's approval.
+#   Review rules (R*) fail unless the owner approved this exact commit
+#                     (an "/approve <head SHA>" comment, verified by
+#                     scripts/ci/approval_check.sh in the guard-gate workflow,
+#                     which then passes --approved).
 #
 # Usage:
 #   guard_uploads.sh                         # in GitHub Actions: works out the range itself
-#   guard_uploads.sh --base SHA --head SHA [--labels "a,b"] [--paths FILE]
+#   guard_uploads.sh --base SHA --head SHA [--approved] [--paths FILE]
 #
 # Exit status: 0 = pass, 1 = blocked, 2 = could not run (also a failure).
 # Works with bash 3.2 (macOS) and later.
 
 set -euo pipefail
 
-APPROVAL_LABEL="guard-review-approved"
+# Git hardening: ignore system-wide config and any global attributes file, and
+# never run diff or textconv programs (see g() below).
+export GIT_CONFIG_NOSYSTEM=1
+
 INGEST="backend/supabase/functions/ingest/index.ts"
 VALIDATE="backend/supabase/functions/_shared/validate.ts"
 CONFIG="backend/supabase/config.jsonc"
@@ -31,7 +36,7 @@ H3_RE="['\"]apks['\"]|/object/.*apks|['\"]upload['\"]"
 H4_RE="['\"]upload['\"]|['\"]apks['\"]"
 H5_RE="[Uu]pload"
 
-base="" head="" labels="" labels_given=0 paths_file=""
+base="" head="" approved=0 paths_file=""
 
 die() { # could not run: fail closed
   echo "guard: ERROR: $*" >&2
@@ -43,11 +48,23 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:-}"; shift 2 ;;
     --head) head="${2:-}"; shift 2 ;;
-    --labels) labels="${2:-}"; labels_given=1; shift 2 ;;
+    --approved) approved=1; shift ;;
     --paths) paths_file="${2:-}"; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
+
+# In GitHub Actions, file names from a pull request are printed below; pause
+# workflow-command processing so a name like "::add-mask::x" is only text.
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  stop_token="guard-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+  echo "::stop-commands::$stop_token"
+  trap 'echo "::$stop_token::"' EXIT
+fi
+
+# Every git call that reads pull request content goes through g(): no global
+# attributes file, no external diff programs, no textconv filters.
+g() { git -c core.attributesFile=/dev/null -c diff.external= "$@"; }
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git repository"
 cd "$root"
@@ -65,11 +82,9 @@ if [ -z "$base" ] && [ -z "$head" ]; then
       head=$(git rev-parse HEAD) || die "no HEAD"
       git rev-parse --verify -q "origin/$GITHUB_BASE_REF^{commit}" >/dev/null || die "origin/$GITHUB_BASE_REF not fetched"
       base=$(git merge-base "origin/$GITHUB_BASE_REF" "$head") || die "no common history with origin/$GITHUB_BASE_REF"
-      if [ "$labels_given" = 0 ]; then
-        [ -r "${GITHUB_EVENT_PATH:-}" ] || die "event payload not readable"
-        labels=$(jq -r '[.pull_request.labels[]?.name] | join(",")' "$GITHUB_EVENT_PATH") || die "could not read PR labels"
-        labels_given=1
-      fi
+      # Informational run inside the pull request's own CI: it can't verify
+      # the owner's approval, so review-level changes show as held here.
+      # The guard-gate workflow decides.
       ;;
     push)
       [ -r "${GITHUB_EVENT_PATH:-}" ] || die "event payload not readable"
@@ -94,7 +109,11 @@ echo "guard: checking $(git rev-parse --short "$base")..$(git rev-parse --short 
 
 # ---------------------------------------------------------------- helpers
 tmp=$(mktemp -d) || die "mktemp failed"
-trap 'rm -rf "$tmp"' EXIT
+if [ -n "${stop_token:-}" ]; then
+  trap 'rm -rf "$tmp"; echo "::$stop_token::"' EXIT
+else
+  trap 'rm -rf "$tmp"' EXIT
+fi
 
 hard=0 review=0
 hard_msgs="" review_msgs=""
@@ -125,14 +144,15 @@ any_rule_matches() {
 # Added and removed lines of one file (hunk bodies only, never diff headers),
 # written to $tmp/lines. Runs in the main shell so a failure stops the guard.
 changed_lines() {
-  git diff -U0 --no-renames --no-color --no-ext-diff "$base" "$head" -- "$1" > "$tmp/d" || die "git diff failed for $1"
+  g diff -U0 --text --no-renames --no-color --no-ext-diff --no-textconv "$base" "$head" -- "$1" > "$tmp/d" || die "git diff failed for $1"
   awk '/^diff --git /{h=0; next} /^@@/{h=1; next} h && /^[-+]/{print}' "$tmp/d" > "$tmp/lines" || die "could not read the diff of $1"
 }
 # Lines from $tmp/lines matching an extended regex (empty when none).
 lines_matching() { grep -E "$1" "$tmp/lines" || true; }
 
 # Text of a file at a revision; empty when it doesn't exist there.
-file_at() { git show "$1:$2" 2>/dev/null || true; }
+# (cat-file reads the raw blob: no textconv, no filters.)
+file_at() { g cat-file blob "$1:$2" 2>/dev/null || true; }
 
 hash_of() { git hash-object --stdin; }
 
@@ -146,8 +166,8 @@ extract_source_rules() { awk '/const src = \(b\.source/{f=1} f{print} f && /^  }
 extract_storage_block() { awk '/^  "storage": \{/{f=1} f{print} f && /^  \},?$/{exit}'; }
 
 # ---------------------------------------------------------------- files changed
-git diff --name-status -z -M -C --no-color "$base" "$head" > "$tmp/ns" || die "git diff --name-status failed"
-git diff --numstat -z -M -C --no-color "$base" "$head" > "$tmp/num" || die "git diff --numstat failed"
+g diff --name-status -z -M -C --no-color --no-ext-diff --no-textconv "$base" "$head" > "$tmp/ns" || die "git diff --name-status failed"
+g diff --numstat -z -M -C --no-color --no-ext-diff --no-textconv "$base" "$head" > "$tmp/num" || die "git diff --numstat failed"
 
 if [ ! -s "$tmp/ns" ] && [ "$(git rev-parse "$base^{tree}")" != "$(git rev-parse "$head^{tree}")" ]; then
   die "trees differ but no changed files were listed"
@@ -267,19 +287,18 @@ if grep -qxF "$CONFIG" "$tmp/paths"; then
   if [ -n "$(lines_matching '^\+.*apks')" ]; then add_hard H6 "$CONFIG: adds a mention of apks"; fi
 fi
 
-# ---------------------------------------------------------------- labels (push to main)
-if [ "$review" -gt 0 ] && [ "$labels_given" = 0 ] && [ "$event" = "push" ]; then
-  # Review-level changes on main must come from a merged PR that had the label.
+# ---------------------------------------------------------------- push to main
+merged_pr=""
+if [ "$review" -gt 0 ] && [ "$approved" = 0 ] && [ "$event" = "push" ]; then
+  # Review-level changes on main must have arrived through a merged pull
+  # request (where guard-gate checked the owner's approval). A direct push fails.
   [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY is not set"
   command -v gh >/dev/null || die "gh CLI not available to look up the merged pull request"
-  labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/pulls" \
-      --jq "[.[] | select(.merged_at != null and (.merge_commit_sha == \"$head\" or .head.sha == \"$head\")) | .labels[].name] | join(\",\")") \
+  merged_pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/pulls" \
+      --jq "[.[] | select(.merged_at != null and (.merge_commit_sha == \"$head\" or .head.sha == \"$head\")) | .number] | first // empty") \
     || die "could not look up the pull request for $head"
-  labels_given=1
+  case "$merged_pr" in ""|*[!0-9]*) merged_pr="" ;; *) approved=1 ;; esac
 fi
-
-approved=0
-case ",$labels," in *",$APPROVAL_LABEL,"*) approved=1 ;; esac
 
 # ---------------------------------------------------------------- verdict
 status=0
@@ -290,22 +309,26 @@ if [ "$hard" -gt 0 ]; then
   echo
   echo "  The APK upload flow and the Supabase \"apks\" bucket (configuration, policies,"
   echo "  permissions, files) are a hard product constraint and must not change."
-  echo "  No label overrides this. A deliberate change needs an owner-approved edit"
+  echo "  The owner's approval doesn't override this. A deliberate change needs an owner-approved edit"
   echo "  to scripts/ci/guard_uploads.sh first. See docs/ci.md."
   status=1
 fi
 if [ "$review" -gt 0 ]; then
   echo
   if [ "$approved" = 1 ]; then
-    echo "guard: $review review-level change(s), approved by the '$APPROVAL_LABEL' label:"
+    if [ -n "$merged_pr" ]; then
+      echo "guard: $review review-level change(s), merged through pull request #$merged_pr:"
+    else
+      echo "guard: $review review-level change(s), approved by the owner for this commit:"
+    fi
     printf '%s' "$review_msgs"
   else
     echo "guard: HOLD. $review change(s) need the owner's review:"
     printf '%s' "$review_msgs"
     echo
     echo "  These files protect the review process or are already applied in production."
-    echo "  Only the project owner adds the '$APPROVAL_LABEL' label, after reading the"
-    echo "  diff. Adding it re-runs this check. See docs/ci.md."
+    echo "  The owner approves by commenting \"/approve <full head commit SHA>\" on the pull"
+    echo "  request; the guard-gate workflow verifies it. See docs/ci.md."
     status=1
   fi
 fi

@@ -7,7 +7,7 @@
 -- that is rolled back.
 --
 -- Changing this file is a review-level change (guard rule R2): it needs the
--- owner's "guard-review-approved" label. See docs/ci.md.
+-- owner's "/approve <head SHA>" comment, checked by guard-gate. See docs/ci.md.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(26);

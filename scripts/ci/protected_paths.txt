@@ -2,9 +2,10 @@
 #
 # Format: <rule> <glob>. One rule per line. "*" matches across folders.
 # Changing this file is itself a review-level change (R1): it needs the
-# guard-review-approved label, which only the project owner applies.
+# owner's approval of the exact commit ("/approve <head SHA>" comment,
+# verified by the guard-gate workflow).
 #
-# Hard rules (H*) fail even with the label. Review rules (R*) pass only with it.
+# Hard rules (H*) fail even with that approval. Review rules (R*) pass only with it.
 # The content checks (H2-H6) and fingerprints live in the guard script; this
 # list says which files they apply to.
 
