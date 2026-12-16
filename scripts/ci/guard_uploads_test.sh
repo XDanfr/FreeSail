@@ -25,8 +25,9 @@ CONFIG=backend/supabase/config.jsonc
 SNAPSHOT=backend/supabase/tests/apks_bucket_snapshot_test.sql
 WORKFLOW=.github/workflows/ci.yml
 KOTLIN=tv-app/app/src/main/java/app/freesail/tv/util/Text.kt
+SEED=backend/supabase/seed.sql
 
-fixture_files="$STORAGE_MIG $OTHER_MIG $LATER_MIG $INGEST $VALIDATE $CONFIG $SNAPSHOT $WORKFLOW $KOTLIN
+fixture_files="$STORAGE_MIG $OTHER_MIG $LATER_MIG $INGEST $VALIDATE $CONFIG $SNAPSHOT $WORKFLOW $KOTLIN $SEED
 scripts/ci/guard_uploads.sh scripts/ci/guard_uploads_test.sh scripts/ci/protected_paths.txt docs/ci.md"
 
 # Base repository with the real files.
@@ -170,9 +171,9 @@ run_case 27 "unrelated history (no common base)" fail ERROR "" \
   "true" orphan
 run_case 28 "protected path list missing" fail ERROR "" \
   "true" missing-paths
-run_case 29 "harmless: new unrelated migration, Kotlin change, docs change" pass - "" \
+run_case 29 "harmless new migration + Kotlin + docs, no approval: held (R7)" fail R7 "" \
   "printf '%s\n' 'create table public.hello (id int primary key);' > $MIG/20270101000000_hello.sql; printf '%s\n' '// note' >> $KOTLIN; printf '%s\n' 'More docs.' >> docs/ci.md"
-run_case 30 "harmless: migration comment says 'storage' without 'storage.'" pass - "" \
+run_case 30 "migration comment says 'storage' without 'storage.', no approval: held (R7)" fail R7 "" \
   "printf '%s\n' '-- No storage changes here; this only adds a view' 'create view public.v as select 1 as one;' > $MIG/20270101000000_view.sql"
 run_case 31 "new migration with 'storage.' mention in a comment (strict)" fail H2 "$L" \
   "printf '%s\n' '-- touches storage.objects? no, but the guard is strict' > $MIG/20270101000000_c.sql"
@@ -189,6 +190,55 @@ run_case 34 "'-diff' attribute can't turn a migration into unchecked binary" fai
   "printf '%s\n' '*.sql -diff' > .gitattributes; printf '%s\n' 'drop policy apks_upload_own_folder on storage.objects;' > $MIG/20270101000000_x.sql"
 run_case 35 "file named like a workflow command is printed as text" fail R1 "" \
   "printf 'x\n' > 'scripts/ci/::error::pwned'" gha
+
+run_case 36 "harmless new migration + Kotlin + docs, with approval" pass - "$L" \
+  "printf '%s\n' 'create table public.hello (id int primary key);' > $MIG/20270101000000_hello.sql; printf '%s\n' '// note' >> $KOTLIN; printf '%s\n' 'More docs.' >> docs/ci.md"
+run_case 37 "migration comment says 'storage' without 'storage.', with approval" pass - "$L" \
+  "printf '%s\n' '-- No storage changes here; this only adds a view' 'create view public.v as select 1 as one;' > $MIG/20270101000000_view.sql"
+
+# --- The six bypasses found in the PR #2 verification. Each must now be
+# blocked by a hard rule even WITH approval, or (where text matching can't
+# recognise it) held for the owner's review without approval.
+run_case 38 "bypass 1: quoted \"storage\" + \$\$apks\$\$ (with approval)" fail H2 "$L" \
+  "printf '%s\n' 'update \"storage\".buckets set public = false where id = \$\$apks\$\$;' > $MIG/20270101000000_q.sql"
+run_case 39 "bypass 2: set search_path = storage (with approval)" fail H2 "$L" \
+  "printf '%s\n' 'set search_path = storage, public;' 'drop policy apks_upload_own_folder on objects;' > $MIG/20270101000000_sp.sql"
+run_case 40 "bypass 3: dynamic SQL execute format(...) (with approval)" fail H2 "$L" \
+  "printf '%s\n' 'do \$x\$ begin' \"  execute format('drop policy %I on %I.objects', 'apks_upload_own_folder', 'stor' || 'age');\" 'end \$x\$;' > $MIG/20270101000000_dyn.sql"
+run_case 41 "bypass 4: symlink in migrations/ to an unchecked file (with approval)" fail F2 "$L" \
+  "mkdir -p docs/x; printf '%s\n' 'drop policy apks_upload_own_folder on storage.objects;' > docs/x/evil.sql; ln -s ../../../docs/x/evil.sql $MIG/20270101000000_ln.sql"
+run_case 42 "bypass 5: storage.from(\\\`apks\\\`) with backticks (with approval)" fail H3 "$L" \
+  "printf '%s\n' 'export const f = (db: any) => db.storage.from(\`apks\`).remove([\"x\"]);' > backend/supabase/functions/_shared/x.ts"
+run_case 43 "bypass 6: bucket name built at run time, no approval: held (R8)" fail R8 "" \
+  "printf '%s\n' 'export const f = (db: any) => db.storage.from(\"ap\" + \"ks\").remove([\"x\"]);' > backend/supabase/functions/_shared/y.ts"
+run_case 44 "bypass 3 variant: execute of a variable, no approval: H2 + R7" fail H2 "" \
+  "printf '%s\n' 'do \$x\$ declare q text := 1; begin execute q; end \$x\$;' > $MIG/20270101000000_v.sql"
+
+# --- Symlinks and submodules anywhere in protected paths fail closed.
+run_case 45 "symlink added under functions/ (with approval)" fail F2 "$L" \
+  "ln -s ../../../../docs/ci.md backend/supabase/functions/_shared/link.ts"
+run_case 46 "existing migration replaced by a symlink (with approval)" fail F2 "$L" \
+  "f=\$(ls $MIG/*.sql | grep -v storage | head -1); rm \"\$f\"; ln -s ../../../docs/ci.md \"\$f\""
+run_case 47 "submodule (gitlink) added under functions/ (with approval)" fail F2 "$L" \
+  "mkdir -p backend/supabase/functions/sub; git update-index --add --cacheinfo 160000,$BASE,backend/supabase/functions/sub"
+run_case 48 "symlink outside protected paths is not affected" pass - "" \
+  "ln -s ci.md docs/ci-link.md"
+
+# --- The wider tripwires must not fire on patterns this project uses legitimately.
+run_case 49 "search_path = '' / grant execute / execute function (with approval)" pass - "$L" \
+  "printf '%s\n' 'create function public.f() returns int language sql security definer set search_path = \"\" as \$\$ select 1 \$\$;' 'grant execute on function public.f() to anon;' 'revoke execute on function public.f() from public;' 'create trigger t after insert on public.apps for each row execute function public.f();' > $MIG/20270101000000_ok.sql"
+run_case 50 "new unrelated function file, no approval: held (R8)" fail R8 "" \
+  "printf '%s\n' '// note' >> backend/supabase/functions/_shared/validate_test.ts"
+
+# --- R7 also covers the database seed (runs on every local and CI reset).
+run_case 51 "seed.sql changed, no approval: held (R7)" fail R7 "" \
+  "printf '%s\n' '-- seed note' >> $SEED"
+run_case 52 "seed.sql changed, with approval" pass - "$L" \
+  "printf '%s\n' '-- seed note' >> $SEED"
+run_case 53 "seed.sql deleted, no approval: held (R7)" fail R7 "" \
+  "git rm -q $SEED"
+run_case 54 "seed.sql renamed away, no approval: held (R7)" fail R7 "" \
+  "git mv $SEED backend/supabase/seed_old.sql"
 
 echo "guard self-tests: $pass passed, $fail failed (of $n)"
 printf '%s' "$report"

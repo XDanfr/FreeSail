@@ -48,3 +48,15 @@ R5 backend/supabase/functions/_shared/validate.ts
 
 # R6: any other change to the local Supabase config.
 R6 backend/supabase/config.jsonc
+
+# R7: every new, changed, renamed or deleted migration. Migrations change the
+# production database, and text tripwires (H2) can be disguised, so the owner
+# reviews all of them.
+R7 backend/supabase/migrations/*
+# ...and the database seed (config.jsonc sql_paths). It runs on every local
+# and CI database reset, before the apks snapshot test.
+R7 backend/supabase/seed.sql
+
+# R8: every change to Edge Function code (functions can reach the apks bucket
+# through code the tripwires can't recognise, e.g. a bucket name built at run time).
+R8 backend/supabase/functions/*

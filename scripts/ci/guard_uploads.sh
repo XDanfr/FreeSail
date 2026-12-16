@@ -30,10 +30,22 @@ INGEST="backend/supabase/functions/ingest/index.ts"
 VALIDATE="backend/supabase/functions/_shared/validate.ts"
 CONFIG="backend/supabase/config.jsonc"
 
-# Content patterns (extended regex) for the hard rules.
-H2_RE="storage\.|bucket_id|['\"]apks['\"]|/object/.*apks"
-H3_RE="['\"]apks['\"]|/object/.*apks|['\"]upload['\"]"
-H4_RE="['\"]upload['\"]|['\"]apks['\"]"
+# Content patterns (extended regex) for the hard rules. These are TRIPWIRES:
+# they catch obvious and lightly disguised changes, but text matching can't
+# catch every disguise. The real protection is that every migration and every
+# function change also needs the owner's approval (R7, R8), backed by the
+# apks bucket snapshot test.
+#
+# H2 (migrations, matched case-insensitively):
+#   storage.  "storage"  bucket_id  'apks' "apks" `apks`  $$apks$$ / $tag$apks$tag$
+#   /object/...apks
+#   a search_path setting that mentions storage (plain search_path = '' is
+#     normal for security definer functions and is not matched)
+#   dynamic SQL: execute format(...), execute '...', execute $..$, execute <var>;
+#     (grant execute / execute function are not dynamic SQL and are not matched)
+H2_RE="storage[[:space:]]*\.|\"storage\"|bucket_id|['\"\`]apks['\"\`]|[\$][A-Za-z_]*[\$]apks[\$]|/object/.*apks|search_path[^;]*storage|set_config[^;]*search_path|execute[[:space:]]+(format[[:space:]]*\(|'|[\$])|execute[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*(;|using|into)|execute[[:space:]]*\$"
+H3_RE="['\"\`]apks['\"\`]|/object/.*apks|['\"\`]upload['\"\`]"
+H4_RE="['\"\`]upload['\"\`]|['\"\`]apks['\"\`]"
 H5_RE="[Uu]pload"
 
 base="" head="" approved=0 paths_file=""
@@ -135,7 +147,7 @@ rule_matches() {
 
 any_rule_matches() {
   local path="$1" r
-  for r in H1 H2 H3 H4 H5 H6 H7 R1 R2 R3 R4 R5 R6; do
+  for r in H1 H2 H3 H4 H5 H6 H7 R1 R2 R3 R4 R5 R6 R7 R8; do
     rule_matches "$r" "$path" && return 0
   done
   return 1
@@ -149,6 +161,7 @@ changed_lines() {
 }
 # Lines from $tmp/lines matching an extended regex (empty when none).
 lines_matching() { grep -E "$1" "$tmp/lines" || true; }
+lines_matching_i() { grep -Ei "$1" "$tmp/lines" || true; }
 
 # Text of a file at a revision; empty when it doesn't exist there.
 # (cat-file reads the raw blob: no textconv, no filters.)
@@ -213,7 +226,7 @@ while IFS=$'\t' read -r st old new; do
   fi
   for p in "$old" "$second"; do
     [ -n "$p" ] || continue
-    for r in R1 R2 R3 R5 R6; do
+    for r in R1 R2 R3 R5 R6 R7 R8; do
       if rule_matches "$r" "$p"; then add_review "$r" "$p ($st)"; fi
     done
   done
@@ -238,11 +251,41 @@ sort -u "$tmp/paths" -o "$tmp/paths"
   done
 } < "$tmp/num"
 
+# Symlinks and submodules in any protected path: a symlink can point a
+# migration at an unchecked file, and a submodule hides its content. Both
+# fail closed. --raw lists each side's file mode (120000 = symlink,
+# 160000 = submodule).
+g diff --raw -z --no-abbrev -M -C --no-color --no-ext-diff --no-textconv "$base" "$head" > "$tmp/raw" || die "git diff --raw failed"
+{
+  while IFS= read -r -d '' meta; do
+    # ":<old mode> <new mode> <old sha> <new sha> <status>"
+    case "$meta" in :*) ;; *) die "unexpected --raw record" ;; esac
+    set -- ${meta#:}
+    [ $# -ge 5 ] || die "unexpected --raw record"
+    omode="$1"; nmode="$2"; st="$5"
+    IFS= read -r -d '' p1 || die "truncated --raw entry"
+    p2="$p1"
+    case "$st" in R*|C*) IFS= read -r -d '' p2 || die "truncated --raw entry" ;; esac
+    for mode in "$omode" "$nmode"; do
+      case "$mode" in
+        120000|160000)
+          for p in "$p1" "$p2"; do
+            if any_rule_matches "$p"; then
+              kind="symlink"; [ "$mode" = 160000 ] && kind="submodule"
+              add_hard F2 "$p: a $kind in a protected path can't be checked"
+            fi
+          done ;;
+      esac
+    done
+  done
+} < "$tmp/raw"
+set --
+
 # ---------------------------------------------------------------- content checks
 while IFS= read -r p; do
   [ -n "$p" ] || continue
   if rule_matches H2 "$p"; then
-    changed_lines "$p"; hits=$(lines_matching "$H2_RE")
+    changed_lines "$p"; hits=$(lines_matching_i "$H2_RE")
     if [ -n "$hits" ]; then add_hard H2 "$p: migration lines touch storage or the apks bucket:"$'\n'"$(printf '%s\n' "$hits" | sed 's/^/        /' | head -n 10)"; fi
   fi
   if rule_matches H3 "$p"; then

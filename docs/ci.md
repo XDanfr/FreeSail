@@ -40,18 +40,26 @@ FreeSail's APK upload flow and the Supabase `apks` bucket (its configuration, po
 
 The guard looks at what a pull request or push changes (the files, and the lines added or removed) and applies the rules listed in `scripts/ci/protected_paths.txt`.
 
-**Hard rules: fail even with the owner's approval.**
+**What it can and can't do.** The hard rules are **tripwires**: they match text, so they catch accidental and lightly disguised changes, but they **cannot catch every disguise** (a bucket name assembled at run time, for example). Protection comes from three layers together:
+1. **Hard-rule tripwires** (below). They fail even with the owner's approval.
+2. **Mandatory owner review** of every migration and the database seed (R4, R7) and every Edge Function change (R8), approved by `/approve <head SHA>`. This is the layer that catches what the tripwires miss, so **review migrations and function changes for storage or `apks` effects, not just for the tripwire result**.
+3. **The `apks` bucket snapshot test** (section 2), which checks the bucket's actual configuration and behaviour in the local database. It backs up layers 1 and 2 for migrations. It doesn't see Edge Function code, which only owner review covers.
+
+The six bypasses found in the PR #2 verification are guard self-tests 38–43: five (38–42) are now blocked by a hard rule even with approval, and one (43, a bucket name built at run time) is held for owner review. Case 44 is an extra variant of bypass 3 (dynamic SQL through a variable).
+
+**Hard rules (tripwires): fail even with the owner's approval.**
 
 | Rule | Blocks |
 |---|---|
 | H1 | Any change, deletion or rename of `20261209000800_storage.sql` (the migration that creates the bucket and its policy) |
-| H2 | Migration lines (new or existing files) mentioning `storage.`, `bucket_id`, a quoted `apks`, or a storage URL with `apks` |
-| H3 | Edge Function lines mentioning a quoted `apks`, a storage URL with `apks`, or a quoted `"upload"` |
-| H4 | Upload lines in `functions/ingest/index.ts`, or **any** change to `resolveApkUrl` (compared by fingerprint) |
+| H2 | Migration lines (new or existing files; case-insensitive) mentioning: `storage.` or quoted `"storage"`; `bucket_id`; `apks` in single, double or back quotes, or dollar-quoted (`$$apks$$`, `$tag$apks$tag$`); a storage URL with `apks`; a `search_path` that includes `storage`, or `set_config` of `search_path`; dynamic SQL (`execute format(…)`, `execute '…'`, `execute $…$`, `execute <variable>`). Not matched, because this project uses them legitimately: `set search_path = ''`, `grant`/`revoke execute`, `execute function`/`procedure` in triggers |
+| H3 | Edge Function lines mentioning `apks` or `upload` in single, double or back quotes, or a storage URL with `apks` |
+| H4 | Lines in `functions/ingest/index.ts` with a quoted (incl. backticked) `upload` or `apks`, or **any** change to `resolveApkUrl` (compared by fingerprint) |
 | H5 | `upload` lines in `functions/_shared/validate.ts`, or any change to `SourceType` or the source rules block (fingerprint) |
 | H6 | Any change to the `storage` section of `backend/supabase/config.jsonc`, or a new mention of `apks` there |
 | H7 | Deleting or renaming any migration |
 | F0, F1 | A change type the guard doesn't understand, or binary content in a protected path |
+| F2 | A **symlink or submodule** added, changed or removed in any protected path (its target or content can't be checked) |
 
 **Review rules: fail unless the owner approved the pull request's exact head commit** (see "Approval").
 
@@ -63,12 +71,14 @@ The guard looks at what a pull request or push changes (the files, and the lines
 | R4 | Edits to migrations that already exist (they are already applied in production) |
 | R5 | Any other change to `functions/ingest/index.ts` or `functions/_shared/validate.ts` |
 | R6 | Any other change to `backend/supabase/config.jsonc` |
+| R7 | **Every** new, changed, renamed or deleted migration (on top of R4 and H7), and any change to the database seed `backend/supabase/seed.sql` |
+| R8 | **Every** change under `backend/supabase/functions/` |
 
 **It fails closed.** It fails if it can't work out the range, including:
 - a missing base commit, a force push or unrelated history
 - a git error
 - an unknown change type
-- binary content in a protected path
+- binary content, a symlink or a submodule in a protected path
 - a missing rules file
 - a protected section it can't find
 
