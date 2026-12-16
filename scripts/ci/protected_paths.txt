@@ -1,0 +1,49 @@
+# Paths the upload/storage guard (scripts/ci/guard_uploads.sh) protects.
+#
+# Format: <rule> <glob>. One rule per line. "*" matches across folders.
+# Changing this file is itself a review-level change (R1): it needs the
+# guard-review-approved label, which only the project owner applies.
+#
+# Hard rules (H*) fail even with the label. Review rules (R*) pass only with it.
+# The content checks (H2-H6) and fingerprints live in the guard script; this
+# list says which files they apply to.
+
+# H1: the migration that creates the apks bucket and its upload policy.
+H1 backend/supabase/migrations/20261209000800_storage.sql
+
+# H2: added or removed migration lines that touch storage or the apks bucket.
+H2 backend/supabase/migrations/*
+
+# H3: function lines that touch the apks bucket or the "upload" source type.
+H3 backend/supabase/functions/*
+
+# H4: the upload path in the ingest function (resolveApkUrl).
+H4 backend/supabase/functions/ingest/index.ts
+
+# H5: the upload source rules in validation.
+H5 backend/supabase/functions/_shared/validate.ts
+
+# H6: the storage section of the local Supabase config.
+H6 backend/supabase/config.jsonc
+
+# H7: migrations are history: no deleting or renaming them.
+H7 backend/supabase/migrations/*
+
+# R1: the guard itself, its self-tests and this list.
+R1 scripts/ci/*
+
+# R2: the apks bucket snapshot test.
+R2 backend/supabase/tests/apks_bucket_snapshot_test.sql
+
+# R3: CI workflows and anything else under .github.
+R3 .github/*
+
+# R4: edits to migrations that already exist (they are already applied in production).
+R4 backend/supabase/migrations/*
+
+# R5: any other change to the ingest function or validation.
+R5 backend/supabase/functions/ingest/index.ts
+R5 backend/supabase/functions/_shared/validate.ts
+
+# R6: any other change to the local Supabase config.
+R6 backend/supabase/config.jsonc
