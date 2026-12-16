@@ -20,9 +20,17 @@ CI runs on every pull request and on every push to `main` (`.github/workflows/ci
 1. **Shared identity.** Claude currently works through the owner's own GitHub login, `gitzero-io`. The approval check verifies the **numeric account ID** of whoever wrote the `/approve` comment. It **cannot tell the owner and Claude apart**, because GitHub sees the same account. It keeps out every other account, and approvals are bound to one commit, but the rule that only the owner approves is, for now, a commitment, not a technical control. Claude never writes `/approve` or `/revoke` comments. Separating the two needs a distinct automation identity for Claude (see "Future: separate automation identity"). The same login is an admin, so it could also change repository settings.
 2. **Branch protection is pending.** No check is a required merge check yet (see the notice above).
 3. **Bootstrap.** `guard-gate.yml` is taken from `main`, so it only exists for pull requests opened after it has been merged. The pull request that introduces it is reviewed by hand.
-4. **Approval takes effect when the gate re-runs.** A comment doesn't start the gate by itself. A comment-triggered run would report against `main`, not the pull request's commit, and starting a re-run from a comment would need a write token. After commenting `/approve <SHA>` or `/revoke`, re-run the `guard-gate` job ("Re-run jobs") so the check on the head commit updates. Until then the check shows the previous result. **That includes a green check after a `/revoke` (or deleted approval) until it's re-run.** Any new push re-runs it automatically, and a new commit always needs a new `/approve`.
-5. **Not yet observed on GitHub:** that a `pull_request_target` job's result attaches to the pull request's head commit, so branch protection can require it. This can only be confirmed once the gate is on `main`, with a harmless test pull request. If it doesn't attach, the gate can't be a required check, and the issue goes back to the owner.
-6. **Only conversation comments count.** Review summaries and inline code comments are not read.
+4. **Revocation does not update an existing green check.** The gate runs only when the pull request is opened, gets new commits, is reopened, edited or marked ready for review, or is re-run by hand. A comment does not start it, and nothing runs it on a schedule. After a `/revoke`, a green `guard-gate` check **stays green indefinitely** until the job is re-run.
+   - Why: a comment-triggered run would report against `main`, not the pull request's commit, and updating the check from a comment would need a write token. The gate is deliberately read-only.
+   - So the procedures below require a re-run after every `/approve` or `/revoke`, and a fresh run immediately before merging. Any new push re-runs it automatically, and a new commit always needs a new `/approve`.
+5. **Deleting comments is not a revocation.** GitHub's API stops returning a deleted comment and keeps no record of it, so the gate can't know it existed:
+   - deleting a `/revoke` **reinstates** the approval it had cancelled;
+   - deleting the newest `/approve` leaves any older `/approve` of the same commit **in force**.
+
+   `/revoke` is the only supported revocation. **Never edit or delete `/approve` or `/revoke` comments.** If you made a mistake, post a new command.
+6. **Other accounts with write access could edit or delete the owner's comments.** GitHub lets anyone with write access edit or delete other people's comments, and an edited comment keeps its original author's ID. Today only the owner's account has write access. If another account (including a future automation identity) is given write access, comment approvals are no longer trustworthy. That account could delete a `/revoke` or rewrite an old comment into `/approve <new SHA>`. Approvals should then move to GitHub review approvals (see "Future: separate automation identity").
+7. **Not yet observed on GitHub:** that a `pull_request_target` job's result attaches to the pull request's head commit, so branch protection can require it. This can only be confirmed once the gate is on `main`, with a harmless test pull request. If it doesn't attach, the gate can't be a required check, and the issue goes back to the owner.
+8. **Only conversation comments count.** Review summaries and inline code comments are not read.
 
 ## Upload/storage guard
 
@@ -127,13 +135,43 @@ for example `/approve 5d5a06e070a7cf6f6775116e02ca2000a96aa3b6`. Use the SHA exa
 Rules (all enforced, all fail closed):
 1. **Only the owner's numeric account ID, 213724082** (`gitzero-io`), counts. The ID is fixed in the script on `main` and survives a rename. Everyone else's comments are ignored.
 2. **Bound to the commit:** the SHA must equal the current head exactly. A new commit changes the head, so any earlier approval stops counting automatically.
-3. **Revoking:** a comment that is exactly `/revoke`, or deleting the approval comment. Comments are read as they are now: deleted ones are gone, edited ones count with their current text, at the time of their last edit.
+3. **Revoking:** a comment that is exactly `/revoke`. This is the **only** supported revocation. Deleting a comment does **not** reliably revoke (see "Known limitations", item 5). Comments are read as the API returns them now: deleted ones are invisible, edited ones count with their current text, at the time of their last edit.
 4. **The owner's latest command decides,** ordered by last-edit time.
 5. **Malformed or ambiguous means not approved.** That covers abbreviated or uppercase SHAs, extra text, backticks, wrong case such as `/Approve`, `/approved`, two commands at the same time, or a comment mixing text and a command line.
 6. **Ordinary comments never count.**
 7. **Missing, unreadable or malformed API data means not approved.**
 
-Tests: `scripts/ci/approval_check_test.sh` (offline, comments in the GitHub API's shape).
+Tests: `scripts/ci/approval_check_test.sh` (offline, comments in the GitHub API's shape). They include regression cases that pin the deletion behaviour described above.
+
+### Approval procedures (owner)
+
+Comment approval only works if these steps are followed exactly.
+
+**To approve:**
+1. Review the current diff of the pull request, at its current head commit.
+2. Copy the full 40-character head commit SHA. Comment exactly `/approve <SHA>`: lowercase, nothing else in the comment, no backticks.
+3. Open the pull request's checks → `guard-gate` → **Re-run jobs**.
+4. Confirm the new run is **green** and its log says `APPROVED (the owner approved head <SHA> …)` with the **current** head SHA.
+
+**To revoke:**
+1. Comment exactly `/revoke`.
+2. Re-run `guard-gate`.
+3. Confirm the new run is **red** and its log says `NOT APPROVED (revoked by the owner …)`.
+
+Until step 2, an earlier green check **stays green**.
+
+**Immediately before merging:**
+1. Re-run `guard-gate` once more, even if it's already green.
+2. Merge only if the **latest completed** run:
+   - is green
+   - **finished after** your most recent `/approve` or `/revoke` comment
+   - evaluated the pull request's **current head SHA**
+3. If the head changed, start again from "To approve".
+
+**Never:**
+- edit or delete `/approve` or `/revoke` comments (deleting a `/revoke` reinstates the earlier approval)
+- rely on deleting a comment to revoke
+- merge on a `guard-gate` result older than your last approval command
 
 A deliberate change to something under a **hard** rule first needs an owner-approved change to the guard itself (rule R1). The pull request is still judged by the base branch's guard, so the guard change has to land first, on its own.
 
@@ -155,7 +193,7 @@ Until then:
 To make "only the owner approves" a technical fact:
 1. Give Claude its own GitHub identity: a machine account, or a fine-grained token from one, limited to this repository, with no admin rights and no ability to merge.
 2. Keep the approval check on the owner's account ID. It then genuinely separates the owner from Claude.
-3. Optionally move to GitHub's own review approvals, which record the exact commit approved. That becomes possible once pull requests are opened by an account other than the owner's.
+3. Move approvals to GitHub's own review approvals. They record the exact commit approved, are server-side state that other accounts can't edit, and leave a record when dismissed. That fixes the deletion and editing problems of comment approvals. It becomes possible once pull requests are opened by an account other than the owner's. **This step is needed before any second account gets write access** (see "Known limitations", item 6).
 4. Turn on branch protection with no bypass for that identity.
 
 This hasn't been set up; it's the owner's decision.

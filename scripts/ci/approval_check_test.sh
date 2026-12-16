@@ -69,7 +69,18 @@ case_ "revoke and approve at the same time, approve id higher"   1 "[$(c 1 $OWNE
 # --- revoke / delete / edit
 case_ "owner: approve, then /revoke"                              1 "[$(c 1 $OWNER $T1 $T1 "$A"),$(c 2 $OWNER $T2 $T2 "$R")]"
 case_ "owner: /revoke, then approve again"                        0 "[$(c 1 $OWNER $T1 $T1 "$R"),$(c 2 $OWNER $T2 $T2 "$A")]"
-case_ "approval comment deleted (only an older approval remains)" 1 "[$(c 1 $OWNER $T1 $T1 "$(j "/approve $OLD")")]"
+# --- deletion regression cases. GitHub's API stops returning deleted comments
+# and keeps no record of them, so a deletion looks exactly like the comment
+# never existed. These cases PIN that behaviour (some outcomes are deliberately
+# "approved") so the documentation stays honest: /revoke is the only
+# supported revocation, and approval comments must never be deleted.
+case_ "deletion: before: /approve <head>, then /revoke"            1 "[$(c 1 $OWNER $T1 $T1 "$A"),$(c 2 $OWNER $T2 $T2 "$R")]"
+case_ "deletion: /revoke deleted -> earlier approval REINSTATED"   0 "[$(c 1 $OWNER $T1 $T1 "$A")]"
+case_ "deletion: before: /approve <head> twice"                    0 "[$(c 1 $OWNER $T1 $T1 "$A"),$(c 2 $OWNER $T2 $T2 "$A")]"
+case_ "deletion: newest of two head approvals deleted -> STILL approved" 0 "[$(c 1 $OWNER $T1 $T1 "$A")]"
+case_ "deletion: approve, revoke, approve; newest approve deleted" 1 "[$(c 1 $OWNER $T1 $T1 "$A"),$(c 2 $OWNER $T2 $T2 "$R")]"
+case_ "deletion: approve <old>, approve <head>; newest deleted"   1 "[$(c 1 $OWNER $T1 $T1 "$(j "/approve $OLD")")]"
+case_ "deletion: the only approval comment deleted"               1 "[]"
 case_ "another account's /revoke doesn't revoke"                  0 "[$(c 1 $OWNER $T1 $T1 "$A"),$(c 2 $OTHER $T2 $T2 "$R")]"
 case_ "edited: old /approve <old SHA> edited to the head SHA"     0 "[$(c 1 $OWNER $T1 $T3 "$A"),$(c 2 $OWNER $T2 $T2 "$R")]"
 case_ "edited: approval edited into an ordinary comment"          1 "[$(c 1 $OWNER $T1 $T3 "$(j "Never mind, still reviewing.")")]"

@@ -3,14 +3,22 @@
 # request. Approval is bound to the commit SHA, not to a time:
 #
 #   The owner comments, as the whole comment:   /approve <full 40-character head SHA>
-#   To withdraw it:                             /revoke     (or delete the comment)
+#   To withdraw it:                             /revoke     (the ONLY supported way)
+#
+# Deleting comments is NOT a revocation. GitHub's API simply stops returning a
+# deleted comment and keeps no record of it, so:
+#   - deleting a /revoke reinstates the approval it had cancelled;
+#   - deleting the newest /approve leaves any older /approve of the same
+#     commit in force.
+# Never edit or delete /approve or /revoke comments; post a new command instead.
 #
 # Rules (all must hold):
 #   - Only conversation comments by the owner's numeric GitHub id count
 #     (fixed below, not taken from the pull request). Everyone else's
 #     comments are ignored.
-#   - Comments are read as they are NOW: deleted comments are gone, edited
-#     comments count with their current text, at the time of their last edit.
+#   - Comments are read as the API returns them NOW: deleted comments are
+#     invisible (see above), edited comments count with their current text,
+#     at the time of their last edit.
 #   - The owner's most recent command (by last-edit time) decides. It must be
 #     "/approve" followed by exactly the current head SHA (40 lowercase hex).
 #     A new commit changes the head SHA, so an earlier approval stops counting.

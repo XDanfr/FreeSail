@@ -14,13 +14,15 @@
 #
 # Approval: the owner comments "/approve <full 40-character head SHA>" on the
 # pull request (scripts/ci/approval_check.sh). It is bound to that exact
-# commit: any new commit needs a new /approve. "/revoke", or deleting the
-# comment, withdraws it. Only the owner's numeric account id counts.
+# commit: any new commit needs a new /approve. "/revoke" is the ONLY way to
+# withdraw it. Deleting comments is not a revocation (deleting a /revoke
+# reinstates the earlier approval); never edit or delete approval comments.
+# Only the owner's numeric account id counts.
 #
-# A comment does not start this workflow by itself (a comment-triggered run
-# would report against main, not the pull request's commit). After commenting
-# /approve or /revoke, RE-RUN this job ("Re-run jobs" on the guard-gate check)
-# so the check on the head commit reflects it. Any push re-runs it too.
+# A comment does not start this workflow, so an existing green check is NOT
+# updated by a /revoke. After /approve or /revoke, RE-RUN this job ("Re-run
+# jobs" on the guard-gate check) and confirm the result. Re-run it again right
+# before merging. Procedures: docs/ci.md, "Approval procedures".
 #
 # KNOWN LIMITATION: Claude currently uses the owner's own login (gitzero-io),
 # so this check cannot tell the owner and Claude apart.
@@ -105,7 +107,7 @@ jobs:
             echo "The pull request's head is now $current, not $HEAD_SHA; the newer run decides."
             exit 2
           fi
-          # Comments as they are now (deleted ones are gone, edited ones show their current text).
+          # Comments as the API returns them now: deleted ones are invisible, edited ones show their current text.
           gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[]' | jq -s '.' > comments.json
           if bash "$GITHUB_WORKSPACE/trusted/scripts/ci/approval_check.sh" --comments comments.json --head "$HEAD_SHA"; then
             echo "approved" > approval.txt
