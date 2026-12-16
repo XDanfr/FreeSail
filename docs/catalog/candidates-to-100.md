@@ -16,8 +16,8 @@ existing 36 before it is listed:
 Source pages below are starting points: resolve the current APK URL from each.
 Pick the arm64 or universal APK when there's a choice (arm 32-bit only if nothing else).
 
-Not included on purpose: IPTV players and streaming-aggregator apps (left to community
-posts, not seeded by FreeSail), anything Play-only with no official APK, and
+Not included on purpose: streaming-aggregator apps (left to community posts, not seeded
+by FreeSail), anything Play-only with no official APK, and
 emulators/forks with legal problems (Yuzu/Ryujinx forks, DuckStation, NetherSX2).
 
 ## Video & players
@@ -96,3 +96,40 @@ emulators/forks with legal problems (Yuzu/Ryujinx forks, DuckStation, NetherSX2)
 Total: 62 candidates. Expect some to fail the TV launcher check (most likely: Findroid,
 Grayjay, Mindustry, Luanti, OpenRCT2, AnExplorer, Termux, Syncthing-Fork, Blokada, NooDS).
 Packages marked "expected" must be confirmed by /inspect, not trusted from this list.
+
+## IPTV players (added 2026-12-15)
+Players that open a playlist the user brings are listed like any other player. Official
+APK only: never a provider-branded build, a "premium unlocked" mod or an app with channels
+built in. See `20261215002000_iptv_players_drafts.sql`.
+
+| App | Package | Source | Status |
+|---|---|---|---|
+| TiviMate | ar.tvplayer.tv | https://tivimate.com/apk | draft, scan pending |
+| M3U | com.m3u.smartphone | https://github.com/oxyroid/M3UAndroid | draft, scan pending |
+| OTT Navigator | studio.scillarium.ottnavigator | none found | skipped: ottnavigator.app is a mod site |
+| Perfect Player | com.niklabs.pp | none | skipped: niklabs.com is parked |
+| StreamVault | com.streamvault.app | https://github.com/Davidona/StreamVault-IPTV | draft, scan pending |
+| IPTV Smarters Pro | com.nst.iptvsmarterstvbox | whmcssmarters.com? | not checked: site blocks automated fetches; TROYPOINT copy is a MediaFire re-host |
+
+## From the TROYPOINT Toolbox (2026-12-15)
+Source list: troypoint.com/troypoint-toolboxbak. Only entries the Toolbox links to on the
+developer's own domain, GitHub releases or F-Droid were considered, and APKs were taken from
+there (latest official release where the Toolbox linked an old one).
+See `20261215003000_toolbox_apps_drafts.sql`.
+
+Added as drafts (scan pending): Surfshark, WAVEO, NexTv, Wiseplay, PiqoTV Player, ChillHub,
+Leanback on Fire, TizenTube, Aurora Store, Launch on Boot, Monitor Dot, Projectivy Icon Pack.
+
+Left out:
+- Already listed: Kodi, Stremio, SmartTube, Projectivy Launcher, LTvLauncher, TiviMate, StreamVault.
+- Re-hosted only (MediaFire, catbox, Dropbox, APKPure, appboxes, Aptoide user uploads):
+  TROYPOINT Kodi fork, XCIPTV, Sparkle, IPTV Smarters Pro, Wolf/Sideload Launcher, Just Player,
+  AMPlayer, Drama Live, Netflix and Prime Video APKs, LM/FireTV/Easy Fire tools, analiti MOD,
+  APKPREEM, remote ADB shell, Set Orientation, VirusTotal, KM2 remote, Aptoide TV.
+- No TV launcher entry: Premium TV Launcher, ReVanced Manager.
+- APKTime: debug-signed, and a store for streaming aggregators.
+- "App Cloner" from android.app-cloner.com (dev.app.cloosi, not the real com.applisto.appcloner)
+  and App Virtualizer from the same signer style: impostor risk.
+- Streaming aggregators (left to community posts, as above): Nuvio, DodoStream, STRMR,
+  CloudStream, Stremize, ARVIO, RealStream, Lumera, Debrify, WuPlay, Syncler.
+- PC tools (.exe/.dmg/.zip): adbLink, ADB and Fastboot++, Amlogic USB Burning Tool.
