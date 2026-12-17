@@ -12,8 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -21,8 +22,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import app.freesail.tv.data.FreeSailApi
+import app.freesail.tv.install.ApkInstaller
+import app.freesail.tv.install.InstallCoordinator
+import app.freesail.tv.install.PendingInstalls
+import app.freesail.tv.install.installFailureText
+import app.freesail.tv.install.pendingInstallsStore
 import app.freesail.tv.ui.AppScreen
 import app.freesail.tv.ui.BrowseScreen
 import app.freesail.tv.ui.EnterCodeScreen
@@ -33,6 +44,8 @@ import app.freesail.tv.ui.LeaderboardScreen
 import app.freesail.tv.ui.MyAppsScreen
 import app.freesail.tv.ui.TopBar
 import app.freesail.tv.ui.px
+import app.freesail.tv.ui.RouteStack
+import app.freesail.tv.ui.RouteViewModelOwner
 import app.freesail.tv.ui.SetupGuideScreen
 import app.freesail.tv.ui.Tab
 
@@ -40,6 +53,8 @@ import app.freesail.tv.ui.Tab
 object Services {
     lateinit var api: FreeSailApi
     lateinit var updates: app.freesail.tv.update.SelfUpdater
+    /** App installs and their results, for the whole process. */
+    lateinit var installs: InstallCoordinator
 }
 
 class FreeSailApplication : Application() {
@@ -48,7 +63,19 @@ class FreeSailApplication : Application() {
         app.freesail.tv.util.Lang.init(this)
         app.freesail.tv.install.PackageChanges.watch(this)
         Services.api = FreeSailApi(this)
-        Services.updates = app.freesail.tv.update.SelfUpdater(this, Services.api.http)
+        val pending = PendingInstalls(pendingInstallsStore(this))
+        Services.updates = app.freesail.tv.update.SelfUpdater(this, Services.api.http, pending)
+        Services.installs = InstallCoordinator(
+            pending = pending,
+            recorder = { appId, versionId -> Services.api.recordInstall(appId, versionId) },
+            sessionExists = { id -> packageManager.packageInstaller.getSessionInfo(id) != null },
+            failureText = ::installFailureText,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            newInstaller = { ApkInstaller(this, Services.api.http, pending) },
+        )
+        Services.installs.onSelfFailure = Services.updates::installFailed
+        // Runs before any receiver or activity in this process: safe to drop sends a dead process left behind.
+        Services.installs.onProcessStart()
     }
 }
 
@@ -77,18 +104,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        Services.installs.onForeground() // retry install records that certainly weren't sent
+    }
+
     @androidx.compose.runtime.Composable
     private fun MainContent() {
         var welcomed by remember { mutableStateOf(app.freesail.tv.ui.Welcome.seen(this)) }
         if (!welcomed) { app.freesail.tv.ui.WelcomeScreen(onDone = { welcomed = true }); return }
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
         var category by rememberSaveable { mutableStateOf<String?>(null) }
-        val stack = remember { mutableStateListOf<Route>() }
+        // App pages get their own view models, released when they leave the stack (RouteStack).
+        val nav: RouteStack<Route> = viewModel { RouteStack { it is Route.App } }
         val returnFocus = remember { mutableStateOf<String?>(null) }
-        val open: (String) -> Unit = { returnFocus.value = it; stack.add(Route.App(it)) }
-        val install: (String) -> Unit = { returnFocus.value = it; stack.add(Route.App(it, install = true)) }
-        val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
-        BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+        val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
+        val install: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it, install = true)) }
+        val back: () -> Unit = { nav.pop() }
+        BackHandler(enabled = !nav.isEmpty) { nav.pop() }
 
         // Frame from docs/designs: 36px top, 56px sides, 26px between bar and page.
         Column(
@@ -96,21 +129,30 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(26.px),
         ) {
             TopBar(
-                current = if (stack.isEmpty()) tab else null,
-                onSelect = { tab = it; category = null; stack.clear(); returnFocus.value = null },
-                onPost = { if (stack.lastOrNull() != Route.Post) { stack.clear(); stack.add(Route.Post) } },
-                postSelected = stack.lastOrNull() == Route.Post,
-                onSettings = { if (stack.lastOrNull() != Route.Settings) { stack.clear(); stack.add(Route.Settings) } },
-                settingsSelected = stack.lastOrNull() == Route.Settings,
+                current = if (nav.isEmpty) tab else null,
+                onSelect = { tab = it; category = null; nav.clear(); returnFocus.value = null },
+                onPost = { if (nav.top?.route != Route.Post) { nav.clear(); nav.push(Route.Post) } },
+                postSelected = nav.top?.route == Route.Post,
+                onSettings = { if (nav.top?.route != Route.Settings) { nav.clear(); nav.push(Route.Settings) } },
+                settingsSelected = nav.top?.route == Route.Settings,
                 updateReady = Services.updates.highlight,
             )
             Box(Modifier.weight(1f)) { androidx.compose.runtime.CompositionLocalProvider(app.freesail.tv.ui.LocalReturnFocus provides returnFocus) {
-                when (val top = stack.lastOrNull()) {
-                    is Route.App -> AppScreen(top.id, top.install, onBack = back, needsSetup = { stack.add(Route.Setup) })
-                    Route.Setup -> SetupGuideScreen(onDone = { stack.removeAt(stack.lastIndex) })
-                    Route.Post -> app.freesail.tv.ui.PostScreen()
-                    Route.Settings -> app.freesail.tv.ui.SettingsScreen()
-                    null -> when (tab) {
+                val entry = nav.top
+                if (entry != null) key(entry.key) {
+                    when (val top = entry.route) {
+                        is Route.App -> {
+                            val owner = remember { RouteViewModelOwner(nav.storeOf(entry)!!, application) }
+                            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                                AppScreen(top.id, top.install, onBack = back, needsSetup = { nav.push(Route.Setup) })
+                            }
+                        }
+                        Route.Setup -> SetupGuideScreen(onDone = { nav.pop() })
+                        Route.Post -> app.freesail.tv.ui.PostScreen()
+                        Route.Settings -> app.freesail.tv.ui.SettingsScreen()
+                    }
+                } else {
+                    when (tab) {
                         Tab.Home -> HomeScreen(open, install, onSeeAll = { tab = Tab.Leaderboard })
                         Tab.Leaderboard -> LeaderboardScreen(open, install)
                         Tab.Browse -> BrowseScreen(open)

@@ -12,6 +12,8 @@ import app.freesail.tv.install.ApkInstaller
 import app.freesail.tv.install.DownloadCancelledException
 import app.freesail.tv.install.HashMismatchException
 import app.freesail.tv.install.Installed
+import app.freesail.tv.install.PendingInstalls
+import app.freesail.tv.install.installFailureText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -28,9 +30,9 @@ import okhttp3.Request
  *
  * The fields are Compose state, so the top bar and Settings update by themselves.
  */
-class SelfUpdater(private val context: Context, private val http: OkHttpClient) {
+class SelfUpdater(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls) {
     private val prefs = context.getSharedPreferences("freesail_update", Context.MODE_PRIVATE)
-    private val installer = ApkInstaller(context, http)
+    private val installer = ApkInstaller(context, http, pending)
 
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json { ignoreUnknownKeys = true; namingStrategy = JsonNamingStrategy.SnakeCase }
@@ -45,6 +47,23 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient) 
     var failed by mutableStateOf(false); private set            // is [message] an error?
     var dismissedCode by mutableStateOf(prefs.getLong("dismissed_code", 0)); private set
     var autoCheck by mutableStateOf(prefs.getBoolean("auto_check", true)); private set
+
+    init {
+        // A self-update that failed while FreeSail wasn't running (e.g. killed during Android's dialog).
+        pending.unseenFailure(PendingInstalls.Kind.SELF, null)?.let {
+            message = installFailureText(it.failureStatus ?: 1, it.failureMessage); failed = true
+        }
+    }
+
+    /** Android said the self-update failed or was cancelled. Only self-update results come here. */
+    fun installFailed(text: String) {
+        message = text; failed = true
+    }
+
+    /** Settings has shown the failure: don't show it again after a restart. */
+    fun failureShown() {
+        if (failed) pending.acknowledge(PendingInstalls.Kind.SELF, null)
+    }
 
     /** For the top bar: an update the user hasn't said "Later" to. */
     val highlight: Boolean get() = UpdateRules.highlight(available, dismissedCode)
@@ -92,7 +111,7 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient) 
             }
             // Android stops an app while it replaces it, and TVs don't let it reopen itself.
             message = t(R.string.upd_installing)
-            installer.install(file, context.packageName)
+            installer.install(file, context.packageName, PendingInstalls.Kind.SELF)
         } catch (e: HashMismatchException) {
             message = e.message; failed = true
         } catch (e: DownloadCancelledException) {

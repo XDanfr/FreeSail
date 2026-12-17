@@ -32,8 +32,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import app.freesail.tv.Services
-import app.freesail.tv.install.InstallEvents
-import app.freesail.tv.install.InstallResult
 import app.freesail.tv.install.UnknownSources
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,7 +45,6 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var confirmReset by remember { mutableStateOf(false) }
-    var installNote by remember { mutableStateOf<String?>(null) }
 
     // "Install apps" permission can change in Android settings while we're away: re-read on return.
     var allowed by remember { mutableStateOf(UnknownSources.allowed(context)) }
@@ -55,10 +52,8 @@ fun SettingsScreen() {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { allowed = UnknownSources.allowed(context) }
     }
-    // A self-update the user cancels in Android's dialog reports back here.
-    LaunchedEffect(Unit) {
-        InstallEvents.results.collect { if (it is InstallResult.Failure) installNote = it.message }
-    }
+    // A failed self-update (also one from before a restart) shows below; once seen, it's forgotten.
+    LaunchedEffect(up.message, up.failed) { if (up.message != null && up.failed) up.failureShown() }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.px)) {
         Column(Modifier.widthIn(max = 380.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
@@ -88,8 +83,7 @@ fun SettingsScreen() {
                 }
                 Text(status, style = inter(16, 400, if (u != null) FsColors.Text else FsColors.TextDim, lineHeight = 1.5f))
                 up.progress?.let { FreeSailWaveProgress(it, Modifier.widthIn(max = 520.px).fillMaxWidth()) }
-                installNote?.let { Text(it, style = inter(15, 400, FsColors.Broken, lineHeight = 1.4f)) }
-                up.message?.takeIf { u != null && installNote == null }?.let {
+                up.message?.takeIf { u != null }?.let {
                     Text(it, style = inter(15, 400, if (up.failed) FsColors.Broken else FsColors.TextNav, lineHeight = 1.4f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.px)) {
@@ -102,7 +96,7 @@ fun SettingsScreen() {
                             when { !downloading -> t(R.string.update_now); armed -> t(R.string.press_again_cancel); else -> t(R.string.cancel) },
                             {
                                 when {
-                                    !downloading -> { installNote = null; scope.launch { up.update() } }
+                                    !downloading -> scope.launch { up.update() }
                                     armed -> { armed = false; up.cancel() }
                                     else -> armed = true
                                 }
