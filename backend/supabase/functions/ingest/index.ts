@@ -16,7 +16,8 @@
 // Malware scans and the source tracker, from the database's cron jobs only
 // (x-freesail-scan-secret):
 //   POST /ingest/scan                 -> 200 {checked}
-//   POST /ingest/track                -> 200 {checked, outcomes} (cron; dry run)
+//   POST /ingest/track                -> 200 {checked, outcomes} (cron)
+//   POST /ingest/track/inspect        -> 200 {inspected, decision?} (cron)
 //
 // Pipeline (SPEC M2): validate -> resolve source -> worker (download, hash,
 // manifest, cert) -> duplicate/fraud rules -> content filter -> image check
@@ -32,7 +33,7 @@ import { message } from "../_shared/messages.ts";
 import {
   type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, workerVirusTotalScanner,
 } from "../_shared/moderation.ts";
-import { detect, type Source } from "../_shared/tracker.ts";
+import { detect, type Source, workerVerdict } from "../_shared/tracker.ts";
 import { type FieldError, type PostInput, validatePost } from "../_shared/validate.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -356,6 +357,14 @@ function requireCronSecret(req: Request) {
   if (wanted.length < 32 || diff !== 0) throw new Fail(401, "unauthorized");
 }
 
+// The same, for one version: tracker versions take the tracker's share (decision 0005).
+async function versionScanQuota(versionId: string, n: number): Promise<boolean> {
+  if (!SCANS_ON) return false;
+  const { data, error } = await db.rpc("take_scan_quota_for", { p_version_id: versionId, p_n: n });
+  if (error) console.error("scan quota", error.message);
+  return !error && data === true;
+}
+
 // Check files waiting for a malware scan; have the worker upload unseen ones.
 async function scanPending(req: Request): Promise<Response> {
   requireCronSecret(req);
@@ -374,7 +383,7 @@ async function scanPending(req: Request): Promise<Response> {
       const noted = await db.rpc("note_scan_unseen", { p_version_id: v.version_id });
       if (noted.error) console.error("scan unseen not noted", v.version_id, noted.error.message);
     }
-    if (r.verdict === "pending" && r.missing && await scanQuota(2)) { // the worker gets an address, then sends the file
+    if (r.verdict === "pending" && r.missing && await versionScanQuota(v.version_id, 2)) { // the worker gets an address, then sends the file
       const sent = await fetch(`${WORKER_URL}/scan`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${WORKER_SECRET}` },
@@ -386,9 +395,9 @@ async function scanPending(req: Request): Promise<Response> {
   return json(200, { checked: data.length });
 }
 
-// Look at tracked apps' upstream sources (decision 0004). Dry run: only
-// release metadata and headers are read; the database logs what changed and
-// what PR 7 would do. No APK is downloaded, scanned or published.
+// Look at tracked apps' upstream sources (decision 0004). Only release
+// metadata and headers are read; the database logs what changed and queues
+// new files for inspection.
 async function trackSources(req: Request): Promise<Response> {
   requireCronSecret(req);
   const { data, error } = await db.rpc("claim_sources", { p_limit: 10 });
@@ -408,6 +417,31 @@ async function trackSources(req: Request): Promise<Response> {
   return json(200, { checked: sources.length, outcomes: counts });
 }
 
+// Inspect one queued tracker file with the worker (decision 0005). The
+// database checks it against the listing and decides: logged only (no
+// tracker account yet), or a version in review from the tracker account.
+async function inspectTracked(req: Request): Promise<Response> {
+  requireCronSecret(req);
+  if (!WORKER_URL || !WORKER_SECRET) return json(200, { inspected: 0 });
+  const { data, error } = await db.rpc("claim_tracker_inspection");
+  if (error) throw dbFail(error);
+  const rows = data as { inspection_id: number; app_id: string; apk_url: string }[];
+  if (rows.length === 0) return json(200, { inspected: 0 });
+  const job = rows[0];
+  const res = await fetch(`${WORKER_URL}/inspect`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${WORKER_SECRET}` },
+    body: JSON.stringify({ url: job.apk_url }),
+    signal: AbortSignal.timeout(140_000),
+  }).catch(() => null);
+  const v = workerVerdict(res?.status ?? 0, res ? await res.json().catch(() => null) : null);
+  const saved = await db.rpc("record_tracker_inspection", {
+    p_inspection_id: job.inspection_id, p_facts: v.facts, p_error: v.error, p_final: v.final,
+  });
+  if (saved.error) throw dbFail(saved.error);
+  return json(200, { inspected: 1, decision: saved.data });
+}
+
 async function route(req: Request): Promise<Response> {
   try {
     if (req.method === "OPTIONS") return new Response(null, { status: 204 });
@@ -418,6 +452,7 @@ async function route(req: Request): Promise<Response> {
     if (path.endsWith("/ingest/confirm")) return await confirm(req);
     if (path.endsWith("/ingest/discard")) return await discard(req);
     if (path.endsWith("/ingest/scan")) return await scanPending(req);
+    if (path.endsWith("/ingest/track/inspect")) return await inspectTracked(req);
     if (path.endsWith("/ingest/track")) return await trackSources(req);
     if (path.endsWith("/ingest/pair")) return await pair(req);
     if (path.endsWith("/ingest")) return await submit(req);

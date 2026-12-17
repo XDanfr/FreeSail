@@ -38,7 +38,7 @@ last 100 requests of each day are always left for user posts. Today every reques
 user posts, so nothing can take the reserve.
 
 ## Deferred, on purpose
-- **`publish_tracked_versions`** moves to roadmap PR 7. Its other conditions (package and single
+- **`publish_tracked_versions`** moves to roadmap PR 7 (done: [0005](0005-tracker-publishing.md)). Its other conditions (package and single
   signer match, higher version code, source enabled, `tracker_autopublish` switch, at most one
   automatic publish per app per 24 hours) depend on `app_sources` (PR 6) and the switch (PR 7),
   which don't exist yet. A function now would be a placeholder that can't check them. Interface

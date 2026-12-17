@@ -5,7 +5,7 @@ Builds on [0003](0003-scan-policy.md). Migration: `20261217002000_app_sources.sq
 
 ## Decision
 FreeSail watches where tracked apps' new versions come from and **logs** what it would do. In
-this stage nothing is downloaded, inspected, scanned, created or published. Roadmap PR 7 adds
+this stage nothing is downloaded, inspected, scanned, created or published. Roadmap PR 7 ([0005](0005-tracker-publishing.md)) adds
 the inspect queue and automatic publishing, behind `tracker_autopublish` (off by default). That
 switch is turned on only after the owner has reviewed 3 days of this log.
 
