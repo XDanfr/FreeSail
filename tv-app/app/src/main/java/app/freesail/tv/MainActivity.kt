@@ -64,14 +64,16 @@ class FreeSailApplication : Application() {
         app.freesail.tv.install.PackageChanges.watch(this)
         Services.api = FreeSailApi(this)
         val pending = PendingInstalls(pendingInstallsStore(this))
-        Services.updates = app.freesail.tv.update.SelfUpdater(this, Services.api.http, pending)
+        // One owner of the APK download folder. Nothing is downloading yet, so leftovers go.
+        val apkFiles = app.freesail.tv.install.ApkFiles(java.io.File(cacheDir, "apks")).also { it.sweepAll() }
+        Services.updates = app.freesail.tv.update.SelfUpdater(this, Services.api.http, pending, apkFiles)
         Services.installs = InstallCoordinator(
             pending = pending,
             recorder = { appId, versionId -> Services.api.recordInstall(appId, versionId) },
             sessionExists = { id -> packageManager.packageInstaller.getSessionInfo(id) != null },
             failureText = ::installFailureText,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            newInstaller = { ApkInstaller(this, Services.api.http, pending) },
+            newInstaller = { ApkInstaller(this, Services.api.http, pending, apkFiles) },
         )
         Services.installs.onSelfFailure = Services.updates::installFailed
         // Runs before any receiver or activity in this process: safe to drop sends a dead process left behind.

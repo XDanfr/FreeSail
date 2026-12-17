@@ -63,6 +63,7 @@ import app.freesail.tv.install.Progress
 import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
+import app.freesail.tv.install.listingCert
 import app.freesail.tv.util.ageLabel
 import app.freesail.tv.util.androidVersionName
 import app.freesail.tv.util.formatCount
@@ -111,7 +112,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun install() {
         val d = detail ?: return
         val v = d.latest ?: return
-        Services.installs.install(d.id, v.id, v.apkUrl, v.fileSha256, v.fileSize, d.packageName)
+        Services.installs.install(
+            d.id, v.id, v.apkUrl, v.fileSha256, v.fileSize,
+            d.packageName, v.versionCode, listingCert(d.certSha256, v.certSha256),
+        )
     }
 
     /** Stops a download in progress; the page then reports "Download cancelled." */

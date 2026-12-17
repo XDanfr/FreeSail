@@ -55,17 +55,25 @@ class InstallCoordinator(
 
     private fun busy(packageName: String) = states[packageName].let { it is Progress.Downloading || it is Progress.Installing }
 
-    /** Downloads, verifies and hands an app to Android. Does nothing if that app is already on its way. */
-    fun install(appId: String, versionId: String, url: String, sha256: String, size: Long?, packageName: String) {
+    /**
+     * Downloads, verifies and hands an app to Android. Does nothing if that app is
+     * already on its way. Verified = the listing's file hash, then the APK's own
+     * package name, version code and signer ([verifyApk]; [certSha256] from [listingCert]).
+     */
+    fun install(
+        appId: String, versionId: String, url: String, sha256: String, size: Long?,
+        packageName: String, versionCode: Long, certSha256: String?,
+    ) {
         if (busy(packageName)) return
         val installer = newInstaller()
         running[packageName] = installer
         states[packageName] = Progress.Downloading(0f)
         scope.launch {
             try {
-                val file = installer.download(url, sha256, size) { states[packageName] = Progress.Downloading(it) }
+                val apk = installer.download(Kind.APP, packageName, url, sha256, size) { states[packageName] = Progress.Downloading(it) }
+                appCheckMessage(installer.check(apk, packageName, versionCode, certSha256))?.let { throw UserException(t(it)) }
                 states[packageName] = Progress.Installing
-                installer.install(file, packageName, Kind.APP, appId, versionId)
+                installer.install(apk, packageName, Kind.APP, appId, versionId)
             } catch (e: HashMismatchException) {
                 states[packageName] = Progress.Failed(e.message!!)
             } catch (e: Exception) {

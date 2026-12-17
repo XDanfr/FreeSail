@@ -217,6 +217,10 @@
     <string name="inst_storage">Espace de stockage insuffisant.</string>
     <string name="inst_failed">Échec de l\'installation.</string>
     <string name="inst_failed_why">Échec de l\'installation : %1$s</string>
+    <string name="inst_wrong_package">Le téléchargement est une autre app que celle de cette fiche, il n\'a donc pas été installé.</string>
+    <string name="inst_wrong_version">Le téléchargement n\'est pas la version proposée par cette fiche, il n\'a donc pas été installé.</string>
+    <string name="inst_wrong_key">Le téléchargement n\'est pas signé par le développeur de cette app, il n\'a donc pas été installé.</string>
+    <string name="inst_unverifiable">FreeSail n\'a pas pu vérifier qui a signé le téléchargement, il n\'a donc pas été installé.</string>
     <string name="uninstall">Désinstaller</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s j\'aime</item>
