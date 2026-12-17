@@ -3,6 +3,7 @@ package app.freesail.tv.data
 import android.content.Context
 import android.os.Build
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.install.PendingInstalls.SendResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,10 +21,28 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.PortUnreachableException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 
 class ApiException(message: String) : Exception(message)
+
+/**
+ * Should a failed install record be sent again? Only when the request
+ * certainly never reached the server (no connection, no DNS, TLS handshake
+ * failed). Anything after the request may have been sent (timeouts, 5xx) is
+ * unclear and dropped, so an install is never counted twice; a 4xx won't
+ * succeed later either.
+ */
+fun sendResultFor(e: Throwable): SendResult = when (e) {
+    is ConnectException, is UnknownHostException, is NoRouteToHostException,
+    is PortUnreachableException, is SSLHandshakeException -> SendResult.RETRY
+    else -> SendResult.DROP
+}
 
 /**
  * Talks to Supabase's REST API directly (PostgREST + Auth). All catalog data
@@ -41,6 +60,16 @@ class FreeSailApi(context: Context) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * For install records: never resent by OkHttp itself (its automatic retry
+     * could store a row twice), and the whole call is capped at 20 s so a send
+     * can't hang. Shares [http]'s connections.
+     */
+    private val recordHttp: OkHttpClient = http.newBuilder()
+        .retryOnConnectionFailure(false)
+        .callTimeout(20, TimeUnit.SECONDS)
         .build()
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -112,6 +141,7 @@ class FreeSailApi(context: Context) {
         body: String? = null,
         signedIn: Boolean = false,
         prefer: String? = null,
+        client: OkHttpClient = http,
     ): String = withContext(Dispatchers.IO) {
         val token = if (signedIn) session().access else anonKey
         val req = Request.Builder().url("$base$path")
@@ -120,7 +150,7 @@ class FreeSailApi(context: Context) {
             .apply { prefer?.let { header("Prefer", it) } }
             .method(method, body?.toRequestBody(jsonType))
             .build()
-        http.newCall(req).execute().use { res ->
+        client.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException("Server error ${res.code}: ${text.take(200)}")
             text
@@ -223,11 +253,15 @@ class FreeSailApi(context: Context) {
     suspend fun postPairingStatus(): PairingStatus? =
         json.decodeFromString<List<PairingStatus>>(call("/rest/v1/rpc/post_pairing_status", "POST", "{}", signedIn = true)).firstOrNull()
 
-    suspend fun recordInstall(appId: String, versionId: String) {
-        runCatching {
-            call("/rest/v1/installs", "POST", buildJsonObject {
-                put("device_id", deviceId); put("app_id", appId); put("version_id", versionId)
-            }.toString())
-        }
+    /** Records one install. Same request as before; the result says whether it may be sent again ([sendResultFor]). */
+    suspend fun recordInstall(appId: String, versionId: String): SendResult = try {
+        call("/rest/v1/installs", "POST", buildJsonObject {
+            put("device_id", deviceId); put("app_id", appId); put("version_id", versionId)
+        }.toString(), client = recordHttp)
+        SendResult.SENT
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        sendResultFor(e)
     }
 }

@@ -3,7 +3,6 @@ package app.freesail.tv.ui
 import app.freesail.tv.R
 import app.freesail.tv.util.t
 import app.freesail.tv.util.Lang
-import app.freesail.tv.install.UserException
 import app.freesail.tv.install.PackageChanges
 import android.app.Application
 import android.os.Build
@@ -59,11 +58,8 @@ import app.freesail.tv.Services
 import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.MyReport
 import app.freesail.tv.data.Report
-import app.freesail.tv.install.ApkInstaller
-import app.freesail.tv.install.HashMismatchException
-import app.freesail.tv.install.InstallEvents
-import app.freesail.tv.install.InstallResult
 import app.freesail.tv.install.InstallState
+import app.freesail.tv.install.Progress
 import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
@@ -76,43 +72,19 @@ import app.freesail.tv.util.resolveStorageUrl
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-/** Where the install button is in its journey. */
-sealed interface Progress {
-    data object Idle : Progress
-    /** [fraction] is null while the size is unknown. */
-    data class Downloading(val fraction: Float?) : Progress
-    data object Installing : Progress
-    data class Failed(val message: String) : Progress
-}
-
 class AppVm(app: Application) : AndroidViewModel(app) {
     var detail by mutableStateOf<AppDetail?>(null); private set
     var reports by mutableStateOf<List<Report>>(emptyList()); private set
     var liked by mutableStateOf(false); private set
     var state by mutableStateOf<InstallState>(InstallState.NotInstalled); private set
-    var progress by mutableStateOf<Progress>(Progress.Idle); private set
+    /** The download and install run in [Services.installs], so they carry on after Back; this page just shows them. */
+    val progress: Progress get() = detail?.let { Services.installs.progress(it.packageName) } ?: Progress.Idle
     var error by mutableStateOf<String?>(null); private set
     var reported by mutableStateOf<String?>(null); private set
     /** This TV's own working/broken report on the latest version, if any. */
     var mine by mutableStateOf<MyReport?>(null); private set
     /** "Install" pressed on Home/Leaderboard: start once, as soon as the page has loaded. */
     var autoInstallHandled = false
-    private val installer = ApkInstaller(app, Services.api.http)
-
-    init {
-        viewModelScope.launch {
-            InstallEvents.results.collect { r ->
-                progress = when (r) {
-                    InstallResult.Success -> {
-                        detail?.let { d -> d.latest?.let { Services.api.recordInstall(d.id, it.id) } }
-                        Progress.Idle
-                    }
-                    is InstallResult.Failure -> Progress.Failed(r.message)
-                }
-                refreshInstalled()
-            }
-        }
-    }
 
     fun load(id: String) {
         if (detail?.id == id) return
@@ -121,6 +93,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 .onSuccess { d ->
                     if (d == null) { error = t(R.string.app_unavailable); return@onSuccess }
                     refreshInstalled(d)
+                    Services.installs.restoreFailure(d.packageName)
                     detail = d
                     reports = runCatching { Services.api.recentReports(id) }.getOrDefault(emptyList())
                     liked = runCatching { Services.api.isLiked(id) }.getOrDefault(false)
@@ -138,24 +111,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun install() {
         val d = detail ?: return
         val v = d.latest ?: return
-        if (progress is Progress.Downloading || progress is Progress.Installing) return
-        viewModelScope.launch {
-            try {
-                progress = Progress.Downloading(0f)
-                val file = installer.download(v.apkUrl, v.fileSha256, v.fileSize) { progress = Progress.Downloading(it) }
-                progress = Progress.Installing
-                installer.install(file, d.packageName)
-            } catch (e: HashMismatchException) {
-                progress = Progress.Failed(e.message!!)
-            } catch (e: Exception) {
-                progress = Progress.Failed((e as? UserException)?.message ?: t(R.string.download_failed))
-            }
-        }
+        Services.installs.install(d.id, v.id, v.apkUrl, v.fileSha256, v.fileSize, d.packageName)
     }
 
-    /** Stops a download in progress; [install] then reports "Download cancelled." */
+    /** Stops a download in progress; the page then reports "Download cancelled." */
     fun cancelDownload() {
-        if (progress is Progress.Downloading) installer.cancelDownload()
+        detail?.let { Services.installs.cancel(it.packageName) }
+    }
+
+    /** This page has shown the install failure. */
+    fun failureShown() {
+        detail?.let { Services.installs.acknowledgeFailure(it.packageName) }
     }
 
     fun toggleLike() {
@@ -198,6 +164,7 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
     // Back from Android's installer dialog or Settings: re-check what's installed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
     LaunchedEffect(PackageChanges.count) { vm.refreshInstalled() }
+    LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
     vm.error?.let { Message(it); return }
     val d = vm.detail ?: return

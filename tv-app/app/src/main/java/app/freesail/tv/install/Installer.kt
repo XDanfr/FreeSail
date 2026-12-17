@@ -12,10 +12,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import app.freesail.tv.Services
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -98,17 +100,25 @@ object UnknownSources {
     }
 }
 
-sealed interface InstallResult {
-    data object Success : InstallResult
-    data class Failure(val message: String) : InstallResult
+/** [PendingInstalls] storage: its own SharedPreferences file, saved synchronously. */
+fun pendingInstallsStore(context: Context): PendingInstalls.Store {
+    val prefs = context.getSharedPreferences("freesail_installs", Context.MODE_PRIVATE)
+    return object : PendingInstalls.Store {
+        override fun read(): String? = prefs.getString("records", null)
+        override fun write(value: String): Boolean = prefs.edit().putString("records", value).commit()
+    }
 }
 
-object InstallEvents {
-    internal val events = MutableSharedFlow<InstallResult>(extraBufferCapacity = 4)
-    val results: SharedFlow<InstallResult> = events
+/** Words for an install that Android reports as failed, in the person's language. */
+fun installFailureText(status: Int, message: String?): String = when (status) {
+    PackageInstaller.STATUS_FAILURE_ABORTED -> t(R.string.inst_cancelled)
+    PackageInstaller.STATUS_FAILURE_CONFLICT -> t(R.string.inst_conflict)
+    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> t(R.string.inst_incompatible)
+    PackageInstaller.STATUS_FAILURE_STORAGE -> t(R.string.inst_storage)
+    else -> message?.let { t(R.string.inst_failed_why, it) } ?: t(R.string.inst_failed)
 }
 
-class ApkInstaller(private val context: Context, private val http: OkHttpClient) {
+class ApkInstaller(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls) {
 
     @Volatile private var call: Call? = null
     @Volatile private var cancelled = false
@@ -164,47 +174,94 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             file
         }
 
-    /** Hands the verified file to Android's installer; the result arrives on [InstallEvents]. */
-    suspend fun install(file: File, packageName: String) = withContext(Dispatchers.IO) {
+    /**
+     * Hands the verified file to Android's installer and returns the session id.
+     * The install is saved in [PendingInstalls] BEFORE the session is committed,
+     * so its result can be matched even if this process is gone by then; the
+     * result arrives at [InstallReceiver] and goes to [InstallCoordinator].
+     */
+    suspend fun install(
+        file: File,
+        packageName: String,
+        kind: PendingInstalls.Kind,
+        appId: String? = null,
+        versionId: String? = null,
+    ): Int = withContext(Dispatchers.IO) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(packageName)
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
-            session.openWrite("base.apk", 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+        var committed = false
+        try {
+            installer.openSession(sessionId).use { session ->
+                session.openWrite("base.apk", 0, file.length()).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                val record = PendingInstalls.Record(sessionId, kind, packageName, appId, versionId, startedAt = 0)
+                if (!pending.add(record)) throw UserException(t(R.string.inst_failed))
+                session.commit(resultIntent(sessionId, packageName).intentSender)
+                committed = true
             }
-            val intent = Intent(context, InstallReceiver::class.java)
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val pending = PendingIntent.getBroadcast(context, sessionId, intent, flags)
-            session.commit(pending.intentSender)
+        } catch (e: Exception) {
+            if (!committed) runCatching { installer.abandonSession(sessionId) }
+            throw e
+        } finally {
+            file.delete()
         }
-        file.delete()
+        sessionId
+    }
+
+    /**
+     * One PendingIntent per session: the request code AND the data URI carry the
+     * session id, so two sessions never share (or overwrite) a PendingIntent.
+     * Mutable so Android can add its result extras; the intent is explicit.
+     */
+    private fun resultIntent(sessionId: Int, packageName: String): PendingIntent {
+        val intent = Intent(context, InstallReceiver::class.java)
+            .setData(Uri.parse("freesail-install://session/$sessionId"))
+            .putExtra(InstallReceiver.EXTRA_SESSION, sessionId)
+            .putExtra(InstallReceiver.EXTRA_PACKAGE, packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        return PendingIntent.getBroadcast(context, sessionId, intent, flags)
     }
 }
 
-/** Receives the installer's answer. "Pending user action" = show Android's confirm dialog. */
+/**
+ * Receives the installer's answer. "Pending user action" = show Android's
+ * confirm dialog. Final answers go to [InstallCoordinator] by session id. If
+ * FreeSail was killed meanwhile, Android starts it again to deliver this
+ * (FreeSailApplication sets everything up first).
+ */
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let(context::startActivity)
-            }
-            PackageInstaller.STATUS_SUCCESS -> InstallEvents.events.tryEmit(InstallResult.Success)
-            else -> {
-                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                val text = when (status) {
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> t(R.string.inst_cancelled)
-                    PackageInstaller.STATUS_FAILURE_CONFLICT -> t(R.string.inst_conflict)
-                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> t(R.string.inst_incompatible)
-                    PackageInstaller.STATUS_FAILURE_STORAGE -> t(R.string.inst_storage)
-                    else -> msg?.let { t(R.string.inst_failed_why, it) } ?: t(R.string.inst_failed)
-                }
-                InstallEvents.events.tryEmit(InstallResult.Failure(text))
-            }
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            @Suppress("DEPRECATION")
+            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let(context::startActivity)
+            return
         }
+        // Our own session id must be there, and agree with Android's when Android sends one.
+        val ours = intent.getIntExtra(EXTRA_SESSION, -1)
+        val system = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (ours < 0 || (system >= 0 && system != ours)) return
+        val packageName = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME) ?: intent.getStringExtra(EXTRA_PACKAGE)
+        val send = Services.installs.onResult(
+            ours, status == PackageInstaller.STATUS_SUCCESS, status, packageName,
+            intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+        ) ?: return
+        // Keep the process alive briefly while the install record is sent. If it takes
+        // longer, the send carries on; if the process dies mid-send it is dropped (at most once).
+        val result = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            withTimeoutOrNull(8_000) { send.join() }
+            result.finish()
+        }
+    }
+
+    companion object {
+        const val EXTRA_SESSION = "app.freesail.tv.extra.SESSION"
+        const val EXTRA_PACKAGE = "app.freesail.tv.extra.PACKAGE"
     }
 }
