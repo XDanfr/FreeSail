@@ -360,7 +360,12 @@ async function scanPending(req: Request): Promise<Response> {
     if (r.verdict !== "pending") {
       const saved = await db.rpc("record_scan", { p_version_id: v.version_id, p_status: r.verdict, p_hits: r.hits });
       if (saved.error) throw dbFail(saved.error);
-    } else if (r.missing && await scanQuota(2)) { // upload address + upload
+    } else if (r.missing) {
+      // VirusTotal has never seen this file: it needs a second clean check later (decision 0003).
+      const noted = await db.rpc("note_scan_unseen", { p_version_id: v.version_id });
+      if (noted.error) console.error("scan unseen not noted", v.version_id, noted.error.message);
+    }
+    if (r.verdict === "pending" && r.missing && await scanQuota(2)) { // upload address + upload
       const uploadUrl = await virusTotalUploadUrl(VT_KEY);
       const sent = uploadUrl && await fetch(`${WORKER_URL}/scan`, {
         method: "POST",
