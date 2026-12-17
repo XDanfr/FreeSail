@@ -12,6 +12,10 @@ set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
 guard="$root/scripts/ci/guard_uploads.sh"
+
+# Every scenario passes --base/--head itself. Don't let the CI run's own event
+# (e.g. "push" on main) switch the guard into its merged-pull-request lookup.
+unset GITHUB_EVENT_NAME
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
