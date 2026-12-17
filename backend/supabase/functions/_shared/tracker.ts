@@ -207,3 +207,36 @@ export async function detect(s: Source, opts: DetectOptions = {}): Promise<Detec
     return result({ error: e instanceof DOMException && e.name === "TimeoutError" ? "timeout" : "unreachable" });
   }
 }
+
+// ---- Inspect stage (roadmap PR 7, decision 0005) ----
+
+/** The worker's refusals that won't change on a retry: the file itself is the problem. */
+const FINAL_WORKER_ERRORS = new Set([
+  "not_an_apk", "signature_invalid", "multiple_signers", "too_large", "url_invalid", "url_not_https", "url_blocked",
+]);
+
+const FACT_KEYS = [
+  "package_name", "version_code", "version_name", "min_sdk", "cert_sha256", "file_sha256", "file_size", "label", "permissions",
+] as const;
+
+export interface WorkerVerdict {
+  facts: Record<string, unknown> | null;
+  error: string | null;
+  final: boolean;
+}
+
+/**
+ * Sorts the worker's /inspect answer into facts for record_tracker_inspection
+ * (images left out), an error to retry later, or a final refusal.
+ */
+export function workerVerdict(status: number, body: unknown): WorkerVerdict {
+  // deno-lint-ignore no-explicit-any
+  const b: any = body && typeof body === "object" ? body : {};
+  if (status === 200 && typeof b.file_sha256 === "string") {
+    const facts: Record<string, unknown> = {};
+    for (const k of FACT_KEYS) if (b[k] !== undefined) facts[k] = b[k];
+    return { facts, error: null, final: false };
+  }
+  const code = typeof b.error === "string" && /^[a-z_]{1,40}$/.test(b.error) ? b.error : status ? `http_${status}` : "unreachable";
+  return { facts: null, error: `worker:${code}`, final: FINAL_WORKER_ERRORS.has(code) };
+}

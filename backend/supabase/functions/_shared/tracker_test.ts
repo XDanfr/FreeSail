@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { detect, type Source, trackedAsset } from "./tracker.ts";
+import { detect, type Source, trackedAsset, workerVerdict } from "./tracker.ts";
 import ghLatest from "./testdata/tracker/github-v2rayng-latest.json" with { type: "json" };
 import fdroidPkg from "./testdata/tracker/fdroid-org.fdroid.fdroid.json" with { type: "json" };
 import headTivimate from "./testdata/tracker/head-tivimate.json" with { type: "json" };
@@ -147,4 +147,38 @@ Deno.test("network failures and timeouts are recorded, never thrown", async () =
   }));
   assertEquals((await detect(src({}), { fetch: slow.f, timeoutMs: 20 })).error, "timeout");
   assertEquals((await detect(src({ kind: "something" as never }), { fetch: slow.f })).error, "unknown_kind");
+});
+
+// ---- Inspect stage: the worker's answers ----
+
+Deno.test("inspect: the worker's facts are kept, its images are not", () => {
+  const body = {
+    package_name: "com.v2ray.ang", version_code: 715, version_name: "2.3.16", min_sdk: 21, target_sdk: 35,
+    cert_sha256: "c".repeat(64), file_sha256: "f".repeat(64), file_size: 1234, label: "v2rayNG", permissions: ["a"],
+    leanback: true, icon: { mime: "image/png", base64: "AAAA" }, banner: null,
+  };
+  const v = workerVerdict(200, body);
+  assertEquals(v.error, null);
+  assertEquals(v.facts, {
+    package_name: "com.v2ray.ang", version_code: 715, version_name: "2.3.16", min_sdk: 21,
+    cert_sha256: "c".repeat(64), file_sha256: "f".repeat(64), file_size: 1234, label: "v2rayNG", permissions: ["a"],
+  });
+});
+
+Deno.test("inspect: refusals about the file are final; everything else is retried", () => {
+  for (const code of ["not_an_apk", "signature_invalid", "multiple_signers", "too_large", "url_blocked"]) {
+    assertEquals(workerVerdict(422, { error: code, message: "x" }), { facts: null, error: `worker:${code}`, final: true });
+  }
+  for (const [status, body, error] of [
+    [422, { error: "download_failed" }, "worker:download_failed"],
+    [422, { error: "timeout" }, "worker:timeout"],
+    [503, { error: "busy" }, "worker:busy"],
+    [401, { error: "unauthorized" }, "worker:unauthorized"],
+    [500, null, "worker:http_500"],
+    [0, null, "worker:unreachable"],
+    [200, { nope: true }, "worker:http_200"],
+    [422, { error: "Weird Code; drop table" }, "worker:http_422"],
+  ] as const) {
+    assertEquals(workerVerdict(status, body), { facts: null, error, final: false }, String(error));
+  }
 });
