@@ -1,0 +1,126 @@
+# Guard gate: the authoritative upload/storage guard for pull requests.
+#
+# Security model (docs/ci.md, "Guard gate"):
+# - pull_request_target: GitHub always takes THIS FILE FROM main, so a pull
+#   request can't change how it is judged. (Consequence: the gate only exists
+#   for pull requests opened after this file is on main.)
+# - Every script that runs comes from main (the "trusted" checkout). Code from
+#   the pull request is NEVER checked out into a working tree, executed,
+#   built, installed or sourced: its commits are fetched as git objects and
+#   read as data only.
+# - The token is read-only. No secrets, no environment, no caches, no artifacts.
+# - Untrusted pull request text (title, body, branch names) is never put into
+#   a script; only the PR number and commit SHAs, validated by pattern.
+#
+# Approval: the owner comments "/approve <full 40-character head SHA>" on the
+# pull request (scripts/ci/approval_check.sh). It is bound to that exact
+# commit: any new commit needs a new /approve. "/revoke" is the ONLY way to
+# withdraw it. Deleting comments is not a revocation (deleting a /revoke
+# reinstates the earlier approval); never edit or delete approval comments.
+# Only the owner's numeric account id counts.
+#
+# A comment does not start this workflow, so an existing green check is NOT
+# updated by a /revoke. After /approve or /revoke, RE-RUN this job ("Re-run
+# jobs" on the guard-gate check) and confirm the result. Re-run it again right
+# before merging. Procedures: docs/ci.md, "Approval procedures".
+#
+# KNOWN LIMITATION: Claude currently uses the owner's own login (gitzero-io),
+# so this check cannot tell the owner and Claude apart.
+#
+# Changing this file is a review-level change (guard rule R3).
+
+name: Guard gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read        # check out main; fetch the pull request's commits as data
+  pull-requests: read   # the pull request's current head commit
+  issues: read          # the pull request's conversation comments (approvals)
+
+concurrency:
+  group: guard-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard-gate:
+    name: guard-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Only numbers and SHAs from the event; validated before use.
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      TRUSTED_SHA: ${{ github.sha }}
+      REPO: ${{ github.repository }}
+      GIT_CONFIG_NOSYSTEM: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]{1,7}$ ]] || { echo "bad PR number"; exit 2; }
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "bad head SHA"; exit 2; }
+          [[ "$TRUSTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "bad trusted SHA"; exit 2; }
+          [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "bad repository name"; exit 2; }
+          [ "$BASE_REF" = "main" ] || { echo "only pull requests into main are gated"; exit 2; }
+
+      # The trusted code: main, at the commit whose workflow is running.
+      - name: Check out main (trusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The pull request's commits, as git objects only. No checkout, no
+      # working tree, no hooks. (Public repository: no credentials needed.)
+      - name: Fetch the pull request as data
+        working-directory: trusted
+        run: |
+          set -euo pipefail
+          git -c core.hooksPath=/dev/null fetch --no-tags --no-recurse-submodules origin \
+            "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          fetched="$(git rev-parse refs/remotes/pr/head)"
+          if [ "$fetched" != "$HEAD_SHA" ]; then
+            echo "The pull request moved on ($fetched, expected $HEAD_SHA); the newer run decides."
+            exit 2
+          fi
+          git rev-parse --verify -q "origin/main^{commit}" >/dev/null
+
+      - name: Approval check (owner /approve for this exact commit)
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The pull request must still point at the commit being judged.
+          current="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')"
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "The pull request's head is now $current, not $HEAD_SHA; the newer run decides."
+            exit 2
+          fi
+          # Comments as the API returns them now: deleted ones are invisible, edited ones show their current text.
+          gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[]' | jq -s '.' > comments.json
+          if bash "$GITHUB_WORKSPACE/trusted/scripts/ci/approval_check.sh" --comments comments.json --head "$HEAD_SHA"; then
+            echo "approved" > approval.txt
+          else
+            echo "not-approved" > approval.txt
+          fi
+
+      - name: Guard (trusted copy from main)
+        working-directory: trusted
+        run: |
+          set -euo pipefail
+          approved=()
+          if [ "$(cat "$RUNNER_TEMP/approval.txt")" = "approved" ]; then approved=(--approved); fi
+          base="$(git merge-base origin/main "$HEAD_SHA")"
+          bash scripts/ci/guard_uploads.sh --base "$base" --head "$HEAD_SHA" "${approved[@]}" \
+            --paths scripts/ci/protected_paths.txt

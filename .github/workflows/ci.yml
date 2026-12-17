@@ -1,0 +1,176 @@
+# FreeSail CI. What each job does, and how to run it locally: docs/ci.md.
+#
+# Changing this file is a review-level change (guard rule R3): it needs the
+# owner's "/approve <head SHA>" comment, checked by guard-gate.
+#
+# NOTE: branch protection is NOT enabled yet. Until the owner approves and turns
+# it on, these checks are informative: a red check does not stop a merge.
+#
+# This workflow runs the pull request's OWN copy of this file, so it can't be
+# the authority on the guard: a pull request could edit it. The authoritative
+# guard is .github/workflows/guard-gate.yml (pull_request_target, from main).
+# The guard job here runs the pull request's guard self-tests and gives an
+# early, informational verdict.
+
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tv-app:
+    name: TV app (unit tests, debug build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: tv-app
+    steps:
+      - uses: actions/checkout@v5
+      # gradle/gradle-daemon-jvm.properties asks for a Java 25 daemon.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Unit tests and debug build
+        run: |
+          set -euo pipefail
+          ./gradlew --no-configuration-cache --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-app-test-reports
+          path: tv-app/app/build/reports/tests/
+          if-no-files-found: ignore
+
+  worker:
+    name: Worker (node tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Install
+        run: npm ci
+      # The end-to-end tests need WORKER_URL and WORKER_SECRET, which CI never gets: they skip.
+      - name: Tests
+        run: npm test
+
+  functions:
+    name: Edge Function (deno tests, type check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.x
+      # The database-backed test skips here; it runs in the database job.
+      - name: Unit tests
+        run: deno test supabase/functions/_shared/
+      - name: Type check
+        run: deno check supabase/functions/ingest/index.ts
+
+  database:
+    name: Database (pgTAP, local stack only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.x
+      # A throwaway local stack on this runner. It never connects to production.
+      - name: Start local Supabase
+        run: |
+          set -euo pipefail
+          exclude="studio,imgproxy,vector,logflare,edge-runtime,mailpit,supavisor,postgres-meta"
+          supabase start -x "$exclude" || { echo "start failed; retrying once"; supabase stop --no-backup || true; supabase start -x "$exclude"; }
+      - name: pgTAP tests
+        run: supabase test db
+      - name: Content filter against the local database
+        run: |
+          set -euo pipefail
+          SUPABASE_URL=http://127.0.0.1:54321 \
+          SUPABASE_SERVICE_ROLE_KEY="$(supabase status -o json | jq -r .SERVICE_ROLE_KEY)" \
+          deno test --allow-net --allow-env supabase/functions/_shared/contentFilter_db_test.ts
+      - name: Container logs
+        if: failure()
+        run: docker ps -a && for c in $(docker ps -aq --filter name=supabase_); do echo "== $c"; docker logs --tail 80 "$c" 2>&1 || true; done
+      - name: Stop
+        if: always()
+        run: supabase stop --no-backup || true
+
+  guards:
+    name: Upload/storage guard (informational; guard-gate decides)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # The guard is only trusted if it passes its own scenarios first.
+      - name: Guard self-tests
+        run: bash scripts/ci/guard_uploads_test.sh
+      - name: Approval check tests
+        run: bash scripts/ci/approval_check_test.sh
+      # Run the guard as it existed before this change (the base branch for a
+      # pull request, the previous commit for a push), so a change can't weaken
+      # the guard and be judged by the weakened copy. (The first PR, which adds
+      # the guard, has no earlier copy and uses its own.)
+      - name: Guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_REV: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}
+        run: |
+          set -euo pipefail
+          guard_dir="$(mktemp -d)"
+          if git cat-file -e "$TRUSTED_REV:scripts/ci/guard_uploads.sh" 2>/dev/null \
+             && git cat-file -e "$TRUSTED_REV:scripts/ci/protected_paths.txt" 2>/dev/null; then
+            echo "Using the guard from $TRUSTED_REV"
+            git show "$TRUSTED_REV:scripts/ci/guard_uploads.sh" > "$guard_dir/guard_uploads.sh"
+            git show "$TRUSTED_REV:scripts/ci/protected_paths.txt" > "$guard_dir/protected_paths.txt"
+          else
+            echo "No earlier guard at $TRUSTED_REV; using the one in this commit"
+            cp scripts/ci/guard_uploads.sh scripts/ci/protected_paths.txt "$guard_dir/"
+          fi
+          # Informational: this run can't verify the owner's approval, so
+          # review-level changes always show as held here. guard-gate decides.
+          bash "$guard_dir/guard_uploads.sh" --paths "$guard_dir/protected_paths.txt"
