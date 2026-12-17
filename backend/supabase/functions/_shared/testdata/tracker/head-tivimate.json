@@ -1,0 +1,10 @@
+{
+  "url": "https://files.tivimate.com/tivimate.apk",
+  "status": 200,
+  "headers": {
+    "content-type": "application/vnd.android.package-archive",
+    "content-length": "21122308",
+    "etag": "\"024585f9ff0d08cb6b9a7471d8c8ba63\"",
+    "last-modified": "Mon, 22 Jun 2026 15:12:36 GMT"
+  }
+}
