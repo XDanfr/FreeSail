@@ -28,7 +28,7 @@ import {
 import { latestReleaseAsset, parseLatestDownload, parseRepo } from "../_shared/github.ts";
 import { message } from "../_shared/messages.ts";
 import {
-  type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, virusTotalScanner, virusTotalUploadUrl,
+  type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, workerVirusTotalScanner,
 } from "../_shared/moderation.ts";
 import { type FieldError, type PostInput, validatePost } from "../_shared/validate.ts";
 
@@ -38,9 +38,10 @@ const WORKER_SECRET = env("WORKER_SECRET");
 const GITHUB_TOKEN = env("GITHUB_TOKEN") || undefined;
 
 const images: ImageModerator = stubImageModerator;
-const VT_KEY = env("VIRUSTOTAL_API_KEY");
+// VirusTotal requests go through the worker, which holds the API key (decision 0003).
+const SCANS_ON = Boolean(WORKER_URL && WORKER_SECRET);
 const SCAN_SECRET = env("SCAN_SECRET");
-const scanner: MalwareScanner = VT_KEY ? virusTotalScanner(VT_KEY) : stubMalwareScanner;
+const scanner: MalwareScanner = SCANS_ON ? workerVirusTotalScanner(WORKER_URL, WORKER_SECRET) : stubMalwareScanner;
 
 const db: SupabaseClient = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
@@ -336,7 +337,7 @@ async function saveNote(req: Request): Promise<Response> {
 
 // Whether today's VirusTotal cap has room for n more requests; counts them if so.
 async function scanQuota(n: number): Promise<boolean> {
-  if (!VT_KEY) return false;
+  if (!SCANS_ON) return false;
   const { data, error } = await db.rpc("take_scan_quota", { p_n: n });
   if (error) console.error("scan quota", error.message);
   return !error && data === true;
@@ -350,7 +351,7 @@ async function scanPending(req: Request): Promise<Response> {
   let diff = given.length ^ wanted.length;
   for (let i = 0; i < wanted.length; i++) diff |= wanted[i] ^ (given[i] ?? 0);
   if (wanted.length < 32 || diff !== 0) throw new Fail(401, "unauthorized");
-  if (!VT_KEY) return json(200, { checked: 0 });
+  if (!SCANS_ON) return json(200, { checked: 0 });
 
   // One file per run (at most 3 requests): VirusTotal allows 4 a minute.
   const { data, error } = await db.rpc("claim_scan");
@@ -365,12 +366,11 @@ async function scanPending(req: Request): Promise<Response> {
       const noted = await db.rpc("note_scan_unseen", { p_version_id: v.version_id });
       if (noted.error) console.error("scan unseen not noted", v.version_id, noted.error.message);
     }
-    if (r.verdict === "pending" && r.missing && await scanQuota(2)) { // upload address + upload
-      const uploadUrl = await virusTotalUploadUrl(VT_KEY);
-      const sent = uploadUrl && await fetch(`${WORKER_URL}/scan`, {
+    if (r.verdict === "pending" && r.missing && await scanQuota(2)) { // the worker gets an address, then sends the file
+      const sent = await fetch(`${WORKER_URL}/scan`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${WORKER_SECRET}` },
-        body: JSON.stringify({ url: v.apk_url, sha256: v.file_sha256, upload_url: uploadUrl, api_key: VT_KEY }),
+        body: JSON.stringify({ url: v.apk_url, sha256: v.file_sha256 }),
       }).catch(() => null);
       if (!sent || !sent.ok) console.error("scan upload not started", v.version_id, sent ? sent.status : "no answer");
     }

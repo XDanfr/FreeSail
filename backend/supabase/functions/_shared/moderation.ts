@@ -50,32 +50,32 @@ export function readVirusTotal(status: number, body: any): ScanResult {
   return { verdict: hits > 0 ? "unknown" : "clean", hits, missing: false };
 }
 
-// VirusTotal v3. The public API allows 4 requests a minute and 500 a day, and
-// may not be used commercially (SPEC §9). Any error means "pending".
-export function virusTotalScanner(apiKey: string): MalwareScanner {
+// VirusTotal v3, through the worker: the API key lives only in the worker's
+// environment (decision 0003, roadmap PR 5). The caller takes quota from the
+// database before each lookup. The public API allows 4 requests a minute and
+// 500 a day, and may not be used commercially (SPEC §9). Any error, or a
+// worker without a key, means "pending".
+export function workerVirusTotalScanner(workerUrl: string, workerSecret: string, fetchImpl: typeof fetch = fetch): MalwareScanner {
   return {
     async lookup(sha256) {
       try {
-        const res = await fetch(`${VT}/files/${sha256}`, {
-          headers: { "x-apikey": apiKey }, signal: AbortSignal.timeout(15_000),
+        const res = await fetchImpl(`${workerUrl}/vt/lookup`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${workerSecret}` },
+          body: JSON.stringify({ sha256 }),
+          signal: AbortSignal.timeout(20_000),
         });
-        return readVirusTotal(res.status, await res.json().catch(() => null));
+        if (!res.ok) {
+          await res.body?.cancel();
+          return PENDING;
+        }
+        // deno-lint-ignore no-explicit-any
+        const r: any = await res.json().catch(() => null);
+        if (typeof r?.status !== "number") return PENDING;
+        return readVirusTotal(r.status, r.status === 200 ? { data: { attributes: { last_analysis_stats: r.stats ?? {} } } } : null);
       } catch {
         return PENDING;
       }
     },
   };
-}
-
-// A one-time address to upload a file to (up to 650 MB).
-export async function virusTotalUploadUrl(apiKey: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${VT}/files/upload_url`, {
-      headers: { "x-apikey": apiKey }, signal: AbortSignal.timeout(15_000),
-    });
-    const body = res.ok ? await res.json() : null;
-    return typeof body?.data === "string" ? body.data : null;
-  } catch {
-    return null;
-  }
 }
