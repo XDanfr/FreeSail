@@ -44,6 +44,11 @@ user posts, so nothing can take the reserve.
   which don't exist yet. A function now would be a placeholder that can't check them. Interface
   for PR 7: it must publish a tracked version only when `scan_policy` returns `publish` and every
   other condition holds, and route anything else to review through the tracker account.
-- **Tracker quota calls**: PR 6-7 must take quota with `take_tracker_scan_quota`. When PR 5 moves
-  VirusTotal calls or the key into the worker, every request there must still be counted through
-  these functions before it's sent.
+- **Tracker quota calls**: PR 6-7 must take quota with `take_tracker_scan_quota`.
+
+## Where the key lives (roadmap PR 5, audit D7)
+Only in the worker's environment (`VIRUSTOTAL_API_KEY` on Render). The worker makes every
+VirusTotal request (`/vt/lookup`; `/scan` gets its own one-time address). The worker holds no
+database keys, so the Edge Function keeps counting: it takes quota before every worker call
+(1 per lookup, 2 per file sent, matching the worker's two requests). The worker also has its own
+daily cap (`VT_DAILY_CAP`, default 400) as a backstop if its secret were misused.

@@ -1,6 +1,8 @@
 # Render Blueprint for the APK inspection worker (free plan).
-# Render builds worker/Dockerfile from this repo. WORKER_SECRET is entered in
-# Render's dashboard (sync: false) and must match the ingest Edge Function's.
+# Render builds worker/Dockerfile from this repo. WORKER_SECRET and
+# VIRUSTOTAL_API_KEY are entered in Render's dashboard (sync: false), never
+# here. WORKER_SECRET must match the ingest Edge Function's; the VirusTotal key
+# lives only on the worker (decision 0003).
 services:
   - type: web
     name: freesail-worker
@@ -12,6 +14,8 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: WORKER_SECRET
+        sync: false
+      - key: VIRUSTOTAL_API_KEY
         sync: false
       # The free plan has 512 MB; keep apksigner's Java heap well under it.
       - key: JAVA_TOOL_OPTIONS
