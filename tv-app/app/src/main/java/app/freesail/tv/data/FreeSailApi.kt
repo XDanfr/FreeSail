@@ -3,6 +3,7 @@ package app.freesail.tv.data
 import android.content.Context
 import android.os.Build
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.install.InstallCoordinator
 import app.freesail.tv.install.PendingInstalls.SendResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -64,12 +65,13 @@ class FreeSailApi(context: Context) {
 
     /**
      * For install records: never resent by OkHttp itself (its automatic retry
-     * could store a row twice), and the whole call is capped at 20 s so a send
-     * can't hang. Shares [http]'s connections.
+     * could store a row twice), and the whole call is capped so a send can't
+     * outlast the install receiver's wait (see InstallCoordinator). Shares
+     * [http]'s connections.
      */
     private val recordHttp: OkHttpClient = http.newBuilder()
         .retryOnConnectionFailure(false)
-        .callTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(InstallCoordinator.RECORD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
 
     @OptIn(ExperimentalSerializationApi::class)

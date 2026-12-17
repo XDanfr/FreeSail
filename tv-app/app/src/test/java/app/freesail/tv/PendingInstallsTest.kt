@@ -113,6 +113,31 @@ class PendingInstallsTest {
         assertEquals(State.DUE, state(1))
     }
 
+    /** Review I-1: if SENDING can't be saved, nothing is handed out to send; storage still says DUE. */
+    @Test fun aClaimThatCannotBeSavedReturnsNothing() {
+        p.add(app(1)); p.onSuccess(1, null)
+        store.failWrites = true
+        assertTrue(p.claimDue().isEmpty())
+        assertEquals(State.DUE, state(1))
+    }
+
+    /** ...and after the process is recreated, it is sent exactly once (the failed claim didn't count as an attempt). */
+    @Test fun aRecordWhoseClaimFailedIsSentOnceAfterARestart() {
+        p.add(app(1)); p.onSuccess(1, null)
+        store.failWrites = true
+        var sends = p.claimDue().size
+        store.failWrites = false
+        val restarted = open()
+        restarted.sweep(processStart = true) { true }
+        val claimed = restarted.claimDue()
+        assertEquals(1, claimed.single().attempts)
+        sends += claimed.size
+        restarted.finishSend(1, SendResult.SENT)
+        assertTrue(restarted.claimDue().isEmpty())
+        assertEquals(1, sends)
+        assertTrue(restarted.all().isEmpty())
+    }
+
     /** Process death at every step: a fresh PendingInstalls on the same storage never sends a record twice. */
     @Test fun crashAtEveryStepNeverSendsTwice() {
         for (crashAfter in 0..4) {

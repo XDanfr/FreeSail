@@ -116,8 +116,15 @@ class PendingInstalls(private val store: Store, private val clock: () -> Long = 
         failed
     }
 
-    /** Claims every DUE record by moving it to SENDING (saved before any request). Only the caller that claims a record sends it. */
-    fun claimDue(): List<Record> = edit { records ->
+    /**
+     * Claims every DUE record by moving it to SENDING. Only the caller that
+     * claims a record sends it. Fails closed: if SENDING couldn't be saved,
+     * nothing is returned and nothing may be sent. (Otherwise storage would
+     * still say DUE while the request went out, and a restart would send it
+     * again.) The records then stay DUE in storage and are tried later.
+     */
+    fun claimDue(): List<Record> = synchronized(lock) {
+        val records = load()
         val claimed = mutableListOf<Record>()
         for (i in records.indices) {
             val r = records[i]
@@ -127,7 +134,8 @@ class PendingInstalls(private val store: Store, private val clock: () -> Long = 
                 claimed += sending
             }
         }
-        claimed
+        if (claimed.isEmpty()) return emptyList()
+        if (save(records)) claimed else emptyList()
     }
 
     /** Ends a send that [claimDue] started. Always leaves SENDING. */

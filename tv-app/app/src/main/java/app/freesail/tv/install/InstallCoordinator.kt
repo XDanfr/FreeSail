@@ -8,8 +8,11 @@ import app.freesail.tv.install.PendingInstalls.SuccessOutcome
 import app.freesail.tv.util.t
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where an app's install button is in its journey. */
@@ -68,7 +71,7 @@ class InstallCoordinator(
             } catch (e: Exception) {
                 states[packageName] = Progress.Failed((e as? UserException)?.message ?: t(R.string.download_failed))
             } finally {
-                running.remove(packageName)
+                running.remove(packageName, installer) // only this install's handle, never a newer one's
             }
         }
     }
@@ -98,26 +101,68 @@ class InstallCoordinator(
         return null
     }
 
-    /** Sends every due install record in the background. */
-    fun sendDue(): Job = scope.launch { sendDueNow() }
+    private val senderLock = Any()
+    private var sender: Job? = null   // the one job sending install records, if any
+    private var again = false         // asked to send again while [sender] was running
 
-    /** Sends the records this call claims (DUE -> SENDING). Every claimed record leaves SENDING, whatever happens. */
-    suspend fun sendDueNow() {
-        for (r in pending.claimDue()) {
-            var result = SendResult.DROP // cancelled or crashed mid-request: unclear, so never resent
+    /**
+     * Sends every due install record, in the ONE shared sender job, and
+     * returns that job. If the sender is already running, it is asked for one
+     * more pass and returned, so whoever waits on the returned job waits for
+     * a pass that starts after their record became due: the job that really
+     * sends it. A pass sends its records side by side, so it lasts at most
+     * [RECORD_TIMEOUT_MS]; a caller waits at most two passes ([RECEIVER_WAIT_MS]).
+     */
+    fun sendDue(): Job = synchronized(senderLock) {
+        sender?.let { again = true; return it }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
-                val appId = r.appId
-                val versionId = r.versionId
-                if (appId != null && versionId != null) result = recorder(appId, versionId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                result = SendResult.DROP
+                while (true) {
+                    sendPass()
+                    synchronized(senderLock) {
+                        if (!again) { sender = null; return@launch }
+                        again = false
+                    }
+                }
             } finally {
-                pending.finishSend(r.sessionId, result)
+                // However this job ends, it must not stay registered (or nothing would ever send again).
+                synchronized(senderLock) { if (sender === self) { sender = null; again = false } }
             }
         }
+        sender = job
+        job.start()
+        job
     }
+
+    /** One pass: claims what's due (DUE -> SENDING) and sends it. Every claimed record leaves SENDING, whatever happens. */
+    private suspend fun sendPass() = coroutineScope {
+        for (r in pending.claimDue()) launch { sendOne(r) }
+    }
+
+    private suspend fun sendOne(r: PendingInstalls.Record) {
+        var result = SendResult.DROP // cancelled or crashed mid-request: unclear, so never resent
+        try {
+            val appId = r.appId
+            val versionId = r.versionId
+            if (appId != null && versionId != null) result = recorder(appId, versionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            result = SendResult.DROP
+        } finally {
+            pending.finishSend(r.sessionId, result)
+        }
+    }
+
+    /**
+     * For [InstallReceiver]: waits (bounded) for the shared sender job that
+     * [onResult] returned. True if it finished. Past the bound the send goes
+     * on unwatched; if Android then ends the process mid-request the record is
+     * dropped at the next start (at most once).
+     */
+    suspend fun awaitSend(job: Job, timeoutMs: Long = RECEIVER_WAIT_MS): Boolean =
+        withTimeoutOrNull(timeoutMs) { job.join() } != null
 
     /** Once per process, before anything else runs: drop leftovers, then retry what's due. */
     fun onProcessStart(): Job {
@@ -141,4 +186,16 @@ class InstallCoordinator(
 
     /** A page has shown [packageName]'s failure: don't show it again after a restart. */
     fun acknowledgeFailure(packageName: String) = pending.acknowledge(Kind.APP, packageName)
+
+    companion object {
+        /** Whole-call limit for one install-record request (OkHttp callTimeout in FreeSailApi). */
+        const val RECORD_TIMEOUT_MS = 10_000L
+        /**
+         * How long [InstallReceiver] keeps the process alive for a send: the pass
+         * already running plus the pass that sends this result, plus a margin.
+         * The install result is a background broadcast (its intent has no
+         * FLAG_RECEIVER_FOREGROUND), which Android allows 60 s.
+         */
+        const val RECEIVER_WAIT_MS = 2 * RECORD_TIMEOUT_MS + 5_000L
+    }
 }

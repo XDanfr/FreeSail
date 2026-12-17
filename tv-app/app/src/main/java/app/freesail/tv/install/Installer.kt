@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -251,12 +250,14 @@ class InstallReceiver : BroadcastReceiver() {
             ours, status == PackageInstaller.STATUS_SUCCESS, status, packageName,
             intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
         ) ?: return
-        // Keep the process alive briefly while the install record is sent. If it takes
-        // longer, the send carries on; if the process dies mid-send it is dropped (at most once).
+        // Keep the process alive while the install record is sent. [send] is the shared
+        // sender job, which ends only after a pass that claimed this record; waiting is
+        // bounded (InstallCoordinator.RECEIVER_WAIT_MS, under the 60 s Android allows this
+        // background broadcast). If Android still ends the process mid-request, the
+        // record is dropped at the next start, never resent (at most once).
         val result = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
-            withTimeoutOrNull(8_000) { send.join() }
-            result.finish()
+            try { Services.installs.awaitSend(send) } finally { result.finish() }
         }
     }
 
