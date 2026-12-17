@@ -1,0 +1,115 @@
+{
+ "tag_name": "2.3.15",
+ "name": "",
+ "prerelease": false,
+ "draft": false,
+ "published_at": "2026-11-01T06:59:32Z",
+ "html_url": "https://github.com/2dust/v2rayNG/releases/tag/2.3.15",
+ "assets": [
+  {
+   "name": "v2rayN-public-key.asc",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayN-public-key.asc",
+   "size": 547
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_arm64-v8a.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_arm64-v8a.apk",
+   "size": 32462388
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_arm64-v8a.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_arm64-v8a.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_armeabi-v7a.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_armeabi-v7a.apk",
+   "size": 33004234
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_armeabi-v7a.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_armeabi-v7a.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_universal.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_universal.apk",
+   "size": 71869421
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_universal.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_universal.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_x86.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_x86.apk",
+   "size": 34031118
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_x86.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_x86.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_x86_64.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_x86_64.apk",
+   "size": 33514211
+  },
+  {
+   "name": "v2rayNG_2.3.15-fdroid_x86_64.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15-fdroid_x86_64.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15_arm64-v8a.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_arm64-v8a.apk",
+   "size": 32462468
+  },
+  {
+   "name": "v2rayNG_2.3.15_arm64-v8a.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_arm64-v8a.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15_armeabi-v7a.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_armeabi-v7a.apk",
+   "size": 33004314
+  },
+  {
+   "name": "v2rayNG_2.3.15_armeabi-v7a.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_armeabi-v7a.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15_universal.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk",
+   "size": 71869497
+  },
+  {
+   "name": "v2rayNG_2.3.15_universal.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15_x86.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_x86.apk",
+   "size": 34031194
+  },
+  {
+   "name": "v2rayNG_2.3.15_x86.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_x86.apk.sig",
+   "size": 171
+  },
+  {
+   "name": "v2rayNG_2.3.15_x86_64.apk",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_x86_64.apk",
+   "size": 33514283
+  },
+  {
+   "name": "v2rayNG_2.3.15_x86_64.apk.sig",
+   "browser_download_url": "https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_x86_64.apk.sig",
+   "size": 171
+  }
+ ]
+}

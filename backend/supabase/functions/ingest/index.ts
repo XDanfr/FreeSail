@@ -13,8 +13,10 @@
 //   POST /ingest/note/pair            -> 200 {token?, app_name, kind, device_model, note}
 //   POST /ingest/note      {note}     -> 200 {note} (filtered; "" clears it)
 //
-// Malware scans, from the database's cron job only (x-freesail-scan-secret):
+// Malware scans and the source tracker, from the database's cron jobs only
+// (x-freesail-scan-secret):
 //   POST /ingest/scan                 -> 200 {checked}
+//   POST /ingest/track                -> 200 {checked, outcomes} (cron; dry run)
 //
 // Pipeline (SPEC M2): validate -> resolve source -> worker (download, hash,
 // manifest, cert) -> duplicate/fraud rules -> content filter -> image check
@@ -30,6 +32,7 @@ import { message } from "../_shared/messages.ts";
 import {
   type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, workerVirusTotalScanner,
 } from "../_shared/moderation.ts";
+import { detect, type Source } from "../_shared/tracker.ts";
 import { type FieldError, type PostInput, validatePost } from "../_shared/validate.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -343,14 +346,19 @@ async function scanQuota(n: number): Promise<boolean> {
   return !error && data === true;
 }
 
-// Check files waiting for a malware scan; have the worker upload unseen ones.
-async function scanPending(req: Request): Promise<Response> {
+// Only the database's cron jobs call /ingest/scan and /ingest/track.
+function requireCronSecret(req: Request) {
   const given = new TextEncoder().encode(req.headers.get("x-freesail-scan-secret") ?? "");
   const wanted = new TextEncoder().encode(SCAN_SECRET);
   // Constant-time comparison, so response timing doesn't leak the secret.
   let diff = given.length ^ wanted.length;
   for (let i = 0; i < wanted.length; i++) diff |= wanted[i] ^ (given[i] ?? 0);
   if (wanted.length < 32 || diff !== 0) throw new Fail(401, "unauthorized");
+}
+
+// Check files waiting for a malware scan; have the worker upload unseen ones.
+async function scanPending(req: Request): Promise<Response> {
+  requireCronSecret(req);
   if (!SCANS_ON) return json(200, { checked: 0 });
 
   // One file per run (at most 3 requests): VirusTotal allows 4 a minute.
@@ -378,6 +386,28 @@ async function scanPending(req: Request): Promise<Response> {
   return json(200, { checked: data.length });
 }
 
+// Look at tracked apps' upstream sources (decision 0004). Dry run: only
+// release metadata and headers are read; the database logs what changed and
+// what PR 7 would do. No APK is downloaded, scanned or published.
+async function trackSources(req: Request): Promise<Response> {
+  requireCronSecret(req);
+  const { data, error } = await db.rpc("claim_sources", { p_limit: 10 });
+  if (error) throw dbFail(error);
+  const sources = data as Source[];
+  const outcomes = await Promise.all(sources.map(async (s) => {
+    const d = await detect(s, { githubToken: GITHUB_TOKEN });
+    const saved = await db.rpc("record_source_check", {
+      p_source_id: s.source_id, p_seen: d.seen, p_etag: d.etag, p_not_modified: d.notModified,
+      p_hold: d.hold, p_detail: d.detail, p_error: d.error,
+    });
+    if (saved.error) console.error("source check not recorded", s.source_id, saved.error.message);
+    return saved.error ? "unrecorded" : String(saved.data);
+  }));
+  const counts: Record<string, number> = {};
+  for (const o of outcomes) counts[o] = (counts[o] ?? 0) + 1;
+  return json(200, { checked: sources.length, outcomes: counts });
+}
+
 async function route(req: Request): Promise<Response> {
   try {
     if (req.method === "OPTIONS") return new Response(null, { status: 204 });
@@ -388,6 +418,7 @@ async function route(req: Request): Promise<Response> {
     if (path.endsWith("/ingest/confirm")) return await confirm(req);
     if (path.endsWith("/ingest/discard")) return await discard(req);
     if (path.endsWith("/ingest/scan")) return await scanPending(req);
+    if (path.endsWith("/ingest/track")) return await trackSources(req);
     if (path.endsWith("/ingest/pair")) return await pair(req);
     if (path.endsWith("/ingest")) return await submit(req);
     return json(404, { errors: [{ code: "not_found", field: "", message: "Not found." }] });
