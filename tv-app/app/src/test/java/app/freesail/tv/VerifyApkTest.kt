@@ -2,6 +2,8 @@ package app.freesail.tv
 
 import app.freesail.tv.install.ApkCheck
 import app.freesail.tv.install.ApkIdentity
+import app.freesail.tv.install.Signers
+import app.freesail.tv.install.catalogVersionCode
 import app.freesail.tv.install.appCheckMessage
 import app.freesail.tv.install.listingCert
 import app.freesail.tv.install.verifyApk
@@ -13,7 +15,8 @@ class VerifyApkTest {
     private val pkg = "com.example.tv"
     private val cert = "a".repeat(64)
     private val other = "b".repeat(64)
-    private fun file(p: String = pkg, code: Long = 7, c: String? = cert) = ApkIdentity(p, code, c)
+    private fun file(p: String = pkg, code: Long = 7, c: String? = cert) = ApkIdentity(p, code, c?.let { Signers.One(it) } ?: Signers.Unreadable)
+    private fun several(code: Long = 7) = ApkIdentity(pkg, code, Signers.Several)
     private fun check(f: ApkIdentity?, expectedCert: String? = cert, sdk: Int = 30) = verifyApk(pkg, 7, expectedCert, f, sdk)
 
     @Test fun theListedAppPasses() = assertEquals(ApkCheck.OK, check(file()))
@@ -38,15 +41,31 @@ class VerifyApkTest {
         assertEquals(ApkCheck.WRONG_KEY, check(file(c = other), sdk = 23))
     }
 
-    @Test fun unreadableSignerFailsClosedOnAndroid9AndUp() {
-        assertEquals(ApkCheck.UNVERIFIABLE, check(file(c = null), sdk = 28))
-        assertEquals(ApkCheck.UNVERIFIABLE, check(file(c = null), sdk = 34))
+    /** D1: Android 7 and later read v1 and v2 signers from a file, so one is required there. */
+    @Test fun unreadableSignerFailsFromAndroid7() {
+        for (sdk in 24..37) assertEquals("sdk $sdk", ApkCheck.UNVERIFIABLE, check(file(c = null), sdk = sdk))
     }
 
-    @Test fun unreadableSignerIsAllowedOnAndroid6To8WithEveryOtherCheck() {
-        for (sdk in 23..27) assertEquals("sdk $sdk", ApkCheck.OK, check(file(c = null), sdk = sdk))
-        assertEquals(ApkCheck.WRONG_PACKAGE, check(file(p = "com.other", c = null), sdk = 26))
-        assertEquals(ApkCheck.WRONG_VERSION, check(file(code = 6, c = null), sdk = 26))
+    @Test fun unreadableSignerKeepsTheHashOnlyFallbackOnlyOnAndroid6() {
+        assertEquals(ApkCheck.OK, check(file(c = null), sdk = 23))
+        assertEquals(ApkCheck.WRONG_PACKAGE, check(file(p = "com.other", c = null), sdk = 23))
+        assertEquals(ApkCheck.WRONG_VERSION, check(file(code = 6, c = null), sdk = 23))
+        assertEquals(ApkCheck.UNVERIFIABLE, check(file(c = null), expectedCert = "", sdk = 23))
+    }
+
+    /** I1: several signers are not "unreadable": they fail on every Android version. */
+    @Test fun severalSignersFailEverywhere() {
+        for (sdk in 23..37) assertEquals("sdk $sdk", ApkCheck.WRONG_KEY, check(several(), sdk = sdk))
+        assertEquals("other checks still come first", ApkCheck.WRONG_VERSION, check(several(code = 6), sdk = 23))
+    }
+
+    /** M2: the catalog has aapt2's versionCode (no versionCodeMajor); Android 9+ reports major in the upper 32 bits. */
+    @Test fun versionCodeMajorIsComparedOnTheCatalogsPart() {
+        val withMajor = (1L shl 32) or 7L
+        assertEquals(7L, catalogVersionCode(withMajor))
+        assertEquals(ApkCheck.OK, check(file(code = withMajor)))
+        assertEquals(ApkCheck.WRONG_VERSION, check(file(code = (1L shl 32) or 6L)))
+        assertEquals(ApkCheck.WRONG_VERSION, check(file(code = 1L shl 32)))
     }
 
     @Test fun missingOrMalformedListingSignerFails() {

@@ -76,16 +76,36 @@ fun installState(installed: InstalledInfo?, listingVersionCode: Long, listingCer
     else -> InstallState.UpToDate
 }
 
-/** What a downloaded APK says it is (read by Android from the file itself). Null cert: unreadable. */
-data class ApkIdentity(val packageName: String, val versionCode: Long, val certSha256: String?)
+/** The signer(s) Android read from an APK. */
+sealed interface Signers {
+    data class One(val certSha256: String) : Signers
+    /** Signed by more than one certificate: never a FreeSail listing (the worker refuses them). */
+    data object Several : Signers
+    /** Android gave no signer at all. */
+    data object Unreadable : Signers
+}
+
+/** What a downloaded APK says it is (read by Android from the file itself). */
+data class ApkIdentity(val packageName: String, val versionCode: Long, val signers: Signers)
 
 /** The result of [verifyApk]. */
 enum class ApkCheck { OK, WRONG_PACKAGE, WRONG_VERSION, WRONG_KEY, UNVERIFIABLE }
 
 private val HEX64 = Regex("^[0-9a-fA-F]{64}$")
 
-/** Android 9 (API 28) is the first that reads v2/v3 signatures from an APK that isn't installed. */
-const val ARCHIVE_SIGNERS_READABLE_SDK = 28
+/**
+ * From Android 7 (API 24) Android reads v1 and v2 signers from an APK file, so
+ * a signer is required. Android 6 (API 23) keeps the hash-only fallback for an
+ * unreadable signer: the hash already ties the file to the one the catalog inspected.
+ */
+const val SIGNER_REQUIRED_FROM_SDK = 24
+
+/**
+ * The catalog's version code is what the worker's aapt2 reports: the manifest's
+ * versionCode, without versionCodeMajor. Android 9+ reports both together
+ * (major in the upper 32 bits), so compare only the part the catalog has.
+ */
+fun catalogVersionCode(fileVersionCode: Long): Long = fileVersionCode and 0xFFFF_FFFFL
 
 /**
  * Before anything is handed to Android's installer, the downloaded APK must be
@@ -93,18 +113,18 @@ const val ARCHIVE_SIGNERS_READABLE_SDK = 28
  *
  * - [file] null: Android couldn't read it as an APK at all -> [ApkCheck.WRONG_PACKAGE].
  * - [expectedCert] missing or malformed: nothing to compare against -> [ApkCheck.UNVERIFIABLE].
- * - File's signer unreadable (null): on Android 9+ that never happens for a
- *   single-signer APK, so it fails closed; on Android 6-8 only v1 signatures can be
- *   read, so it is allowed there (the hash already ties the file to the one the
- *   catalog inspected, and every other check still applies).
+ * - Several signers -> [ApkCheck.WRONG_KEY], on every Android version.
+ * - No signer read: fails ([ApkCheck.UNVERIFIABLE]) from Android 7; allowed only on Android 6.
  */
-fun verifyApk(expectedPackage: String, expectedVersionCode: Long, expectedCert: String?, file: ApkIdentity?, sdkInt: Int): ApkCheck = when {
-    file == null || file.packageName != expectedPackage -> ApkCheck.WRONG_PACKAGE
-    file.versionCode != expectedVersionCode -> ApkCheck.WRONG_VERSION
-    expectedCert == null || !HEX64.matches(expectedCert) -> ApkCheck.UNVERIFIABLE
-    file.certSha256 == null -> if (sdkInt >= ARCHIVE_SIGNERS_READABLE_SDK) ApkCheck.UNVERIFIABLE else ApkCheck.OK
-    !file.certSha256.equals(expectedCert, ignoreCase = true) -> ApkCheck.WRONG_KEY
-    else -> ApkCheck.OK
+fun verifyApk(expectedPackage: String, expectedVersionCode: Long, expectedCert: String?, file: ApkIdentity?, sdkInt: Int): ApkCheck {
+    if (file == null || file.packageName != expectedPackage) return ApkCheck.WRONG_PACKAGE
+    if (catalogVersionCode(file.versionCode) != expectedVersionCode) return ApkCheck.WRONG_VERSION
+    if (expectedCert == null || !HEX64.matches(expectedCert)) return ApkCheck.UNVERIFIABLE
+    return when (val s = file.signers) {
+        Signers.Several -> ApkCheck.WRONG_KEY
+        Signers.Unreadable -> if (sdkInt >= SIGNER_REQUIRED_FROM_SDK) ApkCheck.UNVERIFIABLE else ApkCheck.OK
+        is Signers.One -> if (s.certSha256.equals(expectedCert, ignoreCase = true)) ApkCheck.OK else ApkCheck.WRONG_KEY
+    }
 }
 
 /**
