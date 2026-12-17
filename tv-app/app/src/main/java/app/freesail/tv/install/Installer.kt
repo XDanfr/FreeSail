@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -22,7 +23,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.security.DigestOutputStream
 import java.security.MessageDigest
 
 /** A problem explained in words the user can read, in their language. */
@@ -36,6 +36,15 @@ object Installed {
     private val certFlags =
         if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
 
+    /**
+     * For APK files: Android 9 and 10 only read an archive's signers when
+     * GET_SIGNATURES is asked for (GET_SIGNING_CERTIFICATES alone leaves them
+     * empty; checked on an Android 9 emulator), so ask for both there.
+     */
+    @Suppress("DEPRECATION")
+    private val archiveFlags =
+        if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNATURES
+
     /** Version code and signing-cert SHA-256 of an installed package, or null. */
     fun info(context: Context, packageName: String): InstalledInfo? {
         val info: PackageInfo = try {
@@ -43,29 +52,33 @@ object Installed {
         } catch (_: PackageManager.NameNotFoundException) {
             return null
         }
-        return InstalledInfo(versionCodeOf(info), certSha256(info))
+        return InstalledInfo(versionCodeOf(info), (signers(info) as? Signers.One)?.certSha256)
     }
 
-    /** Package name, version code and signer of an APK file that isn't installed (null cert if unreadable). */
-    fun archiveInfo(context: Context, file: java.io.File): Triple<String, Long, String?>? {
-        val info = context.packageManager.getPackageArchiveInfo(file.path, certFlags) ?: return null
-        return Triple(info.packageName, versionCodeOf(info), certSha256(info))
+    /** Package name, version code and signer(s) of an APK file that isn't installed; null if it isn't an APK. */
+    fun archiveInfo(context: Context, file: java.io.File): ApkIdentity? {
+        val info = context.packageManager.getPackageArchiveInfo(file.path, archiveFlags) ?: return null
+        return ApkIdentity(info.packageName, versionCodeOf(info), signers(info))
     }
 
     private fun versionCodeOf(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
 
-    private fun certSha256(info: PackageInfo): String? {
-        val cert = if (Build.VERSION.SDK_INT >= 28) {
-            val si = info.signingInfo
-            // Current signer: the only content signer, or the newest in a rotation history.
-            (if (si?.hasMultipleSigners() == true) si.apkContentsSigners?.singleOrNull() else si?.signingCertificateHistory?.lastOrNull())
-        } else {
-            @Suppress("DEPRECATION")
-            info.signatures?.singleOrNull()
-        }
-        return cert?.toByteArray()?.let { bytes ->
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    /**
+     * Who signed it. Several signers are kept apart from "couldn't read", so
+     * they can be refused everywhere. With one signer and a rotated key, the
+     * current (newest) certificate counts.
+     */
+    private fun signers(info: PackageInfo): Signers {
+        // signingInfo exists only from Android 9: never touch it below that.
+        val certs: List<Signature>? = (if (Build.VERSION.SDK_INT >= 28) info.signingInfo else null)?.let { si ->
+            if (si.hasMultipleSigners()) si.apkContentsSigners?.toList()
+            else si.signingCertificateHistory?.lastOrNull()?.let(::listOf)
+        } ?: @Suppress("DEPRECATION") info.signatures?.toList()
+        return when {
+            certs.isNullOrEmpty() -> Signers.Unreadable
+            certs.size > 1 -> Signers.Several
+            else -> Signers.One(MessageDigest.getInstance("SHA-256").digest(certs[0].toByteArray()).joinToString("") { "%02x".format(it) })
         }
     }
 
@@ -117,7 +130,15 @@ fun installFailureText(status: Int, message: String?): String = when (status) {
     else -> message?.let { t(R.string.inst_failed_why, it) } ?: t(R.string.inst_failed)
 }
 
-class ApkInstaller(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls) {
+/** A download whose bytes matched the listing's SHA-256, waiting in its own file (see [ApkFiles]). */
+class VerifiedApk(val file: File, val sha256: String)
+
+class ApkInstaller(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val pending: PendingInstalls,
+    private val files: ApkFiles,
+) {
 
     @Volatile private var call: Call? = null
     @Volatile private var cancelled = false
@@ -129,58 +150,67 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient,
     }
 
     /**
-     * Downloads to app-private cache while hashing, then checks the hash
-     * against the listing. On mismatch the file is deleted (SPEC §4.7).
-     * [onProgress] gets the fraction done, or null while bytes arrive but the size is unknown.
+     * Downloads to a file of its own in app-private cache while hashing, then
+     * checks the hash against the listing. On mismatch the file is deleted
+     * (SPEC §4.7). Other downloads, running or waiting to install, are never
+     * touched. [onProgress] gets the fraction done, or null while bytes arrive
+     * but the size is unknown.
      */
-    suspend fun download(url: String, expectedSha256: String, expectedSize: Long?, onProgress: (Float?) -> Unit): File =
-        withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "apks").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val file = File(dir, "download.apk")
-            val digest = MessageDigest.getInstance("SHA-256")
-            cancelled = false
-            val call = http.newCall(Request.Builder().url(url).build()).also { this@ApkInstaller.call = it }
-            try { call.execute().use { res ->
-                if (!res.isSuccessful) throw UserException(t(R.string.download_failed_http, res.code))
-                val body = res.body ?: throw UserException(t(R.string.download_failed))
-                val total = expectedSize ?: body.contentLength().takeIf { it > 0 }
-                DigestOutputStream(file.outputStream(), digest).use { out ->
-                    body.byteStream().use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        var done = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            done += n
-                            onProgress(total?.let { (done.toFloat() / it).coerceIn(0f, 1f) })
-                        }
-                    }
+    suspend fun download(
+        kind: PendingInstalls.Kind,
+        packageName: String,
+        url: String,
+        expectedSha256: String,
+        expectedSize: Long?,
+        onProgress: (Float?) -> Unit,
+    ): VerifiedApk = withContext(Dispatchers.IO) {
+        cancelled = false
+        val call = http.newCall(Request.Builder().url(url).build()).also { this@ApkInstaller.call = it }
+        val file = try { call.execute().use { res ->
+            if (!res.isSuccessful) throw UserException(t(R.string.download_failed_http, res.code))
+            val body = res.body ?: throw UserException(t(R.string.download_failed))
+            val total = expectedSize ?: body.contentLength().takeIf { it > 0 }
+            body.byteStream().use { input ->
+                files.save(kind.name.lowercase(), packageName, input, expectedSha256) { done ->
+                    onProgress(total?.let { (done.toFloat() / it).coerceIn(0f, 1f) })
                 }
-            } } catch (e: IOException) {
-                file.delete()
-                throw if (cancelled) DownloadCancelledException() else e
-            } finally {
-                this@ApkInstaller.call = null
             }
-            if (cancelled) { file.delete(); throw DownloadCancelledException() }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!hashMatches(actual, expectedSha256)) {
-                file.delete()
-                throw HashMismatchException()
-            }
-            file
+        } } catch (e: IOException) {
+            throw if (cancelled) DownloadCancelledException() else e
+        } finally {
+            this@ApkInstaller.call = null
         }
+        if (cancelled) { file?.let(files::release); throw DownloadCancelledException() }
+        if (file == null) throw HashMismatchException()
+        VerifiedApk(file, expectedSha256)
+    }
 
     /**
-     * Hands the verified file to Android's installer and returns the session id.
+     * Is the downloaded APK the package, version and signer the listing promised?
+     * Reads the file with Android's package manager; see [verifyApk] for the rules.
+     * Anything but [ApkCheck.OK] deletes the file.
+     */
+    fun check(apk: VerifiedApk, expectedPackage: String, expectedVersionCode: Long, expectedCert: String?): ApkCheck {
+        var result = ApkCheck.UNVERIFIABLE
+        try {
+            result = verifyApk(expectedPackage, expectedVersionCode, expectedCert, Installed.archiveInfo(context, apk.file), Build.VERSION.SDK_INT)
+            return result
+        } finally {
+            if (result != ApkCheck.OK) discard(apk) // also if reading the file threw
+        }
+    }
+
+    /** Deletes a download that won't be installed. */
+    fun discard(apk: VerifiedApk) = files.release(apk.file)
+
+    /**
+     * Hands the verified file to Android's installer (call [check] first) and returns the session id.
      * The install is saved in [PendingInstalls] BEFORE the session is committed,
      * so its result can be matched even if this process is gone by then; the
      * result arrives at [InstallReceiver] and goes to [InstallCoordinator].
      */
     suspend fun install(
-        file: File,
+        apk: VerifiedApk,
         packageName: String,
         kind: PendingInstalls.Kind,
         appId: String? = null,
@@ -193,8 +223,10 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient,
         var committed = false
         try {
             installer.openSession(sessionId).use { session ->
-                session.openWrite("base.apk", 0, file.length()).use { out ->
-                    file.inputStream().use { it.copyTo(out) }
+                session.openWrite("base.apk", 0, apk.file.length()).use { out ->
+                    // Hash again on the way in: Android gets exactly the bytes that were verified.
+                    val same = apk.file.inputStream().use { copyVerifying(it, out, apk.sha256) }
+                    if (!same) throw HashMismatchException()
                     session.fsync(out)
                 }
                 val record = PendingInstalls.Record(sessionId, kind, packageName, appId, versionId, startedAt = 0)
@@ -206,7 +238,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient,
             if (!committed) runCatching { installer.abandonSession(sessionId) }
             throw e
         } finally {
-            file.delete()
+            files.release(apk.file)
         }
         sessionId
     }

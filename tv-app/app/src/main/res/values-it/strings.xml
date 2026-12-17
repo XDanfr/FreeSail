@@ -217,6 +217,10 @@
     <string name="inst_storage">Spazio insufficiente.</string>
     <string name="inst_failed">Installazione non riuscita.</string>
     <string name="inst_failed_why">Installazione non riuscita: %1$s</string>
+    <string name="inst_wrong_package">Il download è un\'app diversa da quella di questa scheda, quindi non è stato installato.</string>
+    <string name="inst_wrong_version">Il download non è la versione offerta da questa scheda, quindi non è stato installato.</string>
+    <string name="inst_wrong_key">Il download non è firmato dallo sviluppatore di questa app, quindi non è stato installato.</string>
+    <string name="inst_unverifiable">FreeSail non è riuscito a verificare chi ha firmato il download, quindi non è stato installato.</string>
     <string name="uninstall">Disinstalla</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s mi piace</item>

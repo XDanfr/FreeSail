@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.install.ApkFiles
 import app.freesail.tv.install.ApkInstaller
 import app.freesail.tv.install.DownloadCancelledException
 import app.freesail.tv.install.HashMismatchException
@@ -30,9 +31,9 @@ import okhttp3.Request
  *
  * The fields are Compose state, so the top bar and Settings update by themselves.
  */
-class SelfUpdater(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls) {
+class SelfUpdater(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls, files: ApkFiles) {
     private val prefs = context.getSharedPreferences("freesail_update", Context.MODE_PRIVATE)
-    private val installer = ApkInstaller(context, http, pending)
+    private val installer = ApkInstaller(context, http, pending, files)
 
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json { ignoreUnknownKeys = true; namingStrategy = JsonNamingStrategy.SnakeCase }
@@ -103,15 +104,14 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient, 
         if (progress != null) return
         message = null; failed = false; progress = 0f
         try {
-            val file = installer.download(u.url, u.sha256, u.size) { progress = it ?: 0f }
+            val apk = installer.download(PendingInstalls.Kind.SELF, context.packageName, u.url, u.sha256, u.size) { progress = it ?: 0f }
             val own = Installed.info(context, context.packageName)
-            val got = Installed.archiveInfo(context, file)
-            UpdateRules.verifyFile(u, context.packageName, own?.certSha256, got?.first, got?.second, got?.third)?.let {
-                file.delete(); throw UserException(t(it))
+            UpdateRules.checkMessage(installer.check(apk, context.packageName, u.versionCode, own?.certSha256))?.let {
+                throw UserException(t(it))
             }
             // Android stops an app while it replaces it, and TVs don't let it reopen itself.
             message = t(R.string.upd_installing)
-            installer.install(file, context.packageName, PendingInstalls.Kind.SELF)
+            installer.install(apk, context.packageName, PendingInstalls.Kind.SELF)
         } catch (e: HashMismatchException) {
             message = e.message; failed = true
         } catch (e: DownloadCancelledException) {

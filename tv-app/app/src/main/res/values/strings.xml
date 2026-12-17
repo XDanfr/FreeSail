@@ -218,6 +218,10 @@
     <string name="inst_storage">Not enough storage space.</string>
     <string name="inst_failed">Install failed.</string>
     <string name="inst_failed_why">Install failed: %1$s</string>
+    <string name="inst_wrong_package">The download is a different app from this listing, so it wasn\'t installed.</string>
+    <string name="inst_wrong_version">The download isn\'t the version this listing offers, so it wasn\'t installed.</string>
+    <string name="inst_wrong_key">The download isn\'t signed by this app\'s developer, so it wasn\'t installed.</string>
+    <string name="inst_unverifiable">FreeSail couldn\'t check who signed the download, so it wasn\'t installed.</string>
     <string name="uninstall">Uninstall</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s like</item>
