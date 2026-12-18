@@ -44,7 +44,7 @@ class SearchTest {
     private class FakeSearch : CatalogSource {
         val calls = mutableListOf<String>()
         var rows: (String, String?) -> List<SearchHit> = { _, _ -> emptyList() }
-        override suspend fun search(query: String, limit: Int, cursor: String?): List<SearchHit> {
+        override suspend fun search(query: String, limit: Int, cursor: String?, category: String?, sort: String?): List<SearchHit> {
             calls += "$query|$limit|$cursor"; return rows(query, cursor)
         }
         override suspend fun leaderboard(period: Period, limit: Int) = emptyList<LeaderRow>()

@@ -143,7 +143,8 @@ class MainActivity : ComponentActivity() {
         var welcomed by remember { mutableStateOf(app.freesail.tv.ui.Welcome.seen(this)) }
         if (!welcomed) { app.freesail.tv.ui.WelcomeScreen(onDone = { welcomed = true }); return }
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-        var category by rememberSaveable { mutableStateOf<String?>(null) }
+        // A category picked on Search, for Browse to open on.
+        var category by remember { mutableStateOf<app.freesail.tv.util.Category?>(null) }
         // App pages get their own view models, released when they leave the stack (RouteStack).
         val nav: RouteStack<Route> = viewModel { RouteStack { it is Route.App } }
         val returnFocus = remember { mutableStateOf<String?>(null) }
@@ -182,11 +183,10 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     when (tab) {
-                        Tab.Search -> app.freesail.tv.ui.SearchScreen(open, onCategory = { tab = Tab.Categories; category = it.name })
+                        Tab.Search -> app.freesail.tv.ui.SearchScreen(open, onCategory = { tab = Tab.Browse; category = it })
                         Tab.Home -> HomeScreen(open, install, onSeeAll = { tab = Tab.Leaderboard })
                         Tab.Leaderboard -> LeaderboardScreen(open, install)
-                        Tab.Browse -> BrowseScreen(open)
-                        Tab.Categories -> app.freesail.tv.ui.CategoriesScreen(open, category, onChoose = { category = it })
+                        Tab.Browse -> BrowseScreen(open, category, onStarted = { category = null })
                         Tab.Code -> EnterCodeScreen(open)
                         Tab.MyApps -> MyAppsScreen(open, onPopular = { tab = Tab.Leaderboard }, onEnterCode = { tab = Tab.Code })
                     }

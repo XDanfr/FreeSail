@@ -204,7 +204,7 @@ fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Mod
 /** Top bar: logo left, floating pill nav centered (SPEC §7). Search is a magnifier, first (roadmap 0.10 item 16). */
 enum class Tab(@StringRes val label: Int) {
     Search(R.string.tab_search), Home(R.string.tab_home), Leaderboard(R.string.tab_leaderboard), Browse(R.string.tab_browse),
-    Categories(R.string.tab_categories), Code(R.string.tab_code), MyApps(R.string.tab_myapps),
+    Code(R.string.tab_code), MyApps(R.string.tab_myapps),
 }
 
 @Composable

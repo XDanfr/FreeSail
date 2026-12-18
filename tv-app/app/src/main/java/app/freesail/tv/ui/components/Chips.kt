@@ -1,9 +1,11 @@
 package app.freesail.tv.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,12 +36,15 @@ fun FsChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/** Chips in a glass pill, dimming the others while one has focus. */
+/**
+ * Chips in a glass pill, dimming the others while one has focus. When they don't
+ * fit (long words in some languages), the row scrolls to the focused chip.
+ */
 @Composable
 fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     FsFocusGroup {
         Row(
-            modifier.glass(FsShapes.Pill, FsRoles.surfaceContainer).padding(4.px),
+            modifier.glass(FsShapes.Pill, FsRoles.surfaceContainer).horizontalScroll(rememberScrollState()).padding(4.px),
             horizontalArrangement = Arrangement.spacedBy(4.px), content = content,
         )
     }

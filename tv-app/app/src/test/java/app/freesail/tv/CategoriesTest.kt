@@ -1,34 +1,30 @@
 package app.freesail.tv
 
+import app.freesail.tv.util.BrowseSort
 import app.freesail.tv.util.Category
-import app.freesail.tv.util.byCategory
-import app.freesail.tv.util.categoriesOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
+/**
+ * The server decides which tags make a category (search_apps; tested in
+ * backend/supabase/tests/search_test.sql). The TV only names the category, and
+ * the server refuses a name it doesn't know, so the names must match.
+ */
 class CategoriesTest {
-    @Test fun seedTagsLandWhereExpected() {
-        assertEquals(listOf(Category.Video, Category.Music), categoriesOf(listOf("media", "video", "music")))
-        assertEquals(listOf(Category.Games), categoriesOf(listOf("games", "remote-play")))
-        assertEquals(listOf(Category.Browsers, Category.Tools), categoriesOf(listOf("browser", "tools")))
-        assertEquals(listOf(Category.Games), categoriesOf(listOf("games", "emulator")))
+    private val sql = File("../../backend/supabase/migrations").listFiles()!!
+        .filter { it.name.endsWith(".sql") }.sortedBy { it.name }.map { it.readText() }
+        .last { Regex("create (or replace )?function public\\.search_apps\\(").containsMatchIn(it) }
+
+    @Test fun everyCategoryIsOneTheServerKnows() {
+        val server = Regex("when '([a-z_]+)'\\s+then array\\[").findAll(sql).map { it.groupValues[1] }.toList()
+        assertEquals(server, Category.entries.map { it.key })
     }
 
-    @Test fun postingTagsMatchWhateverTheirCaseOrSpacing() {
-        assertEquals(listOf(Category.LiveTv), categoriesOf(listOf("Live TV")))
-        assertEquals(listOf(Category.LiveTv), categoriesOf(listOf("live-tv")))
-        assertEquals(listOf(Category.Games), categoriesOf(listOf("Emulators")))
-        assertEquals(listOf(Category.Launchers), categoriesOf(listOf("Launchers")))
-    }
-
-    @Test fun unknownTagsGiveNoCategory() {
-        assertEquals(emptyList<Category>(), categoriesOf(listOf("ad-free", "")))
-    }
-
-    @Test fun emptyCategoriesAreLeftOutAndOrderIsFixed() {
-        val apps = listOf("A" to listOf("music"), "B" to listOf("games"), "C" to listOf("video", "music"))
-        val g = byCategory(apps) { it.second }
-        assertEquals(listOf(Category.Video, Category.Music, Category.Games), g.map { it.first })
-        assertEquals(listOf("A", "C"), g[1].second.map { it.first })
+    @Test fun everySortIsOneTheServerKnows() {
+        val list = Regex("sort not in \\(([^)]*)\\)").find(sql)!!.groupValues[1]
+        val server = Regex("'([a-z]+)'").findAll(list).map { it.groupValues[1] }.toSet()
+        assertTrue(server.containsAll(BrowseSort.entries.map { it.key }))
     }
 }

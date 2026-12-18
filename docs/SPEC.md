@@ -268,7 +268,7 @@ All ids are UUIDs unless noted. Timestamps are `timestamptz`.
 - Working green `#2BD67B`, broken red `#F2555A`. **Used only for working/broken.**
 - Fonts: Space Grotesk (headings, numbers), Inter (body).
 - Focus: 2dp accent border + scale 1.05. Everything works with a D-pad only.
-- Floating pill top nav: Home, Leaderboard, Browse, Enter code, My apps.
+- Floating pill top nav: Search, Home, Leaderboard, Browse, Enter code, My apps.
 
 ## 8. Roadmap
 

@@ -8,6 +8,8 @@ import app.freesail.tv.data.Period
 import app.freesail.tv.data.Report
 import app.freesail.tv.data.SearchHit
 import app.freesail.tv.data.SourceInfo
+import app.freesail.tv.util.BrowseSort
+import app.freesail.tv.util.Category
 import app.freesail.tv.util.SearchQuery
 
 /** The server's read API for the catalog (FreeSailApi; a fake in tests). */
@@ -18,8 +20,11 @@ interface CatalogSource {
     suspend fun appSource(appId: String): SourceInfo?
     suspend fun recentReports(appId: String): List<Report>
     suspend fun lookupCode(code: String): CodeHit?
-    /** One page of search_apps; [cursor] is the last row's cursor of the page before. */
-    suspend fun search(query: String, limit: Int, cursor: String?): List<SearchHit>
+    /**
+     * One page of search_apps; [cursor] is the last row's cursor of the page before.
+     * [category] and [sort] are the server's keys; null means all apps, by relevance.
+     */
+    suspend fun search(query: String, limit: Int, cursor: String?, category: String? = null, sort: String? = null): List<SearchHit>
 }
 
 /** A page of search results; [next] is null on the last page. */
@@ -34,7 +39,7 @@ data class HomeFeed(val rows: List<LeaderRow>, val weekly: Boolean, val hero: Ap
  * Values younger than [ttlMs] come from memory; older ones are fetched again.
  * The time limit matches Loader.STALE_AFTER_MS, so a screen coming back after a
  * minute still gets fresh data, while screens opened in between share one fetch
- * (Browse, Categories, My apps and Charts all read the same app list).
+ * (My apps and Charts read the same app list; Browse and Search load pages).
  *
  * Reports, codes and the tracked source aren't cached: they change with the
  * person's own actions, or are looked up once.
@@ -48,7 +53,7 @@ class CatalogRepository(
     private val apps = MemoryCache<Unit, List<AppSummary>>(ttlMs, clock)
     private val details = MemoryCache<String, AppDetail>(ttlMs, clock)
     private val home = MemoryCache<Unit, HomeFeed>(ttlMs, clock)
-    private val searches = MemoryCache<Pair<String, String?>, SearchPage>(ttlMs, clock)
+    private val searches = MemoryCache<PageKey, SearchPage>(ttlMs, clock)
 
     suspend fun leaderboard(period: Period, limit: Int = 50): List<LeaderRow> =
         boards.get(period to limit) { api.leaderboard(period, limit) }
@@ -96,11 +101,18 @@ class CatalogRepository(
      */
     suspend fun search(query: String, cursor: String? = null): SearchPage {
         val q = SearchQuery.normalize(query)
-        return searches.get(SearchQuery.key(q) to cursor) {
-            val rows = api.search(q, SEARCH_PAGE, cursor)
-            SearchPage(rows.map(SearchHit::toSummary), rows.lastOrNull()?.cursor?.takeIf { rows.size == SEARCH_PAGE && it.isNotEmpty() })
-        }
+        return searches.get(PageKey(SearchQuery.key(q), cursor)) { toPage(api.search(q, SEARCH_PAGE, cursor)) }
     }
+
+    /** A page of Browse: search_apps without a query, in one category or all. */
+    suspend fun browse(category: Category?, sort: BrowseSort, cursor: String? = null): SearchPage =
+        searches.get(PageKey("", cursor, category, sort)) { toPage(api.search("", SEARCH_PAGE, cursor, category?.key, sort.key)) }
+    fun cachedBrowse(category: Category?, sort: BrowseSort): SearchPage? = searches.peek(PageKey("", null, category, sort))
+
+    private fun toPage(rows: List<SearchHit>) =
+        SearchPage(rows.map(SearchHit::toSummary), rows.lastOrNull()?.cursor?.takeIf { rows.size == SEARCH_PAGE && it.isNotEmpty() })
+
+    private data class PageKey(val query: String, val cursor: String?, val category: Category? = null, val sort: BrowseSort? = null)
 
     private class Gone : Exception()
 

@@ -56,8 +56,6 @@
     <string name="start_browsing">Inizia</string>
     <string name="allow_installs">Consenti</string>
     <string name="later">Più tardi</string>
-    <string name="no_categories">Ancora nessuna categoria.</string>
-    <string name="back_for_categories">Indietro per vederle tutte</string>
     <string name="nothing_here">Ancora niente qui</string>
     <string name="nothing_here_text">Qui trovi le app installate con FreeSail e i loro aggiornamenti.</string>
     <string name="see_popular">Vedi le più popolari</string>
@@ -188,24 +186,22 @@
     <string name="it_works">Funziona</string>
     <string name="its_broken">Non funziona</string>
     <string name="install_to_report">Installala per dire se funziona sulla tua TV.</string>
+    <string name="browse_all">Tutte</string>
+    <string name="browse_sort">Ordina</string>
+    <string name="sort_popular">Popolari</string>
+    <string name="sort_new">Nuove</string>
+    <string name="sort_updated">Aggiornate di recente</string>
+    <string name="sort_name">A–Z</string>
+    <string name="browse_empty">Ancora nessuna app in questa categoria.</string>
     <string name="cat_video">Video e lettori</string>
-    <string name="cat_video_b">I tuoi film e serie</string>
     <string name="cat_music">Musica e audio</string>
-    <string name="cat_music_b">Musica, radio e podcast</string>
     <string name="cat_games">Giochi</string>
-    <string name="cat_games_b">Emulatori e streaming</string>
     <string name="cat_live">TV e sport</string>
-    <string name="cat_live_b">Canali ufficiali</string>
     <string name="cat_browsers">Browser</string>
-    <string name="cat_browsers_b">Il web sulla TV</string>
     <string name="cat_network">VPN e rete</string>
-    <string name="cat_network_b">VPN e tuoi dispositivi</string>
     <string name="cat_launchers">Launcher e tastiere</string>
-    <string name="cat_launchers_b">Home e tastiere</string>
     <string name="cat_tools">Strumenti</string>
-    <string name="cat_tools_b">File, opzioni ed extra</string>
     <string name="cat_kids">Bambini</string>
-    <string name="cat_kids_b">Per bambini</string>
     <string name="age_now">ora</string>
     <string name="age_m">%1$s min</string>
     <string name="age_h">%1$s h</string>
@@ -271,9 +267,5 @@
     <plurals name="count_likes">
         <item quantity="one">%1$s mi piace</item>
         <item quantity="other">%1$s mi piace</item>
-    </plurals>
-    <plurals name="count_apps">
-        <item quantity="one">%1$s app</item>
-        <item quantity="other">%1$s app</item>
     </plurals>
 </resources>

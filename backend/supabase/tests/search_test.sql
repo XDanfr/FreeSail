@@ -3,7 +3,7 @@
 -- ("qwz...") so the catalog's real apps never interfere.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(63);
 
 insert into auth.users (id) values (md5('search-owner')::uuid), (md5('search-mod')::uuid);
 update public.users set role = 'moderator' where id = md5('search-mod')::uuid;
@@ -148,6 +148,57 @@ select is(
 select throws_ok($$ select * from public.search_apps('x', null, 'relevance', 30, 'not a cursor') $$, 'P0001', 'invalid_cursor', 'a bad cursor is refused');
 select is((select count(*)::int from public.search_apps('', null, 'popular', 1000)), least(60, (select count(*)::int from public.search_apps('', null, 'popular', 60))),
   'at most 60 rows a page');
+
+-- Browse (item 17): no query, one category or all, each order ------------------
+reset role;
+-- Which categories an app with these tags is in, in the TV's chip order.
+create function pg_temp.cats(tg text[]) returns text[] language plpgsql as $$
+begin
+  update public.apps set tags = tg where id = (select id from fx where k = 'late');
+  return (select coalesce(array_agg(c order by o), '{}')
+    from unnest(array['video','music','games','live_tv','browsers','network','launchers','tools','kids']) with ordinality x(c, o)
+    where 'Qwzlate' = any (pg_temp.names('', c, 'new', 60)));
+end;
+$$;
+update public.apps set listed_at = now() + interval '1 day' where id = (select id from fx where k = 'late');
+select is(pg_temp.cats('{media,video,music}'), array['video', 'music'], 'an app can be in several categories');
+select is(pg_temp.cats('{games,remote-play}'), array['games'], 'two tags of one category count once');
+select is(pg_temp.cats('{browser,tools}'), array['browsers', 'tools'], 'browsers and tools');
+select is(pg_temp.cats('{Live TV}'), array['live_tv'], 'capitals and spaces in a tag do not matter');
+select is(pg_temp.cats('{live-tv}'), array['live_tv'], 'nor do dashes');
+select is(pg_temp.cats('{Emulators}'), array['games'], 'plurals are listed');
+select is(pg_temp.cats('{Launchers}'), array['launchers'], 'launchers');
+select is(pg_temp.cats('{children}'), array['kids'], 'kids');
+select is(pg_temp.cats('{ad-free}'), '{}', 'a tag of no category');
+
+-- Known dates, ahead of every real app: three apps listed and updated in opposite orders.
+update public.apps a set listed_at = now() + make_interval(days => 30 + x.n), tags = '{kids}'
+  from (values ('vpn1', 3), ('vpn2', 2), ('player', 1)) x(k, n) where a.id = (select id from fx where fx.k = x.k);
+update public.versions v set created_at = now() + make_interval(days => 40 - x.n)
+  from (values ('vpn1', 3), ('vpn2', 2), ('player', 1)) x(k, n) where v.app_id = (select id from fx where fx.k = x.k);
+set local role anon;
+select is((pg_temp.names('', 'kids', 'new', 60))[1:3], array['Qwzshield', 'Qwzguard', 'Qwzpipe'], 'New: latest listed first');
+select is((pg_temp.names('', 'kids', 'updated', 60))[1:3], array['Qwzpipe', 'Qwzguard', 'Qwzshield'], 'Recently updated: latest version first');
+select is(pg_temp.names('', 'kids', 'popular', 60), array['Qwzguard', 'Qwzshield', 'Qwzpipe'], 'Popular: most likes first');
+select is(pg_temp.names('', 'kids', 'name', 60), array['Qwzguard', 'Qwzpipe', 'Qwzshield'], 'A-Z');
+
+-- Every order pages through the whole catalog with no repeats or gaps.
+create function pg_temp.paged(srt text) returns uuid[] language plpgsql as $$
+declare cur text; got uuid[]; last text; ids uuid[] := '{}';
+begin
+  loop
+    select array_agg(r.id), (array_agg(r.cursor))[count(*)] into got, last
+      from (select * from public.search_apps('', null, srt, 7, cur)) r;
+    exit when got is null or cardinality(ids) > 5000;
+    ids := ids || got; cur := last;
+  end loop;
+  return ids;
+end;
+$$;
+select is((select array_agg(u order by u) from unnest(pg_temp.paged(s)) u),
+          (select array_agg(a.id order by a.id) from public.apps a where a.status = 'live' and not a.is_adult),
+          'every app once when paging by ' || s)
+  from unnest(array['popular', 'new', 'updated', 'name']) s;
 
 -- Owners and moderators see only what everyone sees -------------------------------
 reset role;
