@@ -95,6 +95,33 @@ class FreeSailApi(context: Context) {
             prefs.edit().putString("device_id", it).apply()
         }
 
+    /**
+     * A second random id, used only for the daily active count (roadmap PR 12).
+     * It is never sent with installs, likes or an account, so the count can't be
+     * joined to anything else.
+     */
+    private val activityId: String
+        get() = prefs.getString("activity_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("activity_id", it).apply()
+        }
+
+    /**
+     * Counts this TV as active today (mark_active), at most once a UTC day.
+     * Not signed in: only the day and [activityId] are sent. Failures are
+     * ignored; the next opening tries again.
+     */
+    suspend fun markActive(now: Long = System.currentTimeMillis()) {
+        val today = utcDay(now)
+        if (!activeMarkDue(prefs.getString("active_day", null), today)) return
+        try {
+            call("/rest/v1/rpc/mark_active", "POST", buildJsonObject { put("p_device_id", activityId) }.toString())
+            prefs.edit().putString("active_day", today).apply()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
     // ---------------------------------------------------------------- auth
 
     private data class Session(val access: String, val refresh: String, val expiresAt: Long, val userId: String)
@@ -291,3 +318,11 @@ class FreeSailApi(context: Context) {
         sendResultFor(e)
     }
 }
+
+/** "2026-12-17": the UTC day of [millis], as the server counts days. */
+fun utcDay(millis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(millis))
+
+/** Whether to mark the TV active: not yet on [today] (the last marked day was [lastDay]). */
+fun activeMarkDue(lastDay: String?, today: String): Boolean = lastDay != today
