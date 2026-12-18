@@ -1,10 +1,14 @@
 package app.freesail.tv.ui
 
+import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -34,8 +39,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -53,11 +58,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -96,6 +104,13 @@ import app.freesail.tv.util.resolveStorageUrl
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.offset
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -210,6 +225,12 @@ fun HomeScreen(
         }
     }
 
+    val carouselHeight by animateDpAsState(
+        targetValue = if (carouselHasFocus) 608.px else 418.px,
+        animationSpec = FsMotion.spatial(),
+        label = "carouselHeight",
+    )
+
     CompositionLocalProvider(LocalBringIntoViewSpec provides heroAwareSpec) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -226,7 +247,7 @@ fun HomeScreen(
                     contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(418.px)
+                        .height(carouselHeight)
                         .upToTopBar()
                         .focusProperties {
                             onEnter = { heroActionFocus }
@@ -239,10 +260,10 @@ fun HomeScreen(
                     if (vm.featured.size > 1) {
                         Row(
                             Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = FsSpacing.ScreenHorizontal, bottom = 28.px)
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 20.px)
                                 .clip(FsShapes.Pill)
-                                .background(FsColors.Background.copy(alpha = 0.72f))
+                                .background(FsColors.SurfaceContainer.copy(alpha = 0.85f))
                                 .padding(horizontal = 14.px, vertical = 8.px),
                         ) {
                             CarouselDefaults.IndicatorRow(
@@ -262,6 +283,7 @@ fun HomeScreen(
                     rank = index + 1,
                     weekly = vm.weekly,
                     liked = isLiked,
+                    expanded = carouselHasFocus,
                     actionFocus = heroActionFocus,
                     onInstall = { onInstall(app.id) },
                     onToggleLike = { vm.toggleLike(app.id) },
@@ -441,6 +463,46 @@ private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit
     }
 }
 
+/**
+ * Extracts a saturated dominant color from a banner bitmap for the ambient hero glow.
+ * Returns null if the bitmap is mostly neutral grayscale/black/white.
+ */
+private fun sampleAmbientColor(bitmap: Bitmap): Color? {
+    val scaled = Bitmap.createScaledBitmap(bitmap, 12, 12, true)
+    var rSum = 0f
+    var gSum = 0f
+    var bSum = 0f
+    var weightSum = 0f
+    val hsv = FloatArray(3)
+    for (y in 0 until scaled.height) {
+        for (x in 0 until scaled.width) {
+            val px = scaled.getPixel(x, y)
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            android.graphics.Color.RGBToHSV(r, g, b, hsv)
+            val sat = hsv[1]
+            val valLum = hsv[2]
+            if (valLum < 0.14f || valLum > 0.96f) continue
+            // Favor richer, saturated hues over washed-out grays.
+            val w = sat * sat + 0.08f
+            rSum += r * w
+            gSum += g * w
+            bSum += b * w
+            weightSum += w
+        }
+    }
+    if (scaled !== bitmap) scaled.recycle()
+    if (weightSum <= 0.1f) return null
+    val rAvg = (rSum / weightSum) / 255f
+    val gAvg = (gSum / weightSum) / 255f
+    val bAvg = (bSum / weightSum) / 255f
+    val peak = max(rAvg, max(gAvg, bAvg))
+    val floor = min(rAvg, min(gAvg, bAvg))
+    if (peak - floor < 0.08f) return null
+    return Color(rAvg.coerceIn(0f, 1f), gAvg.coerceIn(0f, 1f), bAvg.coerceIn(0f, 1f))
+}
+
 @Composable
 private fun ImmersiveHeroSlide(
     app: AppDetail,
@@ -448,179 +510,212 @@ private fun ImmersiveHeroSlide(
     rank: Int,
     weekly: Boolean,
     liked: Boolean,
+    expanded: Boolean,
     actionFocus: FocusRequester,
     onInstall: () -> Unit,
     onToggleLike: () -> Unit,
     onDetails: () -> Unit,
 ) {
+    val context = LocalContext.current
     val cover = resolveStorageUrl(app.coverUrl, BuildConfig.SUPABASE_URL)
-    val (brandTint, _) = remember(app.name) { tileColors(app.name) }
+    val (fallbackTint, _) = remember(app.name) { tileColors(app.name) }
+    var extractedTint by remember(app.id) { mutableStateOf<Color?>(null) }
+    val ambientTarget = extractedTint ?: fallbackTint
+    val ambient by animateColorAsState(
+        targetValue = ambientTarget,
+        animationSpec = tween(420, easing = FsMotion.Emphasized),
+        label = "heroAmbient",
+    )
+
+    val bannerWidth by animateDpAsState(if (expanded) 500.px else 430.px, FsMotion.spatial(), label = "heroBannerW")
+    val bannerHeight by animateDpAsState(if (expanded) 281.px else 242.px, FsMotion.spatial(), label = "heroBannerH")
+    val iconSize by animateDpAsState(if (expanded) 96.px else 80.px, FsMotion.spatial(), label = "heroIconSize")
 
     Box(Modifier.fillMaxSize().background(FsColors.Background)) {
-        if (cover != null) {
-            AsyncImage(
-                model = cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
+        // Clean ambient radial backdrop tinted by the banner's dominant color.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
                         Brush.radialGradient(
-                            colors = listOf(
-                                lerp(FsColors.SurfaceContainerHigh, brandTint, 0.34f),
-                                FsColors.Background,
-                            ),
+                            0.0f to lerp(FsColors.Background, ambient, if (expanded) 0.44f else 0.34f),
+                            0.55f to lerp(FsColors.Background, ambient, if (expanded) 0.16f else 0.12f),
+                            1.0f to FsColors.Background,
+                            center = Offset(size.width * 0.74f, size.height * 0.50f),
+                            radius = size.width * 0.68f,
                         ),
-                    ),
-            )
-            AppIcon(
-                url = app.iconUrl,
-                name = app.name,
-                size = 240.px,
-                radius = 60.px,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 92.px, top = 44.px)
-                    .alpha(0.32f),
-            )
-        }
-
-        // Top vignette keeps floating TopBar legible.
+                    )
+                },
+        )
+        // Subtle bottom fade into #0B0D11 page background so the row below separates cleanly.
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to FsColors.Background.copy(alpha = 0.72f),
-                        0.36f to Color.Transparent,
-                    ),
-                ),
-        )
-        // Left horizontal scrim anchors typography on the left.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to FsColors.Background.copy(alpha = 0.94f),
-                        0.46f to FsColors.Background.copy(alpha = 0.66f),
-                        0.82f to FsColors.Background.copy(alpha = 0.20f),
-                        1.0f to FsColors.Background.copy(alpha = 0.14f),
-                    ),
-                ),
-        )
-        // Seamless bottom fade into #0B0D11 page background.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.52f to Color.Transparent,
+                        0.64f to Color.Transparent,
                         1.0f to FsColors.Background,
                     ),
                 ),
         )
 
-        Column(
+        Row(
             Modifier
-                .align(Alignment.BottomStart)
+                .fillMaxSize()
                 .padding(
                     start = FsSpacing.ScreenHorizontal,
                     end = FsSpacing.ScreenHorizontal,
-                    top = 98.px,
-                    bottom = 24.px,
-                )
-                .widthIn(max = 700.px),
-            verticalArrangement = Arrangement.spacedBy(10.px),
+                    top = 96.px,
+                    bottom = if (expanded) 52.px else 36.px,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(48.px),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.px),
+            // Left: typography, metadata & primary actions
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (expanded) 14.px else 10.px),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
-                    Icon(Icons.Rounded.Whatshot, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.px),
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
                     Text(
                         "#%d · %s".format(rank, t(if (weekly) R.string.phrase_week else R.string.phrase_all).uppercase(Lang.locale)),
                         style = FsType.Eyebrow,
                     )
                 }
-                if (weekly && row != null && row.periodLikes > 0) {
-                    Row(
-                        Modifier
-                            .clip(FsShapes.Pill)
-                            .background(FsColors.PrimaryContainer)
-                            .padding(horizontal = 10.px, vertical = 4.px),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.px),
+
+                val titlePx = when {
+                    app.name.length > 30 -> 38
+                    app.name.length > 18 -> 46
+                    else -> if (expanded) 60 else 54
+                }
+                Text(
+                    app.name,
+                    style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    app.description,
+                    style = inter(if (expanded) 17 else 16, color = FsColors.TextNav, lineHeight = 1.45f),
+                    maxLines = if (expanded) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 520.px),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(18.px), verticalAlignment = Alignment.CenterVertically) {
+                    Likes(app.likeCount)
+                    if (app.workingPct != null) WorkingDot(app.workingPct)
+                }
+                Row(
+                    Modifier.padding(top = 6.px).focusRestorer(actionFocus).upToTopBar(),
+                    horizontalArrangement = Arrangement.spacedBy(12.px),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256)
+                    MainActionButton(app.packageName, state, onInstall, Modifier.focusRequester(actionFocus).topBarDownTarget().upToTopBar())
+                    UninstallButton(app.packageName, state, Modifier.upToTopBar())
+                    FsButton(
+                        text = t(R.string.details),
+                        onClick = onDetails,
+                        modifier = Modifier.upToTopBar(),
+                        kind = ButtonKind.Ghost,
+                        icon = Icons.Rounded.Info,
+                    )
+                    IconButton(
+                        onClick = onToggleLike,
+                        modifier = Modifier.size(48.px).upToTopBar(),
+                        shape = IconButtonDefaults.shape(CircleShape),
+                        colors = IconButtonDefaults.colors(
+                            containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
+                            contentColor = if (liked) FsColors.Accent else FsColors.Text,
+                            focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
+                            focusedContentColor = FsColors.Background,
+                        ),
+                        border = IconButtonDefaults.border(
+                            border = Border.None,
+                            focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
+                        ),
+                        scale = IconButtonDefaults.scale(focusedScale = 1.06f),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(13.px))
-                        Text("+${formatCount(row.periodLikes.toInt())} ${t(R.string.phrase_week)}", style = inter(12, 600, FsColors.OnPrimaryContainer))
+                        Icon(
+                            if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = t(if (liked) R.string.liked else R.string.like),
+                            modifier = Modifier.size(22.px),
+                        )
                     }
                 }
             }
 
-            val titlePx = when {
-                app.name.length > 30 -> 38
-                app.name.length > 18 -> 46
-                else -> 54
-            }
-            Text(
-                app.name,
-                style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                app.description,
-                style = inter(16, color = FsColors.TextNav, lineHeight = 1.4f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 560.px),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(18.px), verticalAlignment = Alignment.CenterVertically) {
-                Likes(app.likeCount)
-                WorkingDot(app.workingPct)
-                CodeText(app.shortCode)
-            }
-            Row(
-                Modifier.padding(top = 4.px).focusRestorer(actionFocus).upToTopBar(),
-                horizontalArrangement = Arrangement.spacedBy(12.px),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256)
-                MainActionButton(app.packageName, state, onInstall, Modifier.focusRequester(actionFocus).topBarDownTarget().upToTopBar())
-                UninstallButton(app.packageName, state, Modifier.upToTopBar())
-                FsButton(
-                    text = t(R.string.details),
-                    onClick = onDetails,
-                    modifier = Modifier.upToTopBar(),
-                    kind = ButtonKind.Ghost,
-                    icon = Icons.Rounded.Info,
-                )
-                IconButton(
-                    onClick = onToggleLike,
-                    modifier = Modifier.size(48.px).upToTopBar(),
-                    shape = IconButtonDefaults.shape(CircleShape),
-                    colors = IconButtonDefaults.colors(
-                        containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
-                        contentColor = if (liked) FsColors.Accent else FsColors.Text,
-                        focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
-                        focusedContentColor = FsColors.Background,
-                    ),
-                    border = IconButtonDefaults.border(
-                        border = Border.None,
-                        focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
-                    ),
-                    scale = IconButtonDefaults.scale(focusedScale = 1.06f),
+            // Right: crisp sized-down 16:9 banner + overlapping app icon
+            if (cover != null) {
+                Box(Modifier.width(bannerWidth + 28.px).height(bannerHeight + 24.px)) {
+                    AsyncImage(
+                        model = remember(cover) {
+                            ImageRequest.Builder(context)
+                                .data(cover)
+                                .allowHardware(false)
+                                .build()
+                        },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { state ->
+                            runCatching { sampleAmbientColor(state.result.image.toBitmap()) }.getOrNull()?.let {
+                                extractedTint = it
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(bannerWidth, bannerHeight)
+                            .shadow(
+                                elevation = 24.px,
+                                shape = FsShapes.Hero,
+                                clip = false,
+                                ambientColor = ambient.copy(alpha = 0.45f),
+                                spotColor = ambient.copy(alpha = 0.45f),
+                            )
+                            .clip(FsShapes.Hero)
+                            .background(FsColors.SurfaceContainer)
+                            .border(Hairline, FsColors.OutlineVariant.copy(alpha = 0.45f), FsShapes.Hero),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .offset(y = (-4).px)
+                            .size(iconSize + 8.px)
+                            .clip(RoundedCornerShape((iconSize.value * 0.29f + 4f).toInt().px))
+                            .background(FsColors.Background)
+                            .padding(4.px),
+                    ) {
+                        AppIcon(
+                            url = app.iconUrl,
+                            name = app.name,
+                            size = iconSize,
+                            radius = (iconSize.value * 0.29f).toInt().px,
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(if (expanded) 240.px else 210.px)
+                        .shadow(
+                            elevation = 24.px,
+                            shape = RoundedCornerShape(60.px),
+                            clip = false,
+                            ambientColor = ambient.copy(alpha = 0.45f),
+                            spotColor = ambient.copy(alpha = 0.45f),
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = t(if (liked) R.string.liked else R.string.like),
-                        modifier = Modifier.size(22.px),
+                    AppIcon(
+                        url = app.iconUrl,
+                        name = app.name,
+                        size = if (expanded) 220.px else 190.px,
+                        radius = 52.px,
                     )
                 }
             }
