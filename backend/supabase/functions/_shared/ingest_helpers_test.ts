@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { chooseAsset, parseRepo } from "./github.ts";
+import { chooseAsset, parseLatestDownload, parseRepo } from "./github.ts";
 import { validatePost } from "./validate.ts";
 
 const a = (name: string) => ({ name, browser_download_url: `https://github.com/x/y/releases/download/v1/${name}`, size: 1 });
@@ -44,6 +44,22 @@ Deno.test("GitHub: repo formats", () => {
   assertEquals(parseRepo("https://github.com/jellyfin/jellyfin-androidtv"), "jellyfin/jellyfin-androidtv");
   assertEquals(parseRepo("https://github.com/jellyfin/jellyfin-androidtv/releases"), "jellyfin/jellyfin-androidtv");
   assertEquals(parseRepo("not a repo"), null);
+});
+
+Deno.test("GitHub: 'latest release' download links are recognised so they can be pinned", () => {
+  assertEquals(
+    parseLatestDownload("https://github.com/aktiwers/bolli-youtube/releases/latest/download/bolli-youtube.apk"),
+    { repo: "aktiwers/bolli-youtube", asset: "bolli-youtube.apk" },
+  );
+  // Encoded file names are decoded to match the release's asset name.
+  assertEquals(
+    parseLatestDownload("https://github.com/termux/termux-app/releases/latest/download/termux-app%2Bgithub.apk?x=1"),
+    { repo: "termux/termux-app", asset: "termux-app+github.apk" },
+  );
+  // Already-pinned links and other hosts are left alone.
+  assertEquals(parseLatestDownload("https://github.com/x/y/releases/download/v1.0/app.apk"), null);
+  assertEquals(parseLatestDownload("https://example.org/releases/latest/download/app.apk"), null);
+  assertEquals(parseLatestDownload("https://github.com/x/y/releases/latest/download/bad%E0name.apk"), null);
 });
 
 const good = {

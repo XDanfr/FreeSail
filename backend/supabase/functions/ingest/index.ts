@@ -13,8 +13,11 @@
 //   POST /ingest/note/pair            -> 200 {token?, app_name, kind, device_model, note}
 //   POST /ingest/note      {note}     -> 200 {note} (filtered; "" clears it)
 //
-// Malware scans, from the database's cron job only (x-freesail-scan-secret):
+// Malware scans and the source tracker, from the database's cron jobs only
+// (x-freesail-scan-secret):
 //   POST /ingest/scan                 -> 200 {checked}
+//   POST /ingest/track                -> 200 {checked, outcomes} (cron)
+//   POST /ingest/track/inspect        -> 200 {inspected, decision?} (cron)
 //
 // Pipeline (SPEC M2): validate -> resolve source -> worker (download, hash,
 // manifest, cert) -> duplicate/fraud rules -> content filter -> image check
@@ -25,11 +28,12 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   BLOCK_MESSAGES, checkContent, checkNote, compileTerms, FIELD_LABELS, type FilterTerm,
 } from "../_shared/contentFilter.ts";
-import { latestReleaseAsset, parseRepo } from "../_shared/github.ts";
+import { latestReleaseAsset, parseLatestDownload, parseRepo } from "../_shared/github.ts";
 import { message } from "../_shared/messages.ts";
 import {
-  type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, virusTotalScanner, virusTotalUploadUrl,
+  type ImageModerator, type MalwareScanner, stubImageModerator, stubMalwareScanner, workerVirusTotalScanner,
 } from "../_shared/moderation.ts";
+import { detect, type Source, workerVerdict } from "../_shared/tracker.ts";
 import { type FieldError, type PostInput, validatePost } from "../_shared/validate.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -38,9 +42,10 @@ const WORKER_SECRET = env("WORKER_SECRET");
 const GITHUB_TOKEN = env("GITHUB_TOKEN") || undefined;
 
 const images: ImageModerator = stubImageModerator;
-const VT_KEY = env("VIRUSTOTAL_API_KEY");
+// VirusTotal requests go through the worker, which holds the API key (decision 0003).
+const SCANS_ON = Boolean(WORKER_URL && WORKER_SECRET);
 const SCAN_SECRET = env("SCAN_SECRET");
-const scanner: MalwareScanner = VT_KEY ? virusTotalScanner(VT_KEY) : stubMalwareScanner;
+const scanner: MalwareScanner = SCANS_ON ? workerVirusTotalScanner(WORKER_URL, WORKER_SECRET) : stubMalwareScanner;
 
 const db: SupabaseClient = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
@@ -130,7 +135,13 @@ async function userId(req: Request): Promise<string> {
 
 async function resolveApkUrl(input: PostInput, user: string): Promise<{ url: string; sourceUrl: string }> {
   const s = input.source;
-  if (s.type === "apk_url") return { url: s.url!, sourceUrl: s.url! };
+  if (s.type === "apk_url") {
+    // A "latest release" link would serve a different file after the next
+    // release; pin it to the release it points at today.
+    const latest = parseLatestDownload(s.url!);
+    if (!latest) return { url: s.url!, sourceUrl: s.url! };
+    return await pinnedReleaseAsset(latest.repo, latest.asset, "source.url");
+  }
   if (s.type === "upload") {
     // Uploads go to the public "apks" bucket under the poster's own folder
     // (storage policy in migration 08), so the TV gets a permanent link.
@@ -142,14 +153,19 @@ async function resolveApkUrl(input: PostInput, user: string): Promise<{ url: str
   }
   const repo = parseRepo(s.repo!);
   if (!repo) throw new Fail(422, "github_no_apk", { field: "source.repo" });
+  return await pinnedReleaseAsset(repo, s.asset, "source.repo");
+}
+
+// The APK on the repo's latest release, as that release's own (fixed) download link.
+async function pinnedReleaseAsset(repo: string, asset: string | undefined, field: string): Promise<{ url: string; sourceUrl: string }> {
   let choice;
   try {
-    choice = await latestReleaseAsset(repo, s.asset, GITHUB_TOKEN);
+    choice = await latestReleaseAsset(repo, asset, GITHUB_TOKEN);
   } catch {
     throw new Fail(502, "github_unavailable");
   }
   if (!choice.ok) {
-    throw new Fail(422, choice.code, { field: "source.repo", detail: choice.message, extra: { options: choice.options } });
+    throw new Fail(422, choice.code, { field, detail: choice.message, extra: { options: choice.options } });
   }
   return { url: choice.asset.browser_download_url, sourceUrl: `https://github.com/${repo}` };
 }
@@ -325,21 +341,34 @@ async function saveNote(req: Request): Promise<Response> {
 
 // Whether today's VirusTotal cap has room for n more requests; counts them if so.
 async function scanQuota(n: number): Promise<boolean> {
-  if (!VT_KEY) return false;
+  if (!SCANS_ON) return false;
   const { data, error } = await db.rpc("take_scan_quota", { p_n: n });
   if (error) console.error("scan quota", error.message);
   return !error && data === true;
 }
 
-// Check files waiting for a malware scan; have the worker upload unseen ones.
-async function scanPending(req: Request): Promise<Response> {
+// Only the database's cron jobs call /ingest/scan and /ingest/track.
+function requireCronSecret(req: Request) {
   const given = new TextEncoder().encode(req.headers.get("x-freesail-scan-secret") ?? "");
   const wanted = new TextEncoder().encode(SCAN_SECRET);
   // Constant-time comparison, so response timing doesn't leak the secret.
   let diff = given.length ^ wanted.length;
   for (let i = 0; i < wanted.length; i++) diff |= wanted[i] ^ (given[i] ?? 0);
   if (wanted.length < 32 || diff !== 0) throw new Fail(401, "unauthorized");
-  if (!VT_KEY) return json(200, { checked: 0 });
+}
+
+// The same, for one version: tracker versions take the tracker's share (decision 0005).
+async function versionScanQuota(versionId: string, n: number): Promise<boolean> {
+  if (!SCANS_ON) return false;
+  const { data, error } = await db.rpc("take_scan_quota_for", { p_version_id: versionId, p_n: n });
+  if (error) console.error("scan quota", error.message);
+  return !error && data === true;
+}
+
+// Check files waiting for a malware scan; have the worker upload unseen ones.
+async function scanPending(req: Request): Promise<Response> {
+  requireCronSecret(req);
+  if (!SCANS_ON) return json(200, { checked: 0 });
 
   // One file per run (at most 3 requests): VirusTotal allows 4 a minute.
   const { data, error } = await db.rpc("claim_scan");
@@ -349,17 +378,68 @@ async function scanPending(req: Request): Promise<Response> {
     if (r.verdict !== "pending") {
       const saved = await db.rpc("record_scan", { p_version_id: v.version_id, p_status: r.verdict, p_hits: r.hits });
       if (saved.error) throw dbFail(saved.error);
-    } else if (r.missing && await scanQuota(2)) { // upload address + upload
-      const uploadUrl = await virusTotalUploadUrl(VT_KEY);
-      const sent = uploadUrl && await fetch(`${WORKER_URL}/scan`, {
+    } else if (r.missing) {
+      // VirusTotal has never seen this file: it needs a second clean check later (decision 0003).
+      const noted = await db.rpc("note_scan_unseen", { p_version_id: v.version_id });
+      if (noted.error) console.error("scan unseen not noted", v.version_id, noted.error.message);
+    }
+    if (r.verdict === "pending" && r.missing && await versionScanQuota(v.version_id, 2)) { // the worker gets an address, then sends the file
+      const sent = await fetch(`${WORKER_URL}/scan`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${WORKER_SECRET}` },
-        body: JSON.stringify({ url: v.apk_url, sha256: v.file_sha256, upload_url: uploadUrl, api_key: VT_KEY }),
+        body: JSON.stringify({ url: v.apk_url, sha256: v.file_sha256 }),
       }).catch(() => null);
       if (!sent || !sent.ok) console.error("scan upload not started", v.version_id, sent ? sent.status : "no answer");
     }
   }
   return json(200, { checked: data.length });
+}
+
+// Look at tracked apps' upstream sources (decision 0004). Only release
+// metadata and headers are read; the database logs what changed and queues
+// new files for inspection.
+async function trackSources(req: Request): Promise<Response> {
+  requireCronSecret(req);
+  const { data, error } = await db.rpc("claim_sources", { p_limit: 10 });
+  if (error) throw dbFail(error);
+  const sources = data as Source[];
+  const outcomes = await Promise.all(sources.map(async (s) => {
+    const d = await detect(s, { githubToken: GITHUB_TOKEN });
+    const saved = await db.rpc("record_source_check", {
+      p_source_id: s.source_id, p_seen: d.seen, p_etag: d.etag, p_not_modified: d.notModified,
+      p_hold: d.hold, p_detail: d.detail, p_error: d.error,
+    });
+    if (saved.error) console.error("source check not recorded", s.source_id, saved.error.message);
+    return saved.error ? "unrecorded" : String(saved.data);
+  }));
+  const counts: Record<string, number> = {};
+  for (const o of outcomes) counts[o] = (counts[o] ?? 0) + 1;
+  return json(200, { checked: sources.length, outcomes: counts });
+}
+
+// Inspect one queued tracker file with the worker (decision 0005). The
+// database checks it against the listing and decides: logged only (no
+// tracker account yet), or a version in review from the tracker account.
+async function inspectTracked(req: Request): Promise<Response> {
+  requireCronSecret(req);
+  if (!WORKER_URL || !WORKER_SECRET) return json(200, { inspected: 0 });
+  const { data, error } = await db.rpc("claim_tracker_inspection");
+  if (error) throw dbFail(error);
+  const rows = data as { inspection_id: number; app_id: string; apk_url: string }[];
+  if (rows.length === 0) return json(200, { inspected: 0 });
+  const job = rows[0];
+  const res = await fetch(`${WORKER_URL}/inspect`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${WORKER_SECRET}` },
+    body: JSON.stringify({ url: job.apk_url }),
+    signal: AbortSignal.timeout(140_000),
+  }).catch(() => null);
+  const v = workerVerdict(res?.status ?? 0, res ? await res.json().catch(() => null) : null);
+  const saved = await db.rpc("record_tracker_inspection", {
+    p_inspection_id: job.inspection_id, p_facts: v.facts, p_error: v.error, p_final: v.final,
+  });
+  if (saved.error) throw dbFail(saved.error);
+  return json(200, { inspected: 1, decision: saved.data });
 }
 
 async function route(req: Request): Promise<Response> {
@@ -372,6 +452,8 @@ async function route(req: Request): Promise<Response> {
     if (path.endsWith("/ingest/confirm")) return await confirm(req);
     if (path.endsWith("/ingest/discard")) return await discard(req);
     if (path.endsWith("/ingest/scan")) return await scanPending(req);
+    if (path.endsWith("/ingest/track/inspect")) return await inspectTracked(req);
+    if (path.endsWith("/ingest/track")) return await trackSources(req);
     if (path.endsWith("/ingest/pair")) return await pair(req);
     if (path.endsWith("/ingest")) return await submit(req);
     return json(404, { errors: [{ code: "not_found", field: "", message: "Not found." }] });

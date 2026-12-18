@@ -4,35 +4,49 @@ import androidx.annotation.StringRes
 import app.freesail.tv.R
 
 /**
- * Categories shown on the Categories screen (and the web store). Apps carry
- * free-form tags ("media", "Live TV", "remote-play"...); each category gathers
- * the tags that mean the same thing. An app can be in several categories.
- * Tags are compared lowercased with spaces, dashes and "&" ignored.
+ * The categories shown as chips on Browse and Search. Which tags belong to a
+ * category is decided by the server (search_apps, migration
+ * 20261217007000_search.sql); [key] is the name it knows the category by.
  */
-enum class Category(@StringRes val label: Int, @StringRes val blurb: Int, tags: List<String>) {
-    Video(R.string.cat_video, R.string.cat_video_b, listOf("media", "video", "player", "players", "movies", "media center")),
-    Music(R.string.cat_music, R.string.cat_music_b, listOf("music", "audio", "radio", "podcasts")),
-    Games(R.string.cat_games, R.string.cat_games_b, listOf("games", "game", "emulator", "emulators", "remote play", "retro")),
-    LiveTv(R.string.cat_live, R.string.cat_live_b, listOf("live tv", "sports", "news")),
-    Browsers(R.string.cat_browsers, R.string.cat_browsers_b, listOf("browser", "browsers", "web")),
-    Network(R.string.cat_network, R.string.cat_network_b, listOf("vpn", "network", "networking", "remote access")),
-    Launchers(R.string.cat_launchers, R.string.cat_launchers_b, listOf("launcher", "launchers", "keyboard", "home screen")),
-    Tools(R.string.cat_tools, R.string.cat_tools_b, listOf("tools", "tool", "utilities", "utility", "files")),
-    Kids(R.string.cat_kids, R.string.cat_kids_b, listOf("kids", "children", "family"));
-
-    val keys: Set<String> = tags.map(::tagKey).toSet()
+enum class Category(val key: String, @StringRes val label: Int) {
+    Video("video", R.string.cat_video),
+    Music("music", R.string.cat_music),
+    Games("games", R.string.cat_games),
+    LiveTv("live_tv", R.string.cat_live),
+    Browsers("browsers", R.string.cat_browsers),
+    Network("network", R.string.cat_network),
+    Launchers("launchers", R.string.cat_launchers),
+    Tools("tools", R.string.cat_tools),
+    Kids("kids", R.string.cat_kids),
 }
 
-fun tagKey(tag: String): String = tag.lowercase().filter { it.isLetterOrDigit() }
-
-/** The categories an app's tags put it in, in [Category] order. */
-fun categoriesOf(tags: List<String>): List<Category> {
-    val k = tags.map(::tagKey).toSet()
-    return Category.entries.filter { c -> c.keys.any { it in k } }
+/** How Browse orders apps; [key] is search_apps' p_sort. */
+enum class BrowseSort(val key: String, @StringRes val label: Int) {
+    Popular("popular", R.string.sort_popular),
+    New("new", R.string.sort_new),
+    Updated("updated", R.string.sort_updated),
+    Name("name", R.string.sort_name),
 }
 
-/** Each category with the items in it; empty categories are left out. */
+private val CATEGORY_TAG_KEYS: Map<Category, Set<String>> = mapOf(
+    Category.Video to setOf("media", "video", "player", "players", "movies", "mediacenter"),
+    Category.Music to setOf("music", "audio", "radio", "podcasts"),
+    Category.Games to setOf("games", "game", "emulator", "emulators", "remoteplay", "retro"),
+    Category.LiveTv to setOf("livetv", "sports", "news"),
+    Category.Browsers to setOf("browser", "browsers", "web"),
+    Category.Network to setOf("vpn", "network", "networking", "remoteaccess"),
+    Category.Launchers to setOf("launcher", "launchers", "keyboard", "homescreen"),
+    Category.Tools to setOf("tools", "tool", "utilities", "utility", "files"),
+    Category.Kids to setOf("kids", "children", "family"),
+)
+
+private fun tagKey(tag: String): String = tag.lowercase().filter { it.isLetterOrDigit() }
+
+/** Each category with the items matching its tags; empty categories are omitted. */
 fun <T> byCategory(items: List<T>, tagsOf: (T) -> List<String>): List<Pair<Category, List<T>>> {
-    val cats = items.map { it to categoriesOf(tagsOf(it)) }
-    return Category.entries.mapNotNull { c -> cats.filter { c in it.second }.map { it.first }.takeIf { it.isNotEmpty() }?.let { c to it } }
+    val withKeys = items.map { it to tagsOf(it).map(::tagKey).toSet() }
+    return Category.entries.mapNotNull { c ->
+        val keys = CATEGORY_TAG_KEYS[c].orEmpty()
+        withKeys.filter { (_, k) -> keys.any { it in k } }.map { it.first }.takeIf { it.isNotEmpty() }?.let { c to it }
+    }
 }

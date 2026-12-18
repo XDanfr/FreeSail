@@ -1,5 +1,6 @@
 package app.freesail.tv.ui
 
+import android.content.res.Configuration
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
@@ -40,12 +41,45 @@ import androidx.tv.material3.darkColorScheme
 import app.freesail.tv.R
 
 /*
- * The designs in docs/designs use a 1280x720 reference canvas mapped onto
- * a 960x540 dp TV Compose canvas, so 1 design px = 0.75 dp.
+ * Sizes are written in design px: the designs in docs/designs are drawn on a
+ * 1280x720 canvas, so `20.px` matches the HTML's inline styles. Sizing.scale
+ * turns design px into dp for the TV's real screen (docs/decisions/0007-sizing.md).
+ *
+ * Never keep a size in a top-level or object `val`: it would be worked out once,
+ * with whatever scale was current. Use `get()` (see CardShape, FsType).
  */
-private const val DESIGN_SCALE = 0.75f
-val Int.px: Dp get() = (this * DESIGN_SCALE).dp
-val Int.fs: TextUnit get() = (this * DESIGN_SCALE).sp
+object Sizing {
+    const val DESIGN_WIDTH = 1280f
+    const val DESIGN_HEIGHT = 720f
+    /** The scale on most TVs (960x540 dp), and until the real screen is known. */
+    const val STANDARD = 0.75f
+    const val MIN = 0.6f
+    const val MAX = 1.6f
+
+    /** dp per design px. Set at startup and when the activity is created. */
+    @Volatile
+    var scale: Float = STANDARD
+        private set
+
+    /**
+     * Fits the 1280x720 design to the screen: 0.75 on a 960x540 dp TV (as
+     * before), 1.0 on 1280x720 dp, 1.5 on 1920x1080 dp. An unknown size keeps 0.75.
+     */
+    fun scaleFor(widthDp: Int, heightDp: Int): Float =
+        if (widthDp <= 0 || heightDp <= 0) STANDARD
+        else minOf(widthDp / DESIGN_WIDTH, heightDp / DESIGN_HEIGHT).coerceIn(MIN, MAX)
+
+    fun update(widthDp: Int, heightDp: Int) { scale = scaleFor(widthDp, heightDp) }
+    fun update(config: Configuration) = update(config.screenWidthDp, config.screenHeightDp)
+}
+
+val Int.px: Dp get() = (this * Sizing.scale).dp
+/** Text size in design px. In sp, so the TV's font size setting still applies on top. */
+val Int.fs: TextUnit get() = (this * Sizing.scale).sp
+
+/** Border widths: 1 dp and 2 dp on a 960x540 dp TV, as before, scaled like the rest. */
+val Hairline: Dp get() = (Sizing.scale / Sizing.STANDARD).dp
+val FocusBorder: Dp get() = (2 * Sizing.scale / Sizing.STANDARD).dp
 
 /**
  * Material 3 Expressive dark tonal surface & semantic color tokens for FreeSail TV.
@@ -104,60 +138,69 @@ object FsColors {
     val Scrim = Color(0xCC000000)
     val SkeletonBase = SurfaceContainerLow
     val SkeletonHighlight = SurfaceContainerHigh
+
+    // Compatibility aliases mapping upstream glass/control tokens to M3E tonal surfaces.
+    val Glass = SurfaceContainerLow
+    val GlassFocused = SurfaceContainerHigh
+    val GlassBorder = OutlineVariant
+    val GlassHero = SurfaceContainer
+    val HeroBorder = OutlineVariant
+    val Control = SurfaceContainer
+    val ControlBorder = OutlineVariant
 }
 
 @Immutable
-data class FsShapeTokens(
-    val pill: CornerBasedShape = RoundedCornerShape(50),
-    val button: CornerBasedShape = RoundedCornerShape(50),
-    val small: CornerBasedShape = RoundedCornerShape(12.px),
-    val media: CornerBasedShape = RoundedCornerShape(16.px),
-    val badge: CornerBasedShape = RoundedCornerShape(16.px),
-    val tile: CornerBasedShape = RoundedCornerShape(20.px),
-    val card: CornerBasedShape = RoundedCornerShape(24.px),
-    val hero: CornerBasedShape = RoundedCornerShape(28.px),
-    val dialog: CornerBasedShape = RoundedCornerShape(32.px),
-)
+class FsShapeTokens {
+    val pill: CornerBasedShape get() = RoundedCornerShape(50)
+    val button: CornerBasedShape get() = RoundedCornerShape(50)
+    val small: CornerBasedShape get() = RoundedCornerShape(12.px)
+    val media: CornerBasedShape get() = RoundedCornerShape(16.px)
+    val badge: CornerBasedShape get() = RoundedCornerShape(16.px)
+    val tile: CornerBasedShape get() = RoundedCornerShape(20.px)
+    val card: CornerBasedShape get() = RoundedCornerShape(24.px)
+    val hero: CornerBasedShape get() = RoundedCornerShape(28.px)
+    val dialog: CornerBasedShape get() = RoundedCornerShape(32.px)
+}
 
 object FsShapes {
-    val Pill: CornerBasedShape = RoundedCornerShape(50)
-    val Button: CornerBasedShape = RoundedCornerShape(50)
-    val Small: CornerBasedShape = RoundedCornerShape(12.px)
-    val Media: CornerBasedShape = RoundedCornerShape(16.px)
-    val Badge: CornerBasedShape = RoundedCornerShape(16.px)
-    val Tile: CornerBasedShape = RoundedCornerShape(20.px)
-    val Card: CornerBasedShape = RoundedCornerShape(24.px)
-    val Hero: CornerBasedShape = RoundedCornerShape(28.px)
-    val Dialog: CornerBasedShape = RoundedCornerShape(32.px)
+    val Pill: CornerBasedShape get() = RoundedCornerShape(50)
+    val Button: CornerBasedShape get() = RoundedCornerShape(50)
+    val Small: CornerBasedShape get() = RoundedCornerShape(12.px)
+    val Media: CornerBasedShape get() = RoundedCornerShape(16.px)
+    val Badge: CornerBasedShape get() = RoundedCornerShape(16.px)
+    val Tile: CornerBasedShape get() = RoundedCornerShape(20.px)
+    val Card: CornerBasedShape get() = RoundedCornerShape(24.px)
+    val Hero: CornerBasedShape get() = RoundedCornerShape(28.px)
+    val Dialog: CornerBasedShape get() = RoundedCornerShape(32.px)
 }
 
 @Immutable
-data class FsSpacingTokens(
-    val xxs: Dp = 4.px,
-    val xs: Dp = 8.px,
-    val sm: Dp = 12.px,
-    val md: Dp = 16.px,
-    val lg: Dp = 24.px,
-    val xl: Dp = 32.px,
-    val xxl: Dp = 48.px,
-    val screenHorizontal: Dp = 56.px,
-    val screenTop: Dp = 32.px,
-    val topBarGap: Dp = 24.px,
-    val focusSafePadding: Dp = 8.px,
-)
+class FsSpacingTokens {
+    val xxs: Dp get() = 4.px
+    val xs: Dp get() = 8.px
+    val sm: Dp get() = 12.px
+    val md: Dp get() = 16.px
+    val lg: Dp get() = 24.px
+    val xl: Dp get() = 32.px
+    val xxl: Dp get() = 48.px
+    val screenHorizontal: Dp get() = 56.px
+    val screenTop: Dp get() = 32.px
+    val topBarGap: Dp get() = 24.px
+    val focusSafePadding: Dp get() = 8.px
+}
 
 object FsSpacing {
-    val Xxs: Dp = 4.px
-    val Xs: Dp = 8.px
-    val Sm: Dp = 12.px
-    val Md: Dp = 16.px
-    val Lg: Dp = 24.px
-    val Xl: Dp = 32.px
-    val Xxl: Dp = 48.px
-    val ScreenHorizontal: Dp = 56.px
-    val ScreenTop: Dp = 32.px
-    val TopBarGap: Dp = 24.px
-    val FocusSafePadding: Dp = 8.px
+    val Xxs: Dp get() = 4.px
+    val Xs: Dp get() = 8.px
+    val Sm: Dp get() = 12.px
+    val Md: Dp get() = 16.px
+    val Lg: Dp get() = 24.px
+    val Xl: Dp get() = 32.px
+    val Xxl: Dp get() = 48.px
+    val ScreenHorizontal: Dp get() = 56.px
+    val ScreenTop: Dp get() = 32.px
+    val TopBarGap: Dp get() = 24.px
+    val FocusSafePadding: Dp get() = 8.px
 }
 
 @Immutable
@@ -244,7 +287,8 @@ fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracki
         fontSize = sizePx.fs,
         color = color,
         letterSpacing = tracking.em,
-        lineHeight = lineHeight?.let { (sizePx * it * DESIGN_SCALE).sp } ?: TextUnit.Unspecified,
+        lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
+        // Trim the font's built-in top/bottom padding so line-height matches the HTML.
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
 
@@ -254,40 +298,41 @@ fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeig
         fontWeight = FontWeight(weight),
         fontSize = sizePx.fs,
         color = color,
-        lineHeight = lineHeight?.let { (sizePx * it * DESIGN_SCALE).sp } ?: TextUnit.Unspecified,
+        lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
     )
 
 object FsType {
-    val Display = grotesk(52, tracking = -0.02f, lineHeight = 1.05f)
-    val Title = grotesk(34, tracking = -0.02f)
-    val SectionTitle = grotesk(24, 700)
-    val Heading = inter(19, 600)
-    val CardTitle = inter(16, 600)
-    val Body = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label = inter(15, 600)
-    val Button = inter(15, 600)
-    val Small = inter(13, color = FsColors.TextFaint)
-    val Eyebrow = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
-    val Code = grotesk(34, 700, tracking = 0.18f)
+    val Display get() = grotesk(52, tracking = -0.02f, lineHeight = 1.05f)
+    val Title get() = grotesk(34, tracking = -0.02f)
+    val SectionTitle get() = grotesk(24, 700)
+    val Heading get() = inter(19, 600)
+    val CardTitle get() = inter(16, 600)
+    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
+    val Label get() = inter(15, 600)
+    val Button get() = inter(15, 600)
+    val Small get() = inter(13, color = FsColors.TextFaint)
+    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+    val Code get() = grotesk(34, 700, tracking = 0.18f)
 }
 
-private val FsTypography = Typography(
-    displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
-    displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
-    displaySmall = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f),
-    headlineLarge = grotesk(34, 700, tracking = -0.02f),
-    headlineMedium = grotesk(28, 700, tracking = -0.01f),
-    headlineSmall = grotesk(24, 700),
-    titleLarge = inter(20, 600),
-    titleMedium = inter(17, 600),
-    titleSmall = inter(15, 600),
-    bodyLarge = inter(16, 400, FsColors.Text, lineHeight = 1.5f),
-    bodyMedium = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f),
-    bodySmall = inter(13, 400, FsColors.TextFaint, lineHeight = 1.4f),
-    labelLarge = inter(15, 600),
-    labelMedium = inter(14, 600),
-    labelSmall = inter(13, 600),
-)
+private val FsTypography
+    get() = Typography(
+        displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
+        displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
+        displaySmall = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f),
+        headlineLarge = grotesk(34, 700, tracking = -0.02f),
+        headlineMedium = grotesk(28, 700, tracking = -0.01f),
+        headlineSmall = grotesk(24, 700),
+        titleLarge = inter(20, 600),
+        titleMedium = inter(17, 600),
+        titleSmall = inter(15, 600),
+        bodyLarge = inter(16, 400, FsColors.Text, lineHeight = 1.5f),
+        bodyMedium = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f),
+        bodySmall = inter(13, 400, FsColors.TextFaint, lineHeight = 1.4f),
+        labelLarge = inter(15, 600),
+        labelMedium = inter(14, 600),
+        labelSmall = inter(13, 600),
+    )
 
 val LocalFsShapes = staticCompositionLocalOf { FsShapeTokens() }
 val LocalFsSpacing = staticCompositionLocalOf { FsSpacingTokens() }
@@ -308,6 +353,7 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
         LocalFsShapes provides FsShapeTokens(),
         LocalFsSpacing provides FsSpacingTokens(),
         LocalFsMotion provides FsMotionTokens(),
+        app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
     ) {
         val m3Colors = m3DarkColorScheme(
             primary = FsColors.Accent,
@@ -343,42 +389,42 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
         )
         M3MaterialTheme(colorScheme = m3Colors) {
             MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = FsColors.Accent,
-                onPrimary = FsColors.OnAccent,
-                primaryContainer = FsColors.PrimaryContainer,
-                onPrimaryContainer = FsColors.OnPrimaryContainer,
-                secondary = FsColors.Secondary,
-                onSecondary = FsColors.OnSecondary,
-                secondaryContainer = FsColors.SecondaryContainer,
-                onSecondaryContainer = FsColors.OnSecondaryContainer,
-                tertiary = FsColors.Tertiary,
-                onTertiary = FsColors.OnTertiary,
-                tertiaryContainer = FsColors.TertiaryContainer,
-                onTertiaryContainer = FsColors.OnTertiaryContainer,
-                background = FsColors.Background,
-                onBackground = FsColors.Text,
-                surface = FsColors.Background,
-                onSurface = FsColors.Text,
-                surfaceVariant = FsColors.SurfaceContainerHigh,
-                onSurfaceVariant = FsColors.TextDim,
-                inverseSurface = FsColors.Text,
-                inverseOnSurface = FsColors.Background,
-                error = FsColors.Destructive,
-                onError = FsColors.Background,
-                errorContainer = FsColors.DestructiveContainer,
-                onErrorContainer = FsColors.OnDestructiveContainer,
-                border = FsColors.Outline,
-                borderVariant = FsColors.OutlineVariant,
-                scrim = FsColors.Scrim,
-            ),
-            shapes = Shapes(
-                extraSmall = FsShapes.Small,
-                small = FsShapes.Media,
-                medium = FsShapes.Tile,
-                large = FsShapes.Card,
-                extraLarge = FsShapes.Hero,
-            ),
+                colorScheme = darkColorScheme(
+                    primary = FsColors.Accent,
+                    onPrimary = FsColors.OnAccent,
+                    primaryContainer = FsColors.PrimaryContainer,
+                    onPrimaryContainer = FsColors.OnPrimaryContainer,
+                    secondary = FsColors.Secondary,
+                    onSecondary = FsColors.OnSecondary,
+                    secondaryContainer = FsColors.SecondaryContainer,
+                    onSecondaryContainer = FsColors.OnSecondaryContainer,
+                    tertiary = FsColors.Tertiary,
+                    onTertiary = FsColors.OnTertiary,
+                    tertiaryContainer = FsColors.TertiaryContainer,
+                    onTertiaryContainer = FsColors.OnTertiaryContainer,
+                    background = FsColors.Background,
+                    onBackground = FsColors.Text,
+                    surface = FsColors.Background,
+                    onSurface = FsColors.Text,
+                    surfaceVariant = FsColors.SurfaceContainerHigh,
+                    onSurfaceVariant = FsColors.TextDim,
+                    inverseSurface = FsColors.Text,
+                    inverseOnSurface = FsColors.Background,
+                    error = FsColors.Destructive,
+                    onError = FsColors.Background,
+                    errorContainer = FsColors.DestructiveContainer,
+                    onErrorContainer = FsColors.OnDestructiveContainer,
+                    border = FsColors.Outline,
+                    borderVariant = FsColors.OutlineVariant,
+                    scrim = FsColors.Scrim,
+                ),
+                shapes = Shapes(
+                    extraSmall = FsShapes.Small,
+                    small = FsShapes.Media,
+                    medium = FsShapes.Tile,
+                    large = FsShapes.Card,
+                    extraLarge = FsShapes.Hero,
+                ),
                 typography = FsTypography,
                 content = content,
             )

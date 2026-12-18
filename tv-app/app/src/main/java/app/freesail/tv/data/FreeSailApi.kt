@@ -3,6 +3,8 @@ package app.freesail.tv.data
 import android.content.Context
 import android.os.Build
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.install.InstallCoordinator
+import app.freesail.tv.install.PendingInstalls.SendResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,10 +22,35 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.PortUnreachableException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 
 class ApiException(message: String) : Exception(message)
+
+/** The server refused a like: too many too fast, the same app again and again, or a new account's cap (roadmap PR 11). */
+class LikeLimitedException : Exception("like_limited")
+
+/** Whether a server error is one of the like limits (like_rate_limited, like_churn, like_new_account_limit). */
+fun isLikeLimit(message: String?): Boolean =
+    message != null && Regex("\\blike_(rate_limited|churn|new_account_limit)\\b").containsMatchIn(message)
+
+/**
+ * Should a failed install record be sent again? Only when the request
+ * certainly never reached the server (no connection, no DNS, TLS handshake
+ * failed). Anything after the request may have been sent (timeouts, 5xx) is
+ * unclear and dropped, so an install is never counted twice; a 4xx won't
+ * succeed later either.
+ */
+fun sendResultFor(e: Throwable): SendResult = when (e) {
+    is ConnectException, is UnknownHostException, is NoRouteToHostException,
+    is PortUnreachableException, is SSLHandshakeException -> SendResult.RETRY
+    else -> SendResult.DROP
+}
 
 /**
  * Talks to Supabase's REST API directly (PostgREST + Auth). All catalog data
@@ -32,7 +59,7 @@ class ApiException(message: String) : Exception(message)
  * Sign-in is a stub for phase 1: each TV gets an anonymous Supabase account
  * ("device account") so likes and reports work. QR sign-in replaces it later.
  */
-class FreeSailApi(context: Context) {
+class FreeSailApi(context: Context) : app.freesail.tv.data.repo.CatalogSource, app.freesail.tv.data.repo.AccountSource {
     private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
     private val prefs = context.getSharedPreferences("freesail", Context.MODE_PRIVATE)
@@ -41,6 +68,17 @@ class FreeSailApi(context: Context) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * For install records: never resent by OkHttp itself (its automatic retry
+     * could store a row twice), and the whole call is capped so a send can't
+     * outlast the install receiver's wait (see InstallCoordinator). Shares
+     * [http]'s connections.
+     */
+    private val recordHttp: OkHttpClient = http.newBuilder()
+        .retryOnConnectionFailure(false)
+        .callTimeout(InstallCoordinator.RECORD_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -56,6 +94,33 @@ class FreeSailApi(context: Context) {
         get() = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
+
+    /**
+     * A second random id, used only for the daily active count (roadmap PR 12).
+     * It is never sent with installs, likes or an account, so the count can't be
+     * joined to anything else.
+     */
+    private val activityId: String
+        get() = prefs.getString("activity_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("activity_id", it).apply()
+        }
+
+    /**
+     * Counts this TV as active today (mark_active), at most once a UTC day.
+     * Not signed in: only the day and [activityId] are sent. Failures are
+     * ignored; the next opening tries again.
+     */
+    suspend fun markActive(now: Long = System.currentTimeMillis()) {
+        val today = utcDay(now)
+        if (!activeMarkDue(prefs.getString("active_day", null), today)) return
+        try {
+            call("/rest/v1/rpc/mark_active", "POST", buildJsonObject { put("p_device_id", activityId) }.toString())
+            prefs.edit().putString("active_day", today).apply()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
 
     // ---------------------------------------------------------------- auth
 
@@ -112,6 +177,7 @@ class FreeSailApi(context: Context) {
         body: String? = null,
         signedIn: Boolean = false,
         prefer: String? = null,
+        client: OkHttpClient = http,
     ): String = withContext(Dispatchers.IO) {
         val token = if (signedIn) session().access else anonKey
         val req = Request.Builder().url("$base$path")
@@ -120,7 +186,7 @@ class FreeSailApi(context: Context) {
             .apply { prefer?.let { header("Prefer", it) } }
             .method(method, body?.toRequestBody(jsonType))
             .build()
-        http.newCall(req).execute().use { res ->
+        client.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw ApiException("Server error ${res.code}: ${text.take(200)}")
             text
@@ -130,23 +196,45 @@ class FreeSailApi(context: Context) {
     private suspend inline fun <reified T> rpc(name: String, args: String): T =
         json.decodeFromString(call("/rest/v1/rpc/$name", "POST", args))
 
+    /**
+     * A read-only RPC over GET, arguments in the query (plan §3.7), so HTTP caching
+     * is possible later. PostgREST allows GET only for `stable` functions:
+     * leaderboard, lookup_code, recent_reports and app_source all are.
+     */
+    private suspend inline fun <reified T> rpcGet(name: String, vararg args: Pair<String, Any>): T {
+        val url = "$base/rest/v1/rpc/$name".toHttpUrl().newBuilder()
+            .apply { args.forEach { (k, v) -> addQueryParameter(k, v.toString()) } }.build()
+        return json.decodeFromString(call(url.toString().removePrefix(base)))
+    }
+
     // ---------------------------------------------------------------- catalog
 
-    suspend fun leaderboard(period: Period, limit: Int = 50): List<LeaderRow> =
-        rpc("leaderboard", buildJsonObject { put("p_period", period.api); put("p_limit", limit) }.toString())
+    override suspend fun leaderboard(period: Period, limit: Int): List<LeaderRow> =
+        rpcGet("leaderboard", "p_period" to period.api, "p_limit" to limit)
 
-    suspend fun lookupCode(code: String): CodeHit? =
-        rpc<List<CodeHit>>("lookup_code", buildJsonObject { put("p_code", code) }.toString()).firstOrNull()
+    override suspend fun lookupCode(code: String): CodeHit? =
+        rpcGet<List<CodeHit>>("lookup_code", "p_code" to code).firstOrNull()
 
-    suspend fun recentReports(appId: String): List<Report> =
-        rpc("recent_reports", buildJsonObject { put("p_app_id", appId); put("p_limit", 8) }.toString())
+    override suspend fun recentReports(appId: String): List<Report> =
+        rpcGet("recent_reports", "p_app_id" to appId, "p_limit" to 8)
+
+    /** One page of Search or Browse (roadmap 0.10 items 16 and 17), over GET like the other read RPCs. */
+    override suspend fun search(query: String, limit: Int, cursor: String?, category: String?, sort: String?): List<SearchHit> =
+        rpcGet("search_apps", *listOfNotNull(
+            "p_query" to query, "p_limit" to limit,
+            cursor?.let { "p_cursor" to it }, category?.let { "p_category" to it }, sort?.let { "p_sort" to it },
+        ).toTypedArray())
+
+    /** The tracked source of a public app, if it has one (for the trust card). */
+    override suspend fun appSource(appId: String): SourceInfo? =
+        rpcGet<List<SourceInfo>>("app_source", "p_app_id" to appId).firstOrNull()
 
     /** Every app the server shows to this TV (RLS already hides 18+ and non-live). */
-    suspend fun allApps(): List<AppSummary> = json.decodeFromString(
+    override suspend fun allApps(): List<AppSummary> = json.decodeFromString(
         call("/rest/v1/apps?select=id,short_code,name,description,developer_name,icon_url,cover_url,like_count,working_pct,package_name,cert_sha256,tags,latest:versions!apps_latest_version_fk(version_code)&status=eq.live&order=name"),
     )
 
-    suspend fun app(id: String): AppDetail? {
+    override suspend fun app(id: String): AppDetail? {
         val select = "*,latest:versions!apps_latest_version_fk(*),modified_of:modified_of_app_id(name,short_code)"
         val url = "$base/rest/v1/apps".toHttpUrl().newBuilder()
             .addQueryParameter("select", select).addQueryParameter("id", "eq.$id").build()
@@ -155,14 +243,22 @@ class FreeSailApi(context: Context) {
 
     // ---------------------------------------------------------------- signed-in actions
 
-    suspend fun isLiked(appId: String): Boolean =
-        call("/rest/v1/likes?select=app_id&app_id=eq.$appId", signedIn = true).trim() != "[]"
+    /** This account's likes. Filtered by user as well as by RLS: a moderator can read everyone's. */
+    override suspend fun myLikes(): Set<String> {
+        val me = session().userId
+        return json.decodeFromString<List<LikedApp>>(call("/rest/v1/likes?select=app_id&user_id=eq.$me", signedIn = true))
+            .mapTo(HashSet()) { it.appId }
+    }
 
-    suspend fun setLiked(appId: String, liked: Boolean) {
+    override suspend fun setLiked(appId: String, liked: Boolean) {
         val me = session().userId
         if (liked) {
-            call("/rest/v1/likes", "POST", buildJsonObject { put("user_id", me); put("app_id", appId) }.toString(),
-                signedIn = true, prefer = "resolution=ignore-duplicates")
+            try {
+                call("/rest/v1/likes", "POST", buildJsonObject { put("user_id", me); put("app_id", appId) }.toString(),
+                    signedIn = true, prefer = "resolution=ignore-duplicates")
+            } catch (e: ApiException) {
+                throw if (isLikeLimit(e.message)) LikeLimitedException() else e
+            }
         } else {
             call("/rest/v1/likes?app_id=eq.$appId&user_id=eq.$me", "DELETE", signedIn = true)
         }
@@ -173,7 +269,7 @@ class FreeSailApi(context: Context) {
      * version: it's changed in place, so a note added from the phone stays when the
      * answer stays the same (the database clears it when Works flips to Broken).
      */
-    suspend fun report(appId: String, versionId: String, working: Boolean): MyReport {
+    override suspend fun report(appId: String, versionId: String, working: Boolean): MyReport {
         val me = session().userId
         val fields = buildJsonObject {
             put("kind", if (working) "working" else "broken")
@@ -195,7 +291,7 @@ class FreeSailApi(context: Context) {
     }
 
     /** This TV's own working/broken report on a version, with its note. */
-    suspend fun myReport(versionId: String): MyReport? {
+    override suspend fun myReport(versionId: String): MyReport? {
         val me = session().userId
         return json.decodeFromString<List<MyReport>>(call(
             "/rest/v1/reports?user_id=eq.$me&version_id=eq.$versionId&kind=in.(working,broken)&select=id,kind,note",
@@ -223,11 +319,32 @@ class FreeSailApi(context: Context) {
     suspend fun postPairingStatus(): PairingStatus? =
         json.decodeFromString<List<PairingStatus>>(call("/rest/v1/rpc/post_pairing_status", "POST", "{}", signedIn = true)).firstOrNull()
 
-    suspend fun recordInstall(appId: String, versionId: String) {
-        runCatching {
-            call("/rest/v1/installs", "POST", buildJsonObject {
-                put("device_id", deviceId); put("app_id", appId); put("version_id", versionId)
-            }.toString())
-        }
+    /** Records one install. Same request as before; the result says whether it may be sent again ([sendResultFor]). */
+    /**
+     * The downloaded file didn't match [versionId]'s listing: asks the tracker to
+     * check that app's source now (report_source_changed). Answers "queued",
+     * "cooldown" (asked in the last 10 minutes) or "not_tracked".
+     */
+    suspend fun reportSourceChanged(versionId: String): String =
+        json.decodeFromString<String>(call("/rest/v1/rpc/report_source_changed", "POST",
+            buildJsonObject { put("p_version_id", versionId) }.toString(), signedIn = true))
+
+    suspend fun recordInstall(appId: String, versionId: String): SendResult = try {
+        call("/rest/v1/installs", "POST", buildJsonObject {
+            put("device_id", deviceId); put("app_id", appId); put("version_id", versionId)
+        }.toString(), client = recordHttp)
+        SendResult.SENT
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        sendResultFor(e)
     }
 }
+
+/** "2026-12-17": the UTC day of [millis], as the server counts days. */
+fun utcDay(millis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(millis))
+
+/** Whether to mark the TV active: not yet on [today] (the last marked day was [lastDay]). */
+fun activeMarkDue(lastDay: String?, today: String): Boolean = lastDay != today

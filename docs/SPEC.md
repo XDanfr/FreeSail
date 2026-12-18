@@ -268,7 +268,7 @@ All ids are UUIDs unless noted. Timestamps are `timestamptz`.
 - Working green `#2BD67B`, broken red `#F2555A`. **Used only for working/broken.**
 - Fonts: Space Grotesk (headings, numbers), Inter (body).
 - Focus: 2dp accent border + scale 1.05. Everything works with a D-pad only.
-- Floating pill top nav: Home, Leaderboard, Browse, Enter code, My apps.
+- Floating pill top nav: Search, Home, Leaderboard, Browse, Enter code, My apps.
 
 ## 8. Roadmap
 
@@ -288,7 +288,12 @@ listing claim flow.
 - Icons: most apps use adaptive (XML) icons that must be rendered to an image
   during ingest.
 - Install records can be written without sign-in and aren't rate limited;
-  fine while they don't affect rankings.
+  fine while they don't affect rankings. The TV sends each install record **at
+  most once** (it retries only when the request certainly never reached the
+  server). If FreeSail is killed mid-send, or the network fails in a way that
+  leaves it unclear whether the server stored the record, that install goes
+  unrecorded rather than being counted twice. Exactly-once would need an
+  idempotent insert on the server.
 - Nudity-moderation provider (founder to choose).
 - Malware provider and API key / cost (VirusTotal public API has strict rate
   limits and its terms restrict commercial use; check before launch).

@@ -1,6 +1,9 @@
 package app.freesail.tv.update
 
 import app.freesail.tv.R
+import app.freesail.tv.install.ApkCheck
+import app.freesail.tv.install.ApkIdentity
+import app.freesail.tv.install.verifyApk
 import kotlinx.serialization.Serializable
 
 /**
@@ -50,18 +53,19 @@ object UpdateRules {
 
     /**
      * After download, the file must be FreeSail itself, the advertised version,
-     * and signed by the same key as the running app. A null [fileCert] means
-     * this Android version couldn't read it; Android itself still refuses an
-     * update signed by a different key, so that alone isn't a failure.
+     * and signed by the same key as the running app: the same rule as every app
+     * install ([verifyApk]), including an unreadable signer failing on Android 9+.
+     * Returns the message to show, or null if it may be installed.
      */
-    fun verifyFile(
-        expected: UpdateInfo, ownPackage: String, ownCert: String?,
-        filePackage: String?, fileCode: Long?, fileCert: String?,
-    ): Int? = when {
-        filePackage != ownPackage -> R.string.upd_not_freesail
-        fileCode != expected.versionCode -> R.string.upd_wrong_version
-        fileCert != null && ownCert != null && fileCert != ownCert ->
-            R.string.upd_wrong_key
-        else -> null
+    fun verifyFile(expected: UpdateInfo, ownPackage: String, ownCert: String?, file: ApkIdentity?, sdkInt: Int): Int? =
+        checkMessage(verifyApk(ownPackage, expected.versionCode, ownCert, file, sdkInt))
+
+    /** Words for a self-update the checks stopped, or null when it passed. */
+    fun checkMessage(check: ApkCheck): Int? = when (check) {
+        ApkCheck.OK -> null
+        ApkCheck.WRONG_PACKAGE -> R.string.upd_not_freesail
+        ApkCheck.WRONG_VERSION -> R.string.upd_wrong_version
+        ApkCheck.WRONG_KEY -> R.string.upd_wrong_key
+        ApkCheck.UNVERIFIABLE -> R.string.inst_unverifiable
     }
 }

@@ -66,7 +66,7 @@ fun NoteDialog(
         if (pairing == null) return@LaunchedEffect
         while (!done) {
             delay(3_000)
-            val r = runCatching { Services.api.myReport(versionId) }.getOrNull() ?: continue
+            val r = runCatching { Services.account.myReport(versionId) }.getOrNull() ?: continue
             if (r.id != reportId) break
             if (r.note != oldNote) { saved = r.note; done = true; onSaved(r.note) }
         }

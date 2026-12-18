@@ -1,5 +1,7 @@
 package app.freesail.tv
 
+import app.freesail.tv.install.ApkIdentity
+import app.freesail.tv.install.Signers
 import app.freesail.tv.update.UpdateInfo
 import app.freesail.tv.update.UpdateRules
 import org.junit.Assert.assertEquals
@@ -55,13 +57,20 @@ class UpdateRulesTest {
     @Test fun downloadedFileMustBeFreeSailSameKeySameVersion() {
         val u = info(code = 4)
         val own = "b".repeat(64)
-        assertNull(UpdateRules.verifyFile(u, "app.freesail.tv", own, "app.freesail.tv", 4, own))
-        assertNull("cert unreadable on old Android: Android still enforces it",
-            UpdateRules.verifyFile(u, "app.freesail.tv", own, "app.freesail.tv", 4, null))
-        assertEquals(R.string.upd_not_freesail,
-            UpdateRules.verifyFile(u, "app.freesail.tv", own, "com.other", 4, own))
-        assertNotNull("wrong version", UpdateRules.verifyFile(u, "app.freesail.tv", own, "app.freesail.tv", 3, own))
-        assertNotNull("wrong key", UpdateRules.verifyFile(u, "app.freesail.tv", own, "app.freesail.tv", 4, "c".repeat(64)))
-        assertNotNull("not an APK at all", UpdateRules.verifyFile(u, "app.freesail.tv", own, null, null, null))
+        val me = "app.freesail.tv"
+        fun f(p: String = me, code: Long = 4, c: String? = own) = ApkIdentity(p, code, c?.let { Signers.One(it) } ?: Signers.Unreadable)
+        assertNull(UpdateRules.verifyFile(u, me, own, f(), 30))
+        assertNull("signer unreadable on Android 6: hash-only fallback, every other check applies",
+            UpdateRules.verifyFile(u, me, own, f(c = null), 23))
+        assertEquals("signer unreadable on Android 7+: fails closed", R.string.inst_unverifiable,
+            UpdateRules.verifyFile(u, me, own, f(c = null), 24))
+        assertEquals("several signers: fails everywhere", R.string.upd_wrong_key,
+            UpdateRules.verifyFile(u, me, own, ApkIdentity(me, 4, Signers.Several), 23))
+        assertEquals("own signer unknown: nothing to compare", R.string.inst_unverifiable,
+            UpdateRules.verifyFile(u, me, null, f(), 30))
+        assertEquals(R.string.upd_not_freesail, UpdateRules.verifyFile(u, me, own, f(p = "com.other"), 30))
+        assertEquals(R.string.upd_wrong_version, UpdateRules.verifyFile(u, me, own, f(code = 3), 30))
+        assertEquals(R.string.upd_wrong_key, UpdateRules.verifyFile(u, me, own, f(c = "c".repeat(64)), 23))
+        assertEquals("not an APK at all", R.string.upd_not_freesail, UpdateRules.verifyFile(u, me, own, null, 30))
     }
 }

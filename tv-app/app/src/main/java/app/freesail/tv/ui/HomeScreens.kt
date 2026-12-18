@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -89,6 +88,8 @@ import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.Lang
+import app.freesail.tv.util.LoadState
+import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
 import app.freesail.tv.util.formatCount
 import app.freesail.tv.util.resolveStorageUrl
@@ -102,8 +103,14 @@ import kotlinx.coroutines.launch
 
 internal val OFFLINE: String get() = t(R.string.offline)
 
+/** Like/unlike with an optimistic count; shared by Home and Leaderboard. A refused like says "slow down". */
 private suspend fun toggleLike(id: String, liked: Boolean): Boolean =
-    runCatching { Services.api.setLiked(id, !liked) }.isSuccess
+    runCatching { Services.account.setLiked(id, !liked) }.onFailure(::likeFailed).isSuccess
+
+/** Says "slow down" when the server refused a like (roadmap PR 11); other failures stay quiet, as before. */
+internal fun likeFailed(e: Throwable) {
+    if (e is app.freesail.tv.data.LikeLimitedException) Services.notify(t(R.string.like_slow_down))
+}
 
 // =============================================================== Home (Immersive Carousel + Banner Rows)
 
@@ -120,18 +127,18 @@ class HomeVm : ViewModel() {
         viewModelScope.launch {
             runCatching {
                 coroutineScope {
-                    val catalogJob = async { runCatching { Services.api.allApps() }.getOrDefault(emptyList()) }
-                    val week = Services.api.leaderboard(Period.Week, 12)
+                    val catalogJob = async { runCatching { Services.catalog.allApps() }.getOrDefault(emptyList()) }
+                    val week = Services.catalog.leaderboard(Period.Week)
                     weekly = week.isNotEmpty()
-                    rows = week.ifEmpty { Services.api.leaderboard(Period.All, 12) }
+                    rows = week.ifEmpty { Services.catalog.leaderboard(Period.All) }
                     allApps = catalogJob.await()
                 }
                 val details = coroutineScope {
-                    rows.take(5).map { r -> async { runCatching { Services.api.app(r.appId) }.getOrNull() } }.awaitAll().filterNotNull()
+                    rows.take(5).map { r -> async { runCatching { Services.catalog.app(r.appId) }.getOrNull() } }.awaitAll().filterNotNull()
                 }
                 featured = details
                 likedIds = coroutineScope {
-                    details.map { d -> async { if (runCatching { Services.api.isLiked(d.id) }.getOrDefault(false)) d.id else null } }
+                    details.map { d -> async { if (Services.account.isLiked(d.id) == true) d.id else null } }
                         .awaitAll().filterNotNull().toSet()
                 }
             }.onFailure { error = OFFLINE }
@@ -606,7 +613,7 @@ private fun ImmersiveHeroSlide(
                     ),
                     border = IconButtonDefaults.border(
                         border = Border.None,
-                        focusedBorder = Border(BorderStroke(2.dp, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
+                        focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
                     ),
                     scale = IconButtonDefaults.scale(focusedScale = 1.06f),
                 ) {
@@ -646,33 +653,39 @@ private fun HomeLoadingSkeleton() {
 
 class LeaderboardVm : ViewModel() {
     var period by mutableStateOf(Period.Week); private set
-    var rows by mutableStateOf<List<LeaderRow>>(emptyList()); private set
     var focused by mutableStateOf<LeaderRow?>(null); private set
     var liked by mutableStateOf(false); private set
-    var error by mutableStateOf<String?>(null); private set
-    var loaded by mutableStateOf(false); private set
+    /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
+    val rows = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedLeaderboard(period)?.also(::keepFocus) }) {
+        Services.catalog.leaderboard(period).also(::keepFocus)
+    }
+
+    /** Keeps the focused app's panel if it's still listed; otherwise the first app. */
+    private fun keepFocus(list: List<LeaderRow>) {
+        val keep = list.firstOrNull { it.appId == focused?.appId }
+        if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
+    }
+    /** Package and version of each app, to show Install, Update or Open. */
     var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
 
     init {
-        select(Period.Week)
-        viewModelScope.launch { runCatching { Services.api.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
+        rows.load()
+        Services.catalog.cachedApps()?.let { all -> apps = all.associateBy { it.id } }
+        viewModelScope.launch { runCatching { Services.catalog.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
     }
 
     fun select(p: Period) {
+        if (p == period && rows.state !is LoadState.Failed) return
         period = p
-        viewModelScope.launch {
-            runCatching { Services.api.leaderboard(p, 50) }
-                .onSuccess { rows = it; error = null; focused = null; focus(it.firstOrNull()) }
-                .onFailure { error = OFFLINE }
-            loaded = true
-        }
+        focused = null
+        rows.reload()
     }
 
     fun focus(row: LeaderRow?) {
         if (row == null || row.appId == focused?.appId) return
         focused = row
         liked = false
-        viewModelScope.launch { liked = runCatching { Services.api.isLiked(row.appId) }.getOrDefault(false) }
+        viewModelScope.launch { liked = Services.account.isLiked(row.appId) ?: false }
     }
 
     fun toggleLike() {
@@ -683,7 +696,7 @@ class LeaderboardVm : ViewModel() {
                 val d = if (liked) 1 else -1
                 val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
                 focused = updated
-                rows = rows.map { if (it.appId == f.appId) updated else it }
+                rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
             }
         }
     }
@@ -704,35 +717,37 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
             }
             Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
         }
-        vm.error?.let { Message(it); return }
-        if (!vm.loaded) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
-                FsLoadingList(6, 76.px, Modifier.weight(1f))
-                FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.Lg), FsShapes.Hero)
-            }
-            return
-        }
-        if (vm.rows.isEmpty()) { Message(noneYet(vm.period)); return }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
-            LazyColumn(
-                Modifier.weight(1f).focusRestorer().topBarDownTarget(),
-                verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
-                contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.Lg),
-            ) {
-                items(vm.rows, key = { it.appId }) { row ->
-                    LeaderRowItem(
-                        row = row,
-                        period = vm.period,
-                        selected = vm.focused?.appId == row.appId,
-                        onFocus = { vm.focus(row) },
-                        onClick = { onOpenApp(row.appId) },
-                    )
+        Loaded(
+            vm.rows,
+            {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
+                    FsLoadingList(6, 76.px, Modifier.weight(1f))
+                    FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.Lg), FsShapes.Hero)
                 }
-            }
-            vm.focused?.let { f ->
-                Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
-                    val current = vm.rows.firstOrNull { it.appId == id } ?: f
-                    LeaderPanel(current, vm.apps[id], vm.period, vm.liked, { onInstall(id) }, vm::toggleLike)
+            },
+        ) { rows ->
+            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
+                LazyColumn(
+                    Modifier.weight(1f).focusRestorer().topBarDownTarget(),
+                    verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.Lg),
+                ) {
+                    items(rows, key = { it.appId }) { row ->
+                        LeaderRowItem(
+                            row = row,
+                            period = vm.period,
+                            selected = vm.focused?.appId == row.appId,
+                            onFocus = { vm.focus(row) },
+                            onClick = { onOpenApp(row.appId) },
+                        )
+                    }
+                }
+                vm.focused?.let { f ->
+                    Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
+                        val current = rows.firstOrNull { it.appId == id } ?: f
+                        LeaderPanel(current, vm.apps[id], vm.period, vm.liked, { onInstall(id) }, vm::toggleLike)
+                    }
                 }
             }
         }
@@ -772,8 +787,8 @@ private fun LeaderRowItem(
         border = ListItemDefaults.border(
             border = Border.None,
             selectedBorder = Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Tile),
-            focusedSelectedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Tile),
+            focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Tile),
+            focusedSelectedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Tile),
         ),
         scale = ListItemDefaults.scale(focusedScale = 1f),
         leadingContent = {

@@ -17,8 +17,8 @@ FreeSail lists and installs apps. It never hosts, streams or links to media cont
 
 <img src="docs/qr-landing.svg" alt="QR code for gitzero-io.github.io/FreeSail" width="150" align="right">
 
-**[Download FreeSail 0.8.1](https://github.com/gitzero-io/FreeSail/releases/latest/download/FreeSail.apk)**
-(8.7 MB, Android TV / Google TV, Android 6.0 or newer)
+**[Download FreeSail 0.8.4](https://github.com/gitzero-io/FreeSail/releases/latest/download/FreeSail.apk)**
+(8.9 MB, Android TV / Google TV, Android 6.0 or newer)
 
 With the **Downloader** app on your TV, enter the code **4644450** (or open
 `https://gitzero-io.github.io/FreeSail/`). The download starts by itself; then choose **Install**. If your TV asks, allow Downloader to install
@@ -57,7 +57,8 @@ reports are demo data; the apps, icons, versions and permissions are real.</sub>
 **TV app** (`tv-app/`, Kotlin + Compose for TV, Android 6.0+)
 - Home (top app plus a "Most liked" row), Charts (this week / this month / all time / rising),
   Browse, Enter code (on-screen keypad or the remote's number keys), My apps.
-- App page with a trust check: malware scan status, signer, and permissions in plain language.
+- App page with a trust check: malware scan status, signer, sensitive permissions in plain language,
+  and where the file comes from (for a tracked app, the source's kind and domain only).
 - "Is it working?" reports from other people's TVs, with short notes written on a phone, likes, and
   one-press install. Every screenshot, with a full-screen viewer.
 - Safe installs: the APK is downloaded and its SHA-256 must match the listing (otherwise it's
@@ -77,6 +78,8 @@ reports are demo data; the apps, icons, versions and permissions are real.</sub>
   banner, and creates a draft. The short code is assigned on confirm.
 - Sharing: share log, per-user referral codes, "Top sharers".
 - Sign in with GitHub (web only, through Supabase Auth).
+- Daily active TVs: each TV sends a random id made only for this, once a day, with no account,
+  IP or hardware id; kept 90 days, then only daily totals (docs/decisions/0006-active-devices.md).
 
 **Web** (`landing/`, plain HTML/JS on GitHub Pages)
 - `/`: the install page Downloader opens. `/store/`: the web store (Home, Charts, Browse,

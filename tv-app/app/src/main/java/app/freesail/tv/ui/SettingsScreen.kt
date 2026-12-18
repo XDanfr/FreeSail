@@ -43,7 +43,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,8 +58,6 @@ import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.Services
-import app.freesail.tv.install.InstallEvents
-import app.freesail.tv.install.InstallResult
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.util.Lang
 import app.freesail.tv.util.t
@@ -77,16 +74,14 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var confirmReset by remember { mutableStateOf(false) }
-    var installNote by remember { mutableStateOf<String?>(null) }
 
     var allowed by remember { mutableStateOf(UnknownSources.allowed(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { allowed = UnknownSources.allowed(context) }
     }
-    LaunchedEffect(Unit) {
-        InstallEvents.results.collect { if (it is InstallResult.Failure) installNote = it.message }
-    }
+    // A failed self-update (also one from before a restart) shows below; once seen, it's forgotten.
+    LaunchedEffect(up.message, up.failed) { if (up.message != null && up.failed) up.failureShown() }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl)) {
         Column(Modifier.widthIn(max = 360.px), verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
@@ -131,19 +126,27 @@ fun SettingsScreen() {
                 if (up.checking || up.progress != null) {
                     FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
                 }
-                installNote?.let { Text(it, style = inter(15, 500, FsColors.Destructive, lineHeight = 1.4f)) }
-                up.message?.takeIf { u != null && installNote == null }?.let {
+                up.message?.takeIf { u != null }?.let {
                     Text(it, style = inter(15, 400, if (up.failed) FsColors.Destructive else FsColors.TextNav, lineHeight = 1.4f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                     if (u != null) {
+                        // While downloading, the same button cancels: press once to arm, again to confirm.
+                        val downloading = up.progress != null
+                        var armed by remember { mutableStateOf(false) }
+                        LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
                         FsButton(
-                            text = t(R.string.update_now),
-                            onClick = { installNote = null; scope.launch { up.update() } },
+                            text = when { !downloading -> t(R.string.update_now); armed -> t(R.string.press_again_cancel); else -> t(R.string.cancel) },
+                            onClick = {
+                                when {
+                                    !downloading -> scope.launch { up.update() }
+                                    armed -> { armed = false; up.cancel() }
+                                    else -> armed = true
+                                }
+                            },
                             modifier = Modifier.focusRequester(first),
-                            kind = ButtonKind.Primary,
-                            enabled = up.progress == null,
-                            icon = Icons.Rounded.SystemUpdate,
+                            kind = if (downloading) ButtonKind.Secondary else ButtonKind.Primary,
+                            icon = if (downloading) Icons.Rounded.Close else Icons.Rounded.SystemUpdate,
                         )
                         if (up.highlight) {
                             FsButton(t(R.string.later), up::later, kind = ButtonKind.Ghost)
@@ -171,7 +174,7 @@ fun SettingsScreen() {
                     ),
                     border = ListItemDefaults.border(
                         border = Border.None,
-                        focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Media),
+                        focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Media),
                     ),
                     scale = ListItemDefaults.scale(focusedScale = 1f),
                     leadingContent = {
@@ -232,8 +235,8 @@ fun SettingsScreen() {
                             border = FilterChipDefaults.border(
                                 border = Border.None,
                                 selectedBorder = Border.None,
-                                focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Pill),
-                                focusedSelectedBorder = Border(BorderStroke(2.dp, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
+                                focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Pill),
+                                focusedSelectedBorder = Border(BorderStroke(FocusBorder, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
                             ),
                             scale = FilterChipDefaults.scale(focusedScale = 1.04f),
                         ) {

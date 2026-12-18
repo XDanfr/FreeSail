@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.runtime.Composable
@@ -85,7 +86,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
@@ -116,6 +116,8 @@ import app.freesail.tv.util.tn
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.yield
 import kotlin.math.abs
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /** Subtle colored ambient glow around focused TV cards (inspired by Aperture FocusGlow). */
 @Composable
@@ -132,7 +134,7 @@ fun Modifier.fsFocusGlow(
     if (progress <= 0.01f) return this
     val glow = color.copy(alpha = 0.42f * progress)
     return shadow(
-        elevation = 16.dp * progress,
+        elevation = 21.px * progress,
         shape = shape,
         clip = false,
         ambientColor = glow,
@@ -151,7 +153,7 @@ fun FsWavyBar(
 ) {
     val density = LocalDensity.current
     val thickStroke = remember(density) {
-        with(density) { Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round) }
+        with(density) { Stroke(width = 8.px.toPx(), cap = StrokeCap.Round) }
     }
     if (progress != null) {
         val animated by animateFloatAsState(
@@ -161,14 +163,14 @@ fun FsWavyBar(
         )
         LinearWavyProgressIndicator(
             progress = { animated },
-            modifier = modifier.height(14.dp),
+            modifier = modifier.height(19.px),
             stroke = thickStroke,
             trackStroke = thickStroke,
             amplitude = { p -> if (p > 0.01f && p < 0.99f) 1f else 0f },
         )
     } else {
         LinearWavyProgressIndicator(
-            modifier = modifier.height(14.dp),
+            modifier = modifier.height(19.px),
             stroke = thickStroke,
             trackStroke = thickStroke,
             amplitude = 1f,
@@ -193,7 +195,7 @@ fun FsContainedLoadingIndicator(
     )
 }
 
-val CardShape = FsShapes.Card
+val CardShape get() = FsShapes.Card
 
 /**
  * Tonal M3 focusable surface with clean hierarchy: no resting grey outline,
@@ -224,8 +226,8 @@ fun TonalSurface(
         ),
         border = ClickableSurfaceDefaults.border(
             border = border,
-            focusedBorder = Border(BorderStroke(2.dp, focusedBorder), shape = shape),
-            pressedBorder = Border(BorderStroke(2.dp, focusedBorder), shape = shape),
+            focusedBorder = Border(BorderStroke(FocusBorder, focusedBorder), shape = shape),
+            pressedBorder = Border(BorderStroke(FocusBorder, focusedBorder), shape = shape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
         content = content,
@@ -275,8 +277,8 @@ fun FsButton(
                 focusedContentColor = FsColors.Text,
             ),
             border = OutlinedButtonDefaults.border(
-                border = Border(BorderStroke(1.dp, FsColors.Outline), shape = FsShapes.Button),
-                focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Button),
+                border = Border(BorderStroke(Hairline, FsColors.Outline), shape = FsShapes.Button),
+                focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Button),
             ),
             scale = OutlinedButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.96f),
             contentPadding = contentPad,
@@ -354,7 +356,7 @@ fun FsButton(
         ),
         border = ButtonDefaults.border(
             border = Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, focusedBorderColor), shape = FsShapes.Button),
+            focusedBorder = Border(BorderStroke(FocusBorder, focusedBorderColor), shape = FsShapes.Button),
         ),
         scale = ButtonDefaults.scale(focusedScale = if (enabled) 1.05f else 1.0f, pressedScale = 0.96f),
         contentPadding = contentPad,
@@ -399,6 +401,32 @@ fun FreeSailBrandMark(
         }
     }
 }
+/** Non-focusable tonal container (compatibility shim for upstream `glass` modifier). */
+fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.SurfaceContainer, border: Color = Color.Transparent): Modifier =
+    this.clip(shape).background(fill)
+
+/** Tonal focusable surface compatibility shim for upstream `GlassSurface` call sites. */
+@Composable
+fun GlassSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = CardShape,
+    container: Color = FsColors.SurfaceContainerLow,
+    focusedContainer: Color = FsColors.SurfaceContainerHigh,
+    border: Color = Color.Transparent,
+    focusedBorder: Color = FsColors.Accent,
+    focusedScale: Float = 1.04f,
+    content: @Composable BoxScope.() -> Unit,
+) = TonalSurface(
+    onClick = onClick,
+    modifier = modifier,
+    shape = shape,
+    container = container,
+    focusedContainer = focusedContainer,
+    focusedBorder = focusedBorder,
+    focusedScale = focusedScale,
+    content = content,
+)
 
 private val TILE_COLORS = listOf(
     Color(0xFFE5484D) to Color.White, Color(0xFF3B82F6) to Color.White, Color(0xFF8B5CF6) to Color.White,
@@ -582,8 +610,8 @@ fun AppBannerCard(
             ),
             border = ClickableSurfaceDefaults.border(
                 border = Border.None,
-                focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Card),
-                pressedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Card),
+                focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Card),
+                pressedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Card),
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 0.97f),
         ) {
@@ -664,7 +692,6 @@ fun AppBannerCard(
                 }
             }
         }
-
         Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(2.px)) {
             Text(
                 text = name,
@@ -709,6 +736,8 @@ enum class Tab(@StringRes val label: Int) {
 fun TopBar(
     current: Tab?,
     onSelect: (Tab) -> Unit,
+    onSearch: () -> Unit = {},
+    searchSelected: Boolean = false,
     onCode: () -> Unit,
     codeSelected: Boolean,
     onPost: () -> Unit,
@@ -817,6 +846,25 @@ fun TopBar(
             horizontalArrangement = Arrangement.spacedBy(10.px),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(
+                onClick = onSearch,
+                modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
+                shape = IconButtonDefaults.shape(CircleShape),
+                colors = IconButtonDefaults.colors(
+                    containerColor = if (searchSelected) FsColors.PrimaryContainer else trackFill,
+                    contentColor = if (searchSelected) FsColors.OnPrimaryContainer else FsColors.TextNav,
+                    focusedContainerColor = FsColors.Text,
+                    focusedContentColor = FsColors.Background,
+                ),
+                border = IconButtonDefaults.border(
+                    border = Border.None,
+                    focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = CircleShape),
+                ),
+                scale = IconButtonDefaults.scale(focusedScale = 1.06f),
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = t(R.string.tab_search), modifier = Modifier.size(20.px))
+            }
+
             FsButton(
                 text = t(R.string.tab_code),
                 onClick = onCode,
@@ -841,8 +889,8 @@ fun TopBar(
                         focusedContentColor = FsColors.Background,
                     ),
                     border = IconButtonDefaults.border(
-                        border = if (updateReady && !settingsSelected) Border(BorderStroke(1.5.dp, FsColors.Accent), shape = CircleShape) else Border.None,
-                        focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = CircleShape),
+                        border = if (updateReady && !settingsSelected) Border(BorderStroke(Hairline * 1.5f, FsColors.Accent), shape = CircleShape) else Border.None,
+                        focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = CircleShape),
                     ),
                     scale = IconButtonDefaults.scale(focusedScale = 1.06f),
                 ) {
@@ -950,7 +998,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 
 @Composable
 fun Message(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(48.px), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().heightIn(min = 48.px).padding(48.px), contentAlignment = Alignment.Center) {
         Text(text, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

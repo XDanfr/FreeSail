@@ -1,5 +1,7 @@
 package app.freesail.tv.ui
 
+import app.freesail.tv.util.t
+import app.freesail.tv.util.Lang
 import android.app.Application
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -23,13 +25,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -62,8 +68,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -81,18 +90,26 @@ import app.freesail.tv.Services
 import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.MyReport
 import app.freesail.tv.data.Report
-import app.freesail.tv.install.ApkInstaller
-import app.freesail.tv.install.HashMismatchException
-import app.freesail.tv.install.InstallEvents
-import app.freesail.tv.install.InstallResult
+import app.freesail.tv.data.SourceInfo
+import app.freesail.tv.data.Version
 import app.freesail.tv.install.InstallState
+import app.freesail.tv.install.Progress
 import app.freesail.tv.install.Installed
 import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.UserException
 import app.freesail.tv.install.installState
-import app.freesail.tv.util.Lang
+import app.freesail.tv.install.listingCert
+import app.freesail.tv.util.Loader
+import app.freesail.tv.util.Tone
+import app.freesail.tv.util.TrustLine
 import app.freesail.tv.util.ageLabel
+import app.freesail.tv.util.ageOf
+import app.freesail.tv.util.joinNames
+import app.freesail.tv.util.permissionFacts
+import app.freesail.tv.util.scanLine
+import app.freesail.tv.util.signerLine
+import app.freesail.tv.util.sourceLine
 import app.freesail.tv.util.androidVersionName
 import app.freesail.tv.util.formatCount
 import app.freesail.tv.util.formatSize
@@ -102,87 +119,80 @@ import app.freesail.tv.util.t
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-/** Where the install button is in its journey. */
-sealed interface Progress {
-    data object Idle : Progress
-    data class Downloading(val fraction: Float) : Progress
-    data object Installing : Progress
-    data class Failed(val message: String) : Progress
-}
+/** The app is gone (removed, hidden, or never existed): not worth a Try again. */
+private class AppUnavailable : Exception()
 
 class AppVm(app: Application) : AndroidViewModel(app) {
-    var detail by mutableStateOf<AppDetail?>(null); private set
+    private var appId: String? = null
+    /** The page's data (roadmap PR 10): skeleton, error with Try again, refresh on resume. */
+    val page = Loader(
+        viewModelScope, { if (it is AppUnavailable) t(R.string.app_unavailable) else OFFLINE },
+        cached = { appId?.let { Services.catalog.cachedApp(it) }?.also { refreshInstalled(it) } },
+    ) {
+        val id = appId!!
+        val d = Services.catalog.app(id) ?: throw AppUnavailable()
+        refreshInstalled(d)
+        Services.installs.restoreFailure(d.packageName)
+        // The rest fills in after the page shows (each has its own fallback).
+        viewModelScope.launch {
+            reports = runCatching { Services.catalog.recentReports(id) }.getOrDefault(reports)
+            // Servers without app_source yet: the card falls back to the link's domain.
+            source = runCatching { Services.catalog.appSource(id) }.getOrNull()
+            liked = Services.account.isLiked(id) ?: liked
+            mine = d.latest?.let { v -> runCatching { Services.account.myReport(v.id) }.getOrNull() }
+        }
+        d
+    }
+    val detail: AppDetail? get() = page.value
     var reports by mutableStateOf<List<Report>>(emptyList()); private set
+    /** The tracked source (kind and domain), when FreeSail follows one. */
+    var source by mutableStateOf<SourceInfo?>(null); private set
     var liked by mutableStateOf(false); private set
     var state by mutableStateOf<InstallState>(InstallState.NotInstalled); private set
-    var progress by mutableStateOf<Progress>(Progress.Idle); private set
-    var error by mutableStateOf<String?>(null); private set
+    /** The download and install run in [Services.installs], so they carry on after Back; this page just shows them. */
+    val progress: Progress get() = detail?.let { Services.installs.progress(it.packageName) } ?: Progress.Idle
     var reported by mutableStateOf<String?>(null); private set
     var mine by mutableStateOf<MyReport?>(null); private set
     var autoInstallHandled = false
-    private val installer = ApkInstaller(app, Services.api.http)
-
-    init {
-        viewModelScope.launch {
-            InstallEvents.results.collect { r ->
-                progress = when (r) {
-                    InstallResult.Success -> {
-                        detail?.let { d -> d.latest?.let { Services.api.recordInstall(d.id, it.id) } }
-                        Progress.Idle
-                    }
-                    is InstallResult.Failure -> Progress.Failed(r.message)
-                }
-                refreshInstalled()
-            }
-        }
-    }
 
     fun load(id: String) {
-        if (detail?.id == id) return
-        viewModelScope.launch {
-            runCatching { Services.api.app(id) }
-                .onSuccess { d ->
-                    if (d == null) { error = t(R.string.app_unavailable); return@onSuccess }
-                    refreshInstalled(d)
-                    detail = d
-                    reports = runCatching { Services.api.recentReports(id) }.getOrDefault(emptyList())
-                    liked = runCatching { Services.api.isLiked(id) }.getOrDefault(false)
-                    mine = d.latest?.let { v -> runCatching { Services.api.myReport(v.id) }.getOrNull() }
-                }
-                .onFailure { error = OFFLINE }
-        }
+        if (appId == id) return
+        appId = id
+        page.load()
     }
 
     fun refreshInstalled(d: AppDetail? = detail) {
         val v = d?.latest ?: return
-        state = installState(Installed.info(getApplication(), d.packageName), v.versionCode, d.certSha256)
+        state = installState(Services.installed.info(d.packageName), v.versionCode, d.certSha256)
     }
 
     fun install() {
         val d = detail ?: return
         val v = d.latest ?: return
-        if (progress is Progress.Downloading || progress is Progress.Installing) return
-        viewModelScope.launch {
-            try {
-                progress = Progress.Downloading(0f)
-                val file = installer.download(v.apkUrl, v.fileSha256, v.fileSize) { progress = Progress.Downloading(it) }
-                progress = Progress.Installing
-                installer.install(file, d.packageName)
-            } catch (e: HashMismatchException) {
-                progress = Progress.Failed(e.message!!)
-            } catch (e: Exception) {
-                progress = Progress.Failed((e as? UserException)?.message ?: t(R.string.download_failed))
-            }
-        }
+        Services.installs.install(
+            d.id, v.id, v.apkUrl, v.fileSha256, v.fileSize,
+            d.packageName, v.versionCode, listingCert(d.certSha256, v.certSha256),
+        )
+    }
+
+    /** Stops a download in progress; the page then reports "Download cancelled." */
+    fun cancelDownload() {
+        detail?.let { Services.installs.cancel(it.packageName) }
+    }
+
+    /** This page has shown the install failure. */
+    fun failureShown() {
+        detail?.let { Services.installs.acknowledgeFailure(it.packageName) }
     }
 
     fun toggleLike() {
         val d = detail ?: return
         viewModelScope.launch {
-            runCatching { Services.api.setLiked(d.id, !liked) }.onSuccess {
+            runCatching { Services.account.setLiked(d.id, !liked) }.onSuccess {
                 liked = !liked
-                detail = d.copy(likeCount = d.likeCount + if (liked) 1 else -1)
-            }
+                val change = if (liked) 1 else -1
+                page.update { it.copy(likeCount = it.likeCount + change) }
+            }.onFailure(::likeFailed)
         }
     }
 
@@ -190,7 +200,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val d = detail ?: return
         val v = d.latest ?: return
         viewModelScope.launch {
-            runCatching { Services.api.report(d.id, v.id, working) }
+            runCatching { Services.account.report(d.id, v.id, working) }
                 .onSuccess { mine = it; reported = null; refreshReports() }
                 .onFailure { reported = t(R.string.save_failed) }
         }
@@ -203,7 +213,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private fun refreshReports() {
         val d = detail ?: return
-        viewModelScope.launch { reports = runCatching { Services.api.recentReports(d.id) }.getOrDefault(reports) }
+        viewModelScope.launch { reports = runCatching { Services.catalog.recentReports(d.id) }.getOrDefault(reports) }
     }
 }
 
@@ -211,17 +221,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 @Composable
 fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
     val vm: AppVm = viewModel(key = "app-$appId")
-    val context = LocalContext.current
     LaunchedEffect(appId) { vm.load(appId) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
-    LaunchedEffect(PackageChanges.count) { vm.refreshInstalled() }
+    // The installed-app index was rebuilt (an app was installed, updated or removed).
+    LaunchedEffect(Services.installed.index) { vm.refreshInstalled() }
+    LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
-    vm.error?.let { Message(it); return }
-    val d = vm.detail
-    if (d == null) {
-        AppScreenLoadingSkeleton(onBack)
-        return
-    }
+    Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }) { d -> AppPage(vm, d, autoInstall, onBack, needsSetup) }
+}
+
+@Composable
+private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
+    val context = LocalContext.current
     val startInstall = { if (!UnknownSources.allowed(context)) needsSetup() else vm.install() }
 
     LaunchedEffect(d.id) {
@@ -238,6 +249,7 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
         Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             Card { Screenshots(d) }
             Card { Working(vm, d) }
+            Card { Trust(vm, d) }
         }
     }
 }
@@ -299,8 +311,14 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(horizontal = 32.px, vertical = 20.px),
     ) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (34 + 50).px, y = (-26 - 60).px).rotate(-10f)) {
-            AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px)
+        // Big tilted icon bleeding off the top-right corner (clipped by the card). Like the
+        // design's position: absolute, it doesn't size the card: matchParentSize leaves the
+        // height to the text, so the cards below keep their room (the trust check needs it).
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, unbounded = true)
+                    .offset(x = (34 + 50).px, y = (-28 - 60).px).rotate(-10f),
+            ) { AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px) }
         }
         Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
             TonalSurface(
@@ -359,9 +377,11 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     if (sharing) ShareDialog(code, d.name, onClose = { sharing = false })
                 }
                 if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = FsSpacing.Xs)) { CodeText(d.shortCode) }
-                (vm.progress as? Progress.Failed)?.let {
-                    Text(it.message, style = inter(14, 600, FsColors.Warning), maxLines = 2, modifier = Modifier.padding(start = FsSpacing.Xs))
-                }
+            }
+            // Under the buttons (the hero grows to fit), clear of the big icon: some messages,
+            // like a changed file's, take two or three lines.
+            (vm.progress as? Progress.Failed)?.let {
+                Text(it.message, style = inter(14, 600, FsColors.Warning, lineHeight = 1.4f), maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
             }
             val prog = vm.progress
             if (prog is Progress.Downloading || prog is Progress.Installing) {
@@ -392,7 +412,17 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
         v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false, icon = Icons.Rounded.Block)
         (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false, icon = Icons.Rounded.Block)
         else -> when (val p = vm.progress) {
-            is Progress.Downloading -> FsButton(t(R.string.downloading, (p.fraction * 100).toInt()), {}, main, kind = ButtonKind.Primary, icon = Icons.Rounded.HourglassTop)
+            is Progress.Downloading -> {
+                val frac = p.fraction
+                FsButton(
+                    text = if (frac == null) t(R.string.downloading_unknown) else t(R.string.downloading, (frac * 100).toInt()),
+                    onClick = {},
+                    modifier = main,
+                    kind = ButtonKind.Primary,
+                    icon = Icons.Rounded.HourglassTop,
+                )
+                FsButton(t(R.string.cancel), vm::cancelDownload, kind = ButtonKind.Ghost, icon = Icons.Rounded.Close)
+            }
             Progress.Installing -> FsButton(t(R.string.verified_installing), {}, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Verified)
             else -> when (vm.state) {
                 InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, padH = 26)
@@ -576,11 +606,94 @@ private fun ReportFilterChip(
         border = FilterChipDefaults.border(
             border = Border.None,
             selectedBorder = Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Pill),
-            focusedSelectedBorder = Border(BorderStroke(2.dp, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
+            focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Pill),
+            focusedSelectedBorder = Border(BorderStroke(FocusBorder, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.04f),
     ) {
         Text(text, style = inter(13, if (selected) 700 else 600, Color.Unspecified))
     }
 }
+
+/**
+ * Trust check (docs/designs/3-app-page.html, roadmap PR 8): the scan and the
+ * signer, what the app can access, where the file comes from, and the version.
+ */
+@Composable
+private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
+    CardTitle(t(R.string.trust_check), Icons.Rounded.Verified)
+    val v = d.latest
+    if (v == null) {
+        Text(t(R.string.trust_scan_none), style = inter(14, color = FsColors.TextFaint))
+        return
+    }
+    val scan = scanLine(v.scanStatus)
+    val signer = signerLine(vm.state, d.certSha256)
+    // The middle lines fill the card and give way first, whole lines only (see FitColumn),
+    // so the version line always shows at the bottom.
+    FitColumn(Modifier.weight(1f), gap = 8.px) {
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+            withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextFaint)) { append(" · " + signer.str()) }
+        },
+        style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Text(versionFooter(v), style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/**
+ * A column that shows its children in order while they fit whole, and leaves the
+ * rest out (no line cut in half when a long language or an error message above
+ * leaves less room).
+ */
+@Composable
+private fun FitColumn(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
+        val gapPx = gap.roundToPx()
+        val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        val placed = mutableListOf<Pair<androidx.compose.ui.layout.Placeable, Int>>()
+        var bottom = 0
+        for (m in measurables) {
+            val p = m.measure(loose)
+            val top = if (placed.isEmpty()) 0 else bottom + gapPx
+            if (top + p.height > c.maxHeight) break
+            placed += p to top
+            bottom = top + p.height
+        }
+        layout(c.maxWidth, if (c.hasBoundedHeight) c.maxHeight else bottom) { placed.forEach { (p, top) -> p.placeRelative(0, top) } }
+    }
+
+private fun TrustLine.str(): String = t(text, *args.toTypedArray())
+
+// Green only for a clean scan, as in the design; a few objections in the accent, flagged in red.
+private fun toneColor(tone: Tone) = when (tone) {
+    Tone.Good -> FsColors.Working
+    Tone.Warn -> FsColors.Accent
+    Tone.Bad -> FsColors.Broken
+    Tone.Neutral -> FsColors.TextDim
+}
+
+/**
+ * "Uses the internet. No access to your files, microphone, camera or location.", or, when the
+ * app has sensitive access, just that: "Can access the microphone and your contacts." (three
+ * names, or two and "and 2 more", so it fits the card in every language).
+ */
+private fun permissionText(raw: List<String>): String {
+    val f = permissionFacts(raw)
+    if (f.sensitive.isEmpty()) return (if (f.internet) t(R.string.perm_internet) + " " else "") + t(R.string.perm_no_sensitive)
+    val names = joinNames(f.sensitive.map { t(it) }, { a, b -> t(R.string.list_and, a, b) }, { a, n -> t(R.string.list_more, a, n) }, max = 2)
+    return t(R.string.perm_can_access, names)
+}
+
+/** "v29.4 · Android 5.0+ · updated 3d ago". */
+private fun versionFooter(v: Version): String = listOfNotNull(
+    v.versionName?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.startsWith("v", ignoreCase = true)) it else "v$it" },
+    v.minSdk?.let { t(R.string.trust_min_android, androidVersionName(it)) },
+    v.createdAt?.let { iso ->
+        ageOf(iso)?.let { a -> if (a.unit == R.string.age_now) t(R.string.trust_updated_now) else t(R.string.trust_updated, t(a.unit, a.n)) }
+    },
+).joinToString(" · ")

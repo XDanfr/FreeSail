@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -74,7 +74,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -93,32 +92,25 @@ import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.install.InstallState
-import app.freesail.tv.install.Installed
-import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.CodeEntry
+import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
 import kotlinx.coroutines.launch
 
-// =============================================================== Browse / My apps
+// =============================================================== My apps
 
 class CatalogVm(app: Application) : AndroidViewModel(app) {
-    var apps by mutableStateOf<List<AppSummary>>(emptyList()); private set
-    var error by mutableStateOf<String?>(null); private set
-    var loaded by mutableStateOf(false); private set
+    /** Every app this TV can see (roadmap PR 10: skeleton, Try again, refresh on resume). */
+    val apps = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedApps() }) { Services.catalog.allApps() }.also { it.load() }
 
-    init {
-        viewModelScope.launch {
-            runCatching { Services.api.allApps() }.onSuccess { apps = it }.onFailure { error = OFFLINE }
-            loaded = true
-        }
-    }
-
-    fun stateOf(a: AppSummary): InstallState? = Installed.info(getApplication(), a.packageName)?.let {
+    /** From the installed-app index (no call to Android per app); re-read when it changes. */
+    fun stateOf(a: AppSummary): InstallState? = Services.installed.info(a.packageName)?.let {
+        // Same rule as the App page: update only for a higher version AND the same signer.
         installState(it, a.latest?.versionCode ?: it.versionCode, a.certSha256)
     }
 }
@@ -142,78 +134,75 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
 @Composable
 fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
     val vm: CatalogVm = viewModel()
-    vm.error?.let { Message(it); return }
-    if (!vm.loaded) {
-        FsLoadingGrid(4, 8)
-        return
-    }
-    if (vm.apps.isEmpty()) {
-        Message(t(R.string.none_all))
-        return
-    }
-
-    val groups = remember(vm.apps) { byCategory(vm.apps) { it.tags } }
-    val activeGroup = groups.firstOrNull { it.first.name == chosen }
-    val displayed = activeGroup?.second ?: vm.apps
-    val chipRowFocus = remember { FocusRequester() }
-    val firstAppFocus = remember { FocusRequester() }
-    LaunchedEffect(chosen, vm.loaded) {
-        if (chosen != null && vm.loaded) {
-            runCatching { firstAppFocus.requestFocus() }
+    Loaded(vm.apps, { FsLoadingGrid(4, 8) }) { appsList ->
+        if (appsList.isEmpty()) {
+            Message(t(R.string.none_all))
+            return@Loaded
         }
-    }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
-        LazyRow(
-            modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
-            contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
-            horizontalArrangement = Arrangement.spacedBy(10.px),
-        ) {
-            item(key = "all") {
-                CategoryFilterChip(
-                    label = t(R.string.filter_all),
-                    icon = Icons.Rounded.Apps,
-                    selected = activeGroup == null,
-                    onClick = { onChoose(null) },
-                )
-            }
-            items(groups, key = { it.first.name }) { (cat, apps) ->
-                val selected = activeGroup?.first == cat
-                CategoryFilterChip(
-                    label = "${t(cat.label)} · ${apps.size}",
-                    icon = categoryIcon(cat),
-                    selected = selected,
-                    onClick = { onChoose(if (selected) null else cat.name) },
-                )
+        val groups = remember(appsList) { byCategory(appsList) { it.tags } }
+        val activeGroup = groups.firstOrNull { it.first.name == chosen }
+        val displayed = activeGroup?.second ?: appsList
+        val chipRowFocus = remember { FocusRequester() }
+        val firstAppFocus = remember { FocusRequester() }
+        LaunchedEffect(chosen) {
+            if (chosen != null) {
+                runCatching { firstAppFocus.requestFocus() }
             }
         }
 
-        Crossfade(
-            targetState = activeGroup?.first?.name ?: "all",
-            animationSpec = FsMotion.fastEffects(),
-            label = "appsGrid",
-        ) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier.focusRestorer(),
-                contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
-                horizontalArrangement = Arrangement.spacedBy(18.px),
-                verticalArrangement = Arrangement.spacedBy(22.px),
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
+            LazyRow(
+                modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
+                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                horizontalArrangement = Arrangement.spacedBy(10.px),
             ) {
-                items(displayed.size, key = { displayed[it].id }) { index ->
-                    val a = displayed[index]
-                    AppBannerCard(
-                        name = a.name,
-                        developer = a.developerName,
-                        icon = a.iconUrl,
-                        cover = a.coverUrl,
-                        likes = a.likeCount,
-                        pct = a.workingPct,
-                        modifier = Modifier
-                            .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
-                            .returnFocusTarget(a.id),
-                        onClick = { onOpenApp(a.id) },
+                item(key = "all") {
+                    CategoryFilterChip(
+                        label = t(R.string.filter_all),
+                        icon = Icons.Rounded.Apps,
+                        selected = activeGroup == null,
+                        onClick = { onChoose(null) },
                     )
+                }
+                items(groups, key = { it.first.name }) { (cat, apps) ->
+                    val selected = activeGroup?.first == cat
+                    CategoryFilterChip(
+                        label = "${t(cat.label)} · ${apps.size}",
+                        icon = categoryIcon(cat),
+                        selected = selected,
+                        onClick = { onChoose(if (selected) null else cat.name) },
+                    )
+                }
+            }
+
+            Crossfade(
+                targetState = activeGroup?.first?.name ?: "all",
+                animationSpec = FsMotion.fastEffects(),
+                label = "appsGrid",
+            ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.focusRestorer(),
+                    contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
+                    horizontalArrangement = Arrangement.spacedBy(18.px),
+                    verticalArrangement = Arrangement.spacedBy(22.px),
+                ) {
+                    items(displayed.size, key = { displayed[it].id }) { index ->
+                        val a = displayed[index]
+                        AppBannerCard(
+                            name = a.name,
+                            developer = a.developerName,
+                            icon = a.iconUrl,
+                            cover = a.coverUrl,
+                            likes = a.likeCount,
+                            pct = a.workingPct,
+                            modifier = Modifier
+                                .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
+                                .returnFocusTarget(a.id),
+                            onClick = { onOpenApp(a.id) },
+                        )
+                    }
                 }
             }
         }
@@ -245,9 +234,9 @@ private fun CategoryFilterChip(
         ),
         border = FilterChipDefaults.border(
             border = Border.None,
-            focusedBorder = Border(BorderStroke(2.dp, if (selected) FsColors.FocusRingOnAccent else FsColors.Accent), shape = FsShapes.Pill),
+            focusedBorder = Border(BorderStroke(FocusBorder, if (selected) FsColors.FocusRingOnAccent else FsColors.Accent), shape = FsShapes.Pill),
             selectedBorder = Border.None,
-            focusedSelectedBorder = Border(BorderStroke(2.dp, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
+            focusedSelectedBorder = Border(BorderStroke(FocusBorder, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
@@ -258,13 +247,14 @@ private fun CategoryFilterChip(
 @Composable
 fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
     val vm: CatalogVm = viewModel(key = "myapps")
-    PackageChanges.count
-    vm.error?.let { Message(it); return }
-    if (!vm.loaded) {
-        FsLoadingList(5, 84.px)
-        return
+    Loaded(vm.apps, { FsLoadingList(5, 84.px) }) { apps ->
+        MyApps(vm, apps, onOpenApp, onPopular, onEnterCode)
     }
-    val installed = vm.apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
+}
+
+@Composable
+private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) -> Unit, onPopular: () -> Unit, onEnterCode: () -> Unit) {
+    val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
     if (installed.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
@@ -310,7 +300,7 @@ fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnte
                 ),
                 border = ListItemDefaults.border(
                     border = Border.None,
-                    focusedBorder = Border(BorderStroke(2.dp, FsColors.Accent), shape = FsShapes.Tile),
+                    focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Tile),
                 ),
                 scale = ListItemDefaults.scale(focusedScale = 1f),
                 leadingContent = { AppIcon(a.iconUrl, a.name, 52.px) },
@@ -347,7 +337,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
         if (!entry.canSubmit || busy) return
         busy = true
         scope.launch {
-            val hit = runCatching { Services.api.lookupCode(entry.digits) }
+            val hit = runCatching { Services.catalog.lookupCode(entry.digits) }
             busy = false
             hit.onSuccess { h ->
                 when {
@@ -401,7 +391,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                         .graphicsLayer { scaleX = slotScale; scaleY = slotScale }
                         .clip(FsShapes.Small)
                         .background(slotFill)
-                        .then(if (isCurrent) Modifier.border(2.dp, FsColors.Accent, FsShapes.Small) else Modifier),
+                        .then(if (isCurrent) Modifier.border(FocusBorder, FsColors.Accent, FsShapes.Small) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(ch ?: "", style = FsType.Title.copy(color = if (ch != null) FsColors.OnPrimaryContainer else FsColors.TextFaint))
