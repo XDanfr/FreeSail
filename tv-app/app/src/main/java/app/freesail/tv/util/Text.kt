@@ -2,58 +2,6 @@ package app.freesail.tv.util
 
 import app.freesail.tv.R
 
-/** Plain-language permissions for the trust check (SPEC §4.8). */
-data class PermissionLine(val text: String, val sensitive: Boolean)
-
-private val PERMISSIONS: Map<String, PermissionLine> = mapOf(
-    "RECORD_AUDIO" to PermissionLine("Can use the microphone", true),
-    "CAMERA" to PermissionLine("Can use the camera", true),
-    "ACCESS_FINE_LOCATION" to PermissionLine("Can see your precise location", true),
-    "ACCESS_COARSE_LOCATION" to PermissionLine("Can see your approximate location", true),
-    "READ_CONTACTS" to PermissionLine("Can read your contacts", true),
-    "READ_EXTERNAL_STORAGE" to PermissionLine("Can read files on shared storage", true),
-    "WRITE_EXTERNAL_STORAGE" to PermissionLine("Can change files on shared storage", true),
-    "READ_MEDIA_IMAGES" to PermissionLine("Can read your photos", true),
-    "READ_MEDIA_VIDEO" to PermissionLine("Can read your videos", true),
-    "READ_MEDIA_AUDIO" to PermissionLine("Can read your music and audio", true),
-    "READ_MEDIA_VISUAL_USER_SELECTED" to PermissionLine("Can read photos and videos you pick", true),
-    "REQUEST_INSTALL_PACKAGES" to PermissionLine("Can ask to install other apps", true),
-    "QUERY_ALL_PACKAGES" to PermissionLine("Can see every app installed on this TV", true),
-    "SYSTEM_ALERT_WINDOW" to PermissionLine("Can draw over other apps", true),
-    "BLUETOOTH_CONNECT" to PermissionLine("Can connect to Bluetooth devices", true),
-    "INTERNET" to PermissionLine("Uses the internet", false),
-    "ACCESS_NETWORK_STATE" to PermissionLine("Can see network connections", false),
-    "ACCESS_WIFI_STATE" to PermissionLine("Can see Wi-Fi connections", false),
-    "CHANGE_WIFI_STATE" to PermissionLine("Can turn Wi-Fi on or off", false),
-    "CHANGE_WIFI_MULTICAST_STATE" to PermissionLine("Can find devices on your home network", false),
-    "ACCESS_LOCAL_NETWORK" to PermissionLine("Can reach devices on your home network", false),
-    "WAKE_LOCK" to PermissionLine("Can keep the TV awake", false),
-    "RECEIVE_BOOT_COMPLETED" to PermissionLine("Starts when the TV turns on", false),
-    "FOREGROUND_SERVICE" to PermissionLine("Can keep running in the background", false),
-    "FOREGROUND_SERVICE_MEDIA_PLAYBACK" to PermissionLine("Can keep playing in the background", false),
-    "FOREGROUND_SERVICE_DATA_SYNC" to PermissionLine("Can sync data in the background", false),
-    "POST_NOTIFICATIONS" to PermissionLine("Can show notifications", false),
-    "VIBRATE" to PermissionLine("Can vibrate controllers", false),
-    "MODIFY_AUDIO_SETTINGS" to PermissionLine("Can change audio settings", false),
-    "CAPTURE_KEYBOARD" to PermissionLine("Can capture keyboard input", false),
-    "WRITE_EPG_DATA" to PermissionLine("Can add channels to the TV guide", false),
-    "READ_EPG_DATA" to PermissionLine("Can read the TV guide", false),
-    "USB_PERMISSION" to PermissionLine("Can use USB devices", false),
-    "BROADCAST_STICKY" to PermissionLine("Can send system broadcasts", false),
-)
-
-/** Sensitive permissions first; app-internal ones (e.g. *DYNAMIC_RECEIVER_NOT_EXPORTED*) hidden. */
-fun describePermissions(raw: List<String>): List<PermissionLine> =
-    raw.asSequence()
-        .filterNot { it.endsWith("DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION") }
-        .map { full ->
-            val short = full.substringAfterLast('.')
-            PERMISSIONS[short] ?: PermissionLine("Other: ${short.lowercase().replace('_', ' ')}", false)
-        }
-        .distinct()
-        .sortedByDescending { it.sensitive }
-        .toList()
-
 /** Number-pad entry for short codes (SPEC §4.5): 5-7 digits. */
 data class CodeEntry(val digits: String = "") {
     fun press(d: Char): CodeEntry = if (d.isDigit() && digits.length < MAX) copy(digits = digits + d) else this
@@ -77,26 +25,6 @@ fun formatSize(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> String.format(Lang.locale, "%.1f GB", bytes / 1e9)
     bytes >= 1_000_000 -> "${(bytes / 1e6).toInt().coerceAtLeast(1)} MB"
     else -> "${(bytes / 1e3).toInt().coerceAtLeast(1)} KB"
-}
-
-/**
- * One plain sentence for the trust card ("Uses the internet. Can use the
- * microphone and see your approximate location."). Sensitive access is
- * always named; harmless permissions are left to the detail list.
- */
-fun permissionSummary(raw: List<String>): String {
-    val internet = raw.any { it.endsWith(".INTERNET") || it == "INTERNET" }
-    val sensitive = describePermissions(raw).filter { it.sensitive }.map { it.text.removePrefix("Can ") }
-    val lead = if (internet) "Uses the internet. " else ""
-    if (sensitive.isEmpty()) return lead + "No access to your files, microphone, camera or location."
-    val named = sensitive.take(4)
-    val more = sensitive.size - named.size
-    val list = when {
-        more > 0 -> named.joinToString(", ") + " and ${more} more"
-        named.size == 1 -> named[0]
-        else -> named.dropLast(1).joinToString(", ") + " and " + named.last()
-    }
-    return "${lead}Can $list."
 }
 
 private val ANDROID_NAMES = mapOf(

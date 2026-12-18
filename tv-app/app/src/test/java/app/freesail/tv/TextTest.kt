@@ -1,7 +1,6 @@
 package app.freesail.tv
 
 import app.freesail.tv.util.CodeEntry
-import app.freesail.tv.util.describePermissions
 import app.freesail.tv.util.formatCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,20 +20,6 @@ class TextTest {
         assertEquals("", CodeEntry().backspace().digits)
     }
 
-    @Test fun sensitivePermissionsFirstAndInternalHidden() {
-        val lines = describePermissions(listOf(
-            "android.permission.INTERNET",
-            "android.permission.RECORD_AUDIO",
-            "com.example.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-            "android.permission.INTERNET",
-            "com.vendor.SOMETHING_ODD",
-        ))
-        assertEquals("Can use the microphone", lines.first().text)
-        assertTrue(lines.first().sensitive)
-        assertEquals(3, lines.size)
-        assertEquals("Other: something odd", lines.last().text)
-    }
-
     @Test fun counts() {
         assertEquals("999", formatCount(999))
         assertEquals("1,500", formatCount(1500))
@@ -49,15 +34,6 @@ class DesignTextTest {
         org.junit.Assert.assertEquals("99,999", app.freesail.tv.util.formatCount(99_999))
         org.junit.Assert.assertEquals("123k", app.freesail.tv.util.formatCount(123_456))
         org.junit.Assert.assertEquals("2.0M", app.freesail.tv.util.formatCount(2_000_000))
-    }
-
-    @Test fun permissionSentence() {
-        val p = app.freesail.tv.util.permissionSummary(listOf("android.permission.INTERNET"))
-        org.junit.Assert.assertEquals("Uses the internet. No access to your files, microphone, camera or location.", p)
-        val q = app.freesail.tv.util.permissionSummary(listOf("android.permission.RECORD_AUDIO", "android.permission.CAMERA"))
-        org.junit.Assert.assertEquals("Can use the microphone and use the camera.", q)
-        val many = app.freesail.tv.util.permissionSummary(listOf("RECORD_AUDIO", "CAMERA", "READ_CONTACTS", "ACCESS_FINE_LOCATION", "SYSTEM_ALERT_WINDOW").map { "android.permission.$it" })
-        org.junit.Assert.assertTrue(many, many.endsWith(" and 1 more."))
     }
 
     @Test fun ages() {
