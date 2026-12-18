@@ -71,6 +71,7 @@ import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.install.listingCert
+import app.freesail.tv.util.Loader
 import app.freesail.tv.util.Tone
 import app.freesail.tv.util.TrustLine
 import app.freesail.tv.util.ageLabel
@@ -88,8 +89,28 @@ import app.freesail.tv.util.resolveStorageUrl
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
+/** The app is gone (removed, hidden, or never existed): not worth a Try again. */
+private class AppUnavailable : Exception()
+
 class AppVm(app: Application) : AndroidViewModel(app) {
-    var detail by mutableStateOf<AppDetail?>(null); private set
+    private var appId: String? = null
+    /** The page's data (roadmap PR 10): skeleton, error with Try again, refresh on resume. */
+    val page = Loader(viewModelScope, { if (it is AppUnavailable) t(R.string.app_unavailable) else OFFLINE }) {
+        val id = appId!!
+        val d = Services.api.app(id) ?: throw AppUnavailable()
+        refreshInstalled(d)
+        Services.installs.restoreFailure(d.packageName)
+        // The rest fills in after the page shows (each has its own fallback).
+        viewModelScope.launch {
+            reports = runCatching { Services.api.recentReports(id) }.getOrDefault(reports)
+            // Servers without app_source yet: the card falls back to the link's domain.
+            source = runCatching { Services.api.appSource(id) }.getOrNull()
+            liked = runCatching { Services.api.isLiked(id) }.getOrDefault(liked)
+            mine = d.latest?.let { v -> runCatching { Services.api.myReport(v.id) }.getOrNull() }
+        }
+        d
+    }
+    val detail: AppDetail? get() = page.value
     var reports by mutableStateOf<List<Report>>(emptyList()); private set
     /** The tracked source (kind and domain), when FreeSail follows one. */
     var source by mutableStateOf<SourceInfo?>(null); private set
@@ -97,7 +118,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var state by mutableStateOf<InstallState>(InstallState.NotInstalled); private set
     /** The download and install run in [Services.installs], so they carry on after Back; this page just shows them. */
     val progress: Progress get() = detail?.let { Services.installs.progress(it.packageName) } ?: Progress.Idle
-    var error by mutableStateOf<String?>(null); private set
     var reported by mutableStateOf<String?>(null); private set
     /** This TV's own working/broken report on the latest version, if any. */
     var mine by mutableStateOf<MyReport?>(null); private set
@@ -105,22 +125,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var autoInstallHandled = false
 
     fun load(id: String) {
-        if (detail?.id == id) return
-        viewModelScope.launch {
-            runCatching { Services.api.app(id) }
-                .onSuccess { d ->
-                    if (d == null) { error = t(R.string.app_unavailable); return@onSuccess }
-                    refreshInstalled(d)
-                    Services.installs.restoreFailure(d.packageName)
-                    detail = d
-                    reports = runCatching { Services.api.recentReports(id) }.getOrDefault(emptyList())
-                    // Servers without app_source yet: the card falls back to the link's domain.
-                    source = runCatching { Services.api.appSource(id) }.getOrNull()
-                    liked = runCatching { Services.api.isLiked(id) }.getOrDefault(false)
-                    mine = d.latest?.let { v -> runCatching { Services.api.myReport(v.id) }.getOrNull() }
-                }
-                .onFailure { error = OFFLINE }
-        }
+        if (appId == id) return
+        appId = id
+        page.load()
     }
 
     fun refreshInstalled(d: AppDetail? = detail) {
@@ -152,7 +159,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { Services.api.setLiked(d.id, !liked) }.onSuccess {
                 liked = !liked
-                detail = d.copy(likeCount = d.likeCount + if (liked) 1 else -1)
+                val change = if (liked) 1 else -1
+                page.update { it.copy(likeCount = it.likeCount + change) }
             }
         }
     }
@@ -182,15 +190,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 @Composable
 fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
     val vm: AppVm = viewModel(key = "app-$appId")
-    val context = LocalContext.current
     LaunchedEffect(appId) { vm.load(appId) }
     // Back from Android's installer dialog or Settings: re-check what's installed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
     LaunchedEffect(PackageChanges.count) { vm.refreshInstalled() }
     LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
-    vm.error?.let { Message(it); return }
-    val d = vm.detail ?: return
+    Loaded(vm.page, { AppSkeleton() }) { d -> AppPage(vm, d, autoInstall, onBack, needsSetup) }
+}
+
+@Composable
+private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
+    val context = LocalContext.current
     val startInstall = { if (!UnknownSources.allowed(context)) needsSetup() else vm.install() }
 
     LaunchedEffect(d.id) {

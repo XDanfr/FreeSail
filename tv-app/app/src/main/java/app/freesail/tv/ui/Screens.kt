@@ -61,21 +61,14 @@ import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.CodeEntry
+import app.freesail.tv.util.Loader
 import kotlinx.coroutines.launch
 
 // =============================================================== Browse / My apps
 
 class CatalogVm(app: Application) : AndroidViewModel(app) {
-    var apps by mutableStateOf<List<AppSummary>>(emptyList()); private set
-    var error by mutableStateOf<String?>(null); private set
-    var loaded by mutableStateOf(false); private set
-
-    init {
-        viewModelScope.launch {
-            runCatching { Services.api.allApps() }.onSuccess { apps = it }.onFailure { error = OFFLINE }
-            loaded = true
-        }
-    }
+    /** Every app this TV can see (roadmap PR 10: skeleton, Try again, refresh on resume). */
+    val apps = Loader(viewModelScope, { OFFLINE }) { Services.api.allApps() }.also { it.load() }
 
     fun stateOf(a: AppSummary): InstallState? = Installed.info(getApplication(), a.packageName)?.let {
         // Same rule as the App page: update only for a higher version AND the same signer.
@@ -86,10 +79,11 @@ class CatalogVm(app: Application) : AndroidViewModel(app) {
 @Composable
 fun BrowseScreen(onOpenApp: (String) -> Unit) {
     val vm: CatalogVm = viewModel()
-    vm.error?.let { Message(it); return }
-    LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        items(vm.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
+    Loaded(vm.apps, { TileGridSkeleton(rows = 3) }) { apps ->
+        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            items(apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
+        }
     }
 }
 
@@ -100,15 +94,19 @@ fun BrowseScreen(onOpenApp: (String) -> Unit) {
 @Composable
 fun CategoriesScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
     val vm: CatalogVm = viewModel()
-    vm.error?.let { Message(it); return }
-    val groups = remember(vm.apps) { byCategory(vm.apps) { it.tags } }
+    Loaded(vm.apps, { TileGridSkeleton(rows = 2, columns = 3) }) { all -> Categories(all, onOpenApp, chosen, onChoose) }
+}
+
+@Composable
+private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
+    val groups = remember(all) { byCategory(all) { it.tags } }
     val current = groups.firstOrNull { it.first.name == chosen }
     // Keep the highlight in the content: the first app when a category opens,
     // and the category's own card when Back returns to the list.
     val focus = LocalReturnFocus.current
     androidx.activity.compose.BackHandler(enabled = current != null) { focus.value = "cat-$chosen"; onChoose(null) }
     if (current == null) {
-        if (vm.loaded && groups.isEmpty()) { Message(t(R.string.no_categories)); return }
+        if (groups.isEmpty()) { Message(t(R.string.no_categories)); return }
         LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             items(groups, key = { it.first.name }) { (c, apps) ->
@@ -143,10 +141,14 @@ fun CategoriesScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (St
 @Composable
 fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
     val vm: CatalogVm = viewModel(key = "myapps")
+    Loaded(vm.apps, { ListSkeleton(rows = 5, modifier = Modifier.padding(vertical = 12.dp)) }) { apps -> MyApps(vm, apps, onOpenApp, onPopular, onEnterCode) }
+}
+
+@Composable
+private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) -> Unit, onPopular: () -> Unit, onEnterCode: () -> Unit) {
     PackageChanges.count // re-check when an app is installed or removed
-    val installed = vm.apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
-    vm.error?.let { Message(it); return }
-    if (vm.loaded && installed.isEmpty()) {
+    val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
+    if (installed.isEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = 80.px), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.px)) {
             Text(t(R.string.nothing_here), style = grotesk(40, 700, tracking = -0.02f))
