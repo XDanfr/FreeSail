@@ -42,8 +42,8 @@ Ties go to more likes. An empty query lists all apps, by likes.
 **Paging:** keyset. Each row carries an opaque cursor, and the next page starts after the given one. At most 60 rows come back per page.
 
 **Categories:**
-- The 9 TV categories are mapped to tag lists inside the function, the same lists as `util/Categories.kt`.
-- A `categories` table (Browse, item 17) can replace that mapping without changing the function's signature.
+- The 9 TV categories are mapped to tag lists inside the function.
+- A `categories` table can replace that mapping later without changing the function's signature. The roadmap defers it out of Phase 1.
 
 **Side fix:** `touch_updated_at` now also ignores `search_doc` and `search_name`. In a BEFORE trigger the generated column isn't computed yet, so without this every like would bump `updated_at`.
 
@@ -82,7 +82,7 @@ These were measured with the stored `search_name`, on a machine under heavy load
 
 **Empty field:**
 - The popular searches are a fixed list: Kodi, YouTube, VPN, Jellyfin, Browser, Emulator.
-- Category chips open Categories on that category, with the first app focused.
+- Category chips open Browse on that category (decision 0011).
 
 **Voice:** a mic button, only when the TV offers speech input to apps.
 
@@ -93,6 +93,6 @@ These were measured with the stored `search_name`, on a machine under heavy load
 - A like moves the counts in cached results too.
 
 ## Not in this change
-- Browse with chips and sort over `search_apps` (item 17).
+- Browse with chips and sort over `search_apps` (item 17, decision 0011).
 - The `categories` table.
 - **Accent folding limits:** letters without a decomposition beyond the mapped few are kept as they are. A query in another script finds names in that script only through full-text search, because name matching keeps only a–z and 0–9.

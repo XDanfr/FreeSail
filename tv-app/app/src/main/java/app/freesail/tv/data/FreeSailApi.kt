@@ -218,10 +218,12 @@ class FreeSailApi(context: Context) : app.freesail.tv.data.repo.CatalogSource, a
     override suspend fun recentReports(appId: String): List<Report> =
         rpcGet("recent_reports", "p_app_id" to appId, "p_limit" to 8)
 
-    /** One page of search results (roadmap 0.10 item 16), over GET like the other read RPCs. */
-    override suspend fun search(query: String, limit: Int, cursor: String?): List<SearchHit> =
-        if (cursor == null) rpcGet("search_apps", "p_query" to query, "p_limit" to limit)
-        else rpcGet("search_apps", "p_query" to query, "p_limit" to limit, "p_cursor" to cursor)
+    /** One page of Search or Browse (roadmap 0.10 items 16 and 17), over GET like the other read RPCs. */
+    override suspend fun search(query: String, limit: Int, cursor: String?, category: String?, sort: String?): List<SearchHit> =
+        rpcGet("search_apps", *listOfNotNull(
+            "p_query" to query, "p_limit" to limit,
+            cursor?.let { "p_cursor" to it }, category?.let { "p_category" to it }, sort?.let { "p_sort" to it },
+        ).toTypedArray())
 
     /** The tracked source of a public app, if it has one (for the trust card). */
     override suspend fun appSource(appId: String): SourceInfo? =

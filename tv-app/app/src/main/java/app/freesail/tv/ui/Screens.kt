@@ -2,9 +2,7 @@ package app.freesail.tv.ui
 
 import app.freesail.tv.R
 import app.freesail.tv.util.t
-import app.freesail.tv.util.tn
 import android.app.Application
-import app.freesail.tv.util.byCategory
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -43,7 +38,6 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -63,7 +57,7 @@ import kotlinx.coroutines.launch
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
 
-// =============================================================== Browse / My apps
+// =============================================================== My apps
 
 class CatalogVm(app: Application) : AndroidViewModel(app) {
     /** Every app this TV can see (roadmap PR 10: skeleton, Try again, refresh on resume). */
@@ -73,71 +67,6 @@ class CatalogVm(app: Application) : AndroidViewModel(app) {
     fun stateOf(a: AppSummary): InstallState? = Services.installed.info(a.packageName)?.let {
         // Same rule as the App page: update only for a higher version AND the same signer.
         installState(it, a.latest?.versionCode ?: it.versionCode, a.certSha256)
-    }
-}
-
-@Composable
-fun BrowseScreen(onOpenApp: (String) -> Unit) {
-    val vm: CatalogVm = viewModel()
-    Loaded(vm.apps, { TileGridSkeleton(rows = 3) }) { apps ->
-        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 16.px),
-            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
-            items(apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
-        }
-    }
-}
-
-/**
- * Categories: a card per category with apps in it; choosing one shows its apps.
- * The chosen category is kept by the caller, so Back from an app returns to it.
- */
-@Composable
-fun CategoriesScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
-    val vm: CatalogVm = viewModel()
-    Loaded(vm.apps, { TileGridSkeleton(rows = 2, columns = 3) }) { all -> Categories(all, onOpenApp, chosen, onChoose) }
-}
-
-@Composable
-private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
-    val groups = remember(all) { byCategory(all) { it.tags } }
-    val current = groups.firstOrNull { it.first.name == chosen }
-    // Keep the highlight in the content: the first app when a category opens,
-    // and the category's own card when Back returns to the list.
-    val focus = LocalReturnFocus.current
-    androidx.activity.compose.BackHandler(enabled = current != null) { focus.value = "cat-$chosen"; onChoose(null) }
-    // Opened on a category from elsewhere (a Search chip): start on its first app.
-    // Back from an app page already names the app to return to, so that wins.
-    LaunchedEffect(chosen) { if (current != null && focus.value == null) focus.value = current.second.first().id }
-    if (current == null) {
-        if (groups.isEmpty()) { Message(t(R.string.no_categories)); return }
-        LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 16.px),
-            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
-            items(groups, key = { it.first.name }) { (c, apps) ->
-                GlassSurface({ focus.value = apps.first().id; onChoose(c.name) }, Modifier.fillMaxWidth().returnFocusTarget("cat-" + c.name), shape = RoundedCornerShape(22.px)) {
-                    Column(Modifier.padding(24.px), verticalArrangement = Arrangement.spacedBy(10.px)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.px)) {
-                            apps.take(4).forEach { AppIcon(it.iconUrl, it.name, 44.px, radius = 12.px) }
-                        }
-                        Text(t(c.label), style = grotesk(26, 700, tracking = -0.01f), maxLines = 1)
-                        Text("${t(c.blurb)} · ${tn(R.plurals.count_apps, apps.size)}",
-                            style = inter(15, 400, FsColors.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-        return
-    }
-    val (c, apps) = current
-    Column(verticalArrangement = Arrangement.spacedBy(14.px)) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.px)) {
-            Text(t(c.label), style = grotesk(40, 700, tracking = -0.02f))
-            Text("${tn(R.plurals.count_apps, apps.size)} · ${t(R.string.back_for_categories)}", style = inter(15, 400, FsColors.TextFaint),
-                modifier = Modifier.padding(bottom = 6.px))
-        }
-        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 16.px),
-            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
-            items(apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
-        }
     }
 }
 
