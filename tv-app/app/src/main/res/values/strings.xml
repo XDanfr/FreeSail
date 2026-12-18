@@ -81,6 +81,11 @@
     <string name="continue_btn">Continue</string>
     <string name="check_again">Check again</string>
     <string name="tab_home">Home</string>
+    <string name="tab_search">Search</string>
+    <string name="search_hint">Search apps, developers, package names</string>
+    <string name="search_popular">Popular searches</string>
+    <string name="search_none">No apps match “%1$s”.</string>
+    <string name="search_voice">Search by voice</string>
     <string name="tab_leaderboard">Charts</string>
     <string name="tab_browse">Browse</string>
     <string name="tab_categories">Categories</string>

@@ -80,6 +80,11 @@
     <string name="continue_btn">Weiter</string>
     <string name="check_again">Erneut prüfen</string>
     <string name="tab_home">Start</string>
+    <string name="tab_search">Suchen</string>
+    <string name="search_hint">Apps, Entwickler, Paketnamen suchen</string>
+    <string name="search_popular">Beliebte Suchen</string>
+    <string name="search_none">Keine Apps passen zu „%1$s“.</string>
+    <string name="search_voice">Per Sprache suchen</string>
     <string name="tab_leaderboard">Charts</string>
     <string name="tab_browse">Stöbern</string>
     <string name="tab_categories">Kategorien</string>

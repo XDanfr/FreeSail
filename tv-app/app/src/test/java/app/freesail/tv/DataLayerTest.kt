@@ -109,6 +109,7 @@ class DataLayerTest {
         override suspend fun appSource(appId: String): SourceInfo? = null
         override suspend fun recentReports(appId: String) = net("reports:$appId").let { emptyList<Report>() }
         override suspend fun lookupCode(code: String): CodeHit? = null
+        override suspend fun search(query: String, limit: Int, cursor: String?) = net("search:$query:$cursor").let { emptyList<app.freesail.tv.data.SearchHit>() }
     }
 
     @Test fun screensShareOneAppListUntilItIsStale() = runBlocking {

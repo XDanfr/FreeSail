@@ -61,6 +61,8 @@ import androidx.tv.material3.Text
 import app.freesail.tv.util.formatCount
 import coil3.compose.AsyncImage
 import kotlin.math.abs
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 val CardShape get() = RoundedCornerShape(22.px) // a getter: see Sizing
 
@@ -199,9 +201,9 @@ fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Mod
     }
 }
 
-/** Top bar: logo left, floating pill nav centered (SPEC §7). */
+/** Top bar: logo left, floating pill nav centered (SPEC §7). Search is a magnifier, first (roadmap 0.10 item 16). */
 enum class Tab(@StringRes val label: Int) {
-    Home(R.string.tab_home), Leaderboard(R.string.tab_leaderboard), Browse(R.string.tab_browse),
+    Search(R.string.tab_search), Home(R.string.tab_home), Leaderboard(R.string.tab_leaderboard), Browse(R.string.tab_browse),
     Categories(R.string.tab_categories), Code(R.string.tab_code), MyApps(R.string.tab_myapps),
 }
 
@@ -293,6 +295,11 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
             launch { shown.animateTo(1f, motion.effectsFast()) }
         }
     }
+    // At launch focus starts on the selected tab, as when Home was the first tab
+    // (Search now comes before it). Screens that place focus themselves compose
+    // after the bar, so their request still wins.
+    val startFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { startFocus.requestFocus() } }
     FsFocusGroup {
         val states = Tab.entries.associateWith { rememberFsInteraction() }
         Row(
@@ -318,11 +325,19 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
                 val textColor by animateColorAsState(if (selected) FsColors.Background else FsColors.TextNav, motion.effectsDefault(), label = "tab")
                 FsSurface(
                     onClick = { onSelect(tab) }, pill = true, interaction = states.getValue(tab),
-                    modifier = Modifier.onPlaced { bounds[tab] = it.boundsInParent() },
+                    modifier = Modifier.onPlaced { bounds[tab] = it.boundsInParent() }
+                        .then(if (selected) Modifier.focusRequester(startFocus) else Modifier),
                     // The indicator is the selected fill, so the tab itself stays clear.
                     colors = SurfaceColors(Color.Transparent, if (selected) Color.Transparent else FsColors.GlassFocused, Color.Transparent),
                 ) {
-                    Text(
+                    if (tab == Tab.Search) {
+                        // Icon only: the bar has no room for another word in every language.
+                        // An invisible line of text gives it the same height as the other tabs.
+                        Box(Modifier.padding(horizontal = 14.px, vertical = 10.px).semantics { contentDescription = t(tab.label) }, contentAlignment = Alignment.Center) {
+                            Text("\u200B", style = inter(14, 500, Color.Transparent))
+                            SearchIcon(17.px, textColor)
+                        }
+                    } else Text(
                         t(tab.label),
                         style = inter(14, if (selected) 600 else 500, textColor),
                         modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),

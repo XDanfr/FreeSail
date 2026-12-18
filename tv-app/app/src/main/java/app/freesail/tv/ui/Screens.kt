@@ -105,6 +105,9 @@ private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chose
     // and the category's own card when Back returns to the list.
     val focus = LocalReturnFocus.current
     androidx.activity.compose.BackHandler(enabled = current != null) { focus.value = "cat-$chosen"; onChoose(null) }
+    // Opened on a category from elsewhere (a Search chip): start on its first app.
+    // Back from an app page already names the app to return to, so that wins.
+    LaunchedEffect(chosen) { if (current != null && focus.value == null) focus.value = current.second.first().id }
     if (current == null) {
         if (groups.isEmpty()) { Message(t(R.string.no_categories)); return }
         LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 16.px),

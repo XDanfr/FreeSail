@@ -1,0 +1,287 @@
+package app.freesail.tv.ui
+
+import android.app.Application
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Text
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.delay
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusable
+import app.freesail.tv.R
+import app.freesail.tv.Services
+import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.components.ChipRow
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.FsChip
+import app.freesail.tv.util.Category
+import app.freesail.tv.util.SearchModel
+import app.freesail.tv.util.SearchQuery
+import app.freesail.tv.util.SearchState
+import app.freesail.tv.util.t
+
+// =============================================================== Search (roadmap 0.10 item 16)
+
+/** Kept for the whole activity like the other tabs, so the query and results survive a visit to an app page. */
+class SearchVm(app: Application) : AndroidViewModel(app) {
+    val model = SearchModel(viewModelScope, { OFFLINE }) { q, cursor -> Services.catalog.search(q, cursor) }
+}
+
+/**
+ * Search (plan §3.8): a field at the top, results as you type.
+ * - OK on the field opens the TV's keyboard; its Search key or Back closes it.
+ * - Down from the field goes to the results; Up to the top bar.
+ * - Back clears the query first, then leaves as on the other tabs.
+ * - Nothing typed: popular searches and categories.
+ * - Voice input when the TV offers it to apps (many Google TV remotes send the
+ *   mic button to the Assistant instead, so the keyboard comes first).
+ */
+@Composable
+fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
+    val vm: SearchVm = viewModel()
+    val m = vm.model
+    BackHandler(enabled = m.query.isNotEmpty()) { m.clear() }
+    // Coming back after a failure (e.g. the network returned): try again, like the other screens.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (m.state is SearchState.Failed) m.retry() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(22.px)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
+            SearchField(m.query, onChange = m::onQueryChange, onSearch = { m.submit() }, modifier = Modifier.weight(1f))
+            VoiceButton(onResult = { m.submit(it) })
+        }
+        when (val s = m.state) {
+            SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
+            SearchState.Loading -> TileGridSkeleton(rows = 2)
+            is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
+            is SearchState.Failed -> Column(
+                Modifier.fillMaxWidth().padding(top = 64.px),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
+            ) {
+                // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
+                Text(s.message, style = FsType.Body, maxLines = 3)
+                FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
+            }
+            is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
+        }
+    }
+}
+
+/**
+ * The query field. On a TV the keyboard opens whenever a text field takes focus,
+ * which would trap the D-pad, so the D-pad lands on the pill around the field and
+ * OK starts typing: the text field takes focus and the keyboard opens. When the
+ * keyboard closes (its Search key, or Back), focus returns to the pill.
+ */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
+    val pill = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    var pillFocused by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    // The field keeps its own selection; the text itself comes from the model.
+    var value by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    if (value.text != query) value = TextFieldValue(query, TextRange(query.length))
+
+    fun stopEditing(thenDown: Boolean = false) {
+        if (!editing) return
+        editing = false
+        keyboard?.hide()
+        runCatching { pill.requestFocus() }
+        if (thenDown) focusManager.moveFocus(FocusDirection.Down)
+    }
+
+    // While typing, Back closes the keyboard and keeps the query. Registered after the
+    // screen's own handler, so it comes first.
+    BackHandler(enabled = editing) { stopEditing() }
+
+    LaunchedEffect(editing) {
+        if (!editing) return@LaunchedEffect
+        runCatching { field.requestFocus() }
+        keyboard?.show()
+        // Some keyboards close themselves (their own hide key): watch for that too.
+        var seen = false
+        while (true) {
+            delay(150)
+            val shown = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (shown) seen = true else if (seen) { stopEditing(); break }
+        }
+    }
+
+    val active = pillFocused || editing
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier.height(56.px).glass(shape, if (active) FsColors.GlassFocused else FsColors.Control)
+            .border(FocusBorder, if (active) FsColors.Accent else Color.Transparent, shape)
+            .onPreviewKeyEvent { e ->
+                // OK on the pill starts typing (key-up, so the press doesn't reach the keyboard).
+                if (!editing && pillFocused && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                    if (e.type == KeyEventType.KeyUp) editing = true
+                    true
+                } else false
+            }
+            .focusRequester(pill)
+            .onFocusChanged { pillFocused = it.isFocused }
+            .topBarDownTarget()
+            .semantics { contentDescription = t(R.string.tab_search) }
+            .focusable()
+            .padding(horizontal = 22.px),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        SearchIcon(20.px, if (active) FsColors.Text else FsColors.TextDim)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(t(R.string.search_hint), style = inter(18, 400, FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = value,
+                onValueChange = { value = it; if (it.text != query) onChange(it.text) },
+                singleLine = true,
+                textStyle = inter(18, 500),
+                cursorBrush = SolidColor(if (editing) FsColors.Accent else Color.Transparent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch(); stopEditing(thenDown = true) }),
+                modifier = Modifier.fillMaxWidth()
+                    .focusRequester(field)
+                    .focusProperties { canFocus = editing },
+            )
+        }
+    }
+}
+
+/** The mic, only when this TV offers speech input to apps. */
+@Composable
+private fun VoiceButton(onResult: (String) -> Unit) {
+    val context = LocalContext.current
+    val intent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, t(R.string.search_voice))
+    }
+    val available = remember { intent.resolveActivity(context.packageManager) != null }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onResult)
+    }
+    if (!available) return
+    GlassSurface({ runCatching { launcher.launch(intent) } }, Modifier.size(56.px).semantics { contentDescription = t(R.string.search_voice) },
+        shape = RoundedCornerShape(50)) {
+        Box(Modifier.size(56.px), contentAlignment = Alignment.Center) { MicIcon(22.px, FsColors.Text) }
+    }
+}
+
+@Composable
+private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.px), modifier = Modifier.padding(top = 8.px)) {
+        Text(t(R.string.search_popular), style = inter(15, 600, FsColors.TextDim))
+        ChipRow {
+            SearchQuery.POPULAR.forEach { term ->
+                FsChip(term, selected = false, onClick = { onTerm(term) }, modifier = Modifier.returnFocusTarget("term-$term"))
+            }
+        }
+        Text(t(R.string.tab_categories), style = inter(15, 600, FsColors.TextDim), modifier = Modifier.padding(top = 12.px))
+        ChipRow {
+            Category.entries.forEach { c -> FsChip(t(c.label), selected = false, onClick = { onCategory(c) }) }
+        }
+    }
+}
+
+@Composable
+private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: () -> Unit) {
+    val grid = rememberLazyGridState()
+    // Near the end of what's loaded: fetch the next page.
+    LaunchedEffect(grid, s.apps.size) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last -> if (last >= s.apps.size - 6) onEnd() }
+    }
+    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
+        horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
+        items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
+    }
+}
+
+/** A magnifier, drawn (the app has no icon font). */
+@Composable
+fun SearchIcon(size: Dp, color: Color, modifier: Modifier = Modifier) = Canvas(modifier.size(size)) {
+    val w = this.size.minDimension
+    val stroke = w * 0.13f
+    val r = w * 0.32f
+    val c = Offset(w * 0.42f, w * 0.42f)
+    drawCircle(color, r, c, style = Stroke(stroke))
+    val d = r * 0.7071f
+    drawLine(color, Offset(c.x + d, c.y + d), Offset(w * 0.92f, w * 0.92f), stroke, StrokeCap.Round)
+}
+
+/** A microphone, drawn. */
+@Composable
+private fun MicIcon(size: Dp, color: Color) = Canvas(Modifier.size(size)) {
+    val w = this.size.minDimension
+    val stroke = w * 0.1f
+    drawRoundRect(color, topLeft = Offset(w * 0.34f, w * 0.06f), size = androidx.compose.ui.geometry.Size(w * 0.32f, w * 0.52f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.16f))
+    drawArc(color, 0f, 180f, false, topLeft = Offset(w * 0.2f, w * 0.2f), size = androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.52f),
+        style = Stroke(stroke, cap = StrokeCap.Round))
+    drawLine(color, Offset(w / 2, w * 0.72f), Offset(w / 2, w * 0.92f), stroke, StrokeCap.Round)
+}

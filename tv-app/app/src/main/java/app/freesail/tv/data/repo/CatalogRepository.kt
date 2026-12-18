@@ -6,7 +6,9 @@ import app.freesail.tv.data.CodeHit
 import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
 import app.freesail.tv.data.Report
+import app.freesail.tv.data.SearchHit
 import app.freesail.tv.data.SourceInfo
+import app.freesail.tv.util.SearchQuery
 
 /** The server's read API for the catalog (FreeSailApi; a fake in tests). */
 interface CatalogSource {
@@ -16,7 +18,12 @@ interface CatalogSource {
     suspend fun appSource(appId: String): SourceInfo?
     suspend fun recentReports(appId: String): List<Report>
     suspend fun lookupCode(code: String): CodeHit?
+    /** One page of search_apps; [cursor] is the last row's cursor of the page before. */
+    suspend fun search(query: String, limit: Int, cursor: String?): List<SearchHit>
 }
+
+/** A page of search results; [next] is null on the last page. */
+data class SearchPage(val apps: List<AppSummary>, val next: String?)
 
 /** Home's data: the "Most liked" row (this week, or all time while the week is empty) and its top app. */
 data class HomeFeed(val rows: List<LeaderRow>, val weekly: Boolean, val hero: AppDetail?)
@@ -41,6 +48,7 @@ class CatalogRepository(
     private val apps = MemoryCache<Unit, List<AppSummary>>(ttlMs, clock)
     private val details = MemoryCache<String, AppDetail>(ttlMs, clock)
     private val home = MemoryCache<Unit, HomeFeed>(ttlMs, clock)
+    private val searches = MemoryCache<Pair<String, String?>, SearchPage>(ttlMs, clock)
 
     suspend fun leaderboard(period: Period, limit: Int = 50): List<LeaderRow> =
         boards.get(period to limit) { api.leaderboard(period, limit) }
@@ -78,6 +86,20 @@ class CatalogRepository(
             list.map { if (it.appId == appId) it.copy(likeCount = it.likeCount + change, periodLikes = it.periodLikes + change) else it }
         }
         home.update(Unit) { f -> f.copy(hero = f.hero?.let { if (it.id == appId) it.copy(likeCount = it.likeCount + change) else it }) }
+        searches.updateAll { p -> p.copy(apps = p.apps.map { if (it.id == appId) it.copy(likeCount = it.likeCount + change) else it }) }
+    }
+
+    /**
+     * A page of search results (search_apps). Typing back to an earlier query
+     * within a minute comes from memory. Queries that differ only in case or
+     * spacing share one entry.
+     */
+    suspend fun search(query: String, cursor: String? = null): SearchPage {
+        val q = SearchQuery.normalize(query)
+        return searches.get(SearchQuery.key(q) to cursor) {
+            val rows = api.search(q, SEARCH_PAGE, cursor)
+            SearchPage(rows.map(SearchHit::toSummary), rows.lastOrNull()?.cursor?.takeIf { rows.size == SEARCH_PAGE && it.isNotEmpty() })
+        }
     }
 
     private class Gone : Exception()
@@ -86,5 +108,7 @@ class CatalogRepository(
         /** Same as Loader.STALE_AFTER_MS. */
         const val TTL_MS = 60_000L
         const val HOME_ROWS = 6
+        /** Results per page: five rows of six tiles. */
+        const val SEARCH_PAGE = 30
     }
 }
