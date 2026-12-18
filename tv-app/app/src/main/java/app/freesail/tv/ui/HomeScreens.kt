@@ -54,9 +54,14 @@ import coil3.compose.AsyncImage
 
 internal val OFFLINE: String get() = t(R.string.offline)
 
-/** Like/unlike with an optimistic count; shared by Home and Leaderboard. */
+/** Like/unlike with an optimistic count; shared by Home and Leaderboard. A refused like says "slow down". */
 private suspend fun toggleLike(id: String, liked: Boolean): Boolean =
-    runCatching { Services.api.setLiked(id, !liked) }.isSuccess
+    runCatching { Services.api.setLiked(id, !liked) }.onFailure(::likeFailed).isSuccess
+
+/** Says "slow down" when the server refused a like (roadmap PR 11); other failures stay quiet, as before. */
+internal fun likeFailed(e: Throwable) {
+    if (e is app.freesail.tv.data.LikeLimitedException) Services.notify(t(R.string.like_slow_down))
+}
 
 // =============================================================== Home (docs/designs/1-home.html)
 

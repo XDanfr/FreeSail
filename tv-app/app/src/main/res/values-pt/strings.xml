@@ -8,6 +8,7 @@
     <string name="install">Instalar</string>
     <string name="like">Curtir</string>
     <string name="liked">Curtido</string>
+    <string name="like_slow_down">Mais devagar: curtidas demais agora. Tente de novo mais tarde.</string>
     <string name="details">Detalhes</string>
     <string name="likes_this_week">curtidas na semana</string>
     <string name="most_liked_week">Mais curtidos da semana</string>

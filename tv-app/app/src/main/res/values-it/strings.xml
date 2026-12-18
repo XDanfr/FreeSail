@@ -8,6 +8,7 @@
     <string name="install">Installa</string>
     <string name="like">Mi piace</string>
     <string name="liked">Ti piace</string>
+    <string name="like_slow_down">Rallenta: troppi mi piace in poco tempo. Riprova più tardi.</string>
     <string name="details">Dettagli</string>
     <string name="likes_this_week">mi piace in settimana</string>
     <string name="most_liked_week">Più apprezzate della settimana</string>
