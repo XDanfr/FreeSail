@@ -45,7 +45,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -80,8 +79,8 @@ class CatalogVm(app: Application) : AndroidViewModel(app) {
 fun BrowseScreen(onOpenApp: (String) -> Unit) {
     val vm: CatalogVm = viewModel()
     Loaded(vm.apps, { TileGridSkeleton(rows = 3) }) { apps ->
-        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 16.px),
+            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
             items(apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
         }
     }
@@ -107,8 +106,8 @@ private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chose
     androidx.activity.compose.BackHandler(enabled = current != null) { focus.value = "cat-$chosen"; onChoose(null) }
     if (current == null) {
         if (groups.isEmpty()) { Message(t(R.string.no_categories)); return }
-        LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 16.px),
+            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
             items(groups, key = { it.first.name }) { (c, apps) ->
                 GlassSurface({ focus.value = apps.first().id; onChoose(c.name) }, Modifier.fillMaxWidth().returnFocusTarget("cat-" + c.name), shape = RoundedCornerShape(22.px)) {
                     Column(Modifier.padding(24.px), verticalArrangement = Arrangement.spacedBy(10.px)) {
@@ -131,8 +130,8 @@ private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chose
             Text("${tn(R.plurals.count_apps, apps.size)} · ${t(R.string.back_for_categories)}", style = inter(15, 400, FsColors.TextFaint),
                 modifier = Modifier.padding(bottom = 6.px))
         }
-        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(vertical = 16.px),
+            horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
             items(apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
         }
     }
@@ -141,7 +140,7 @@ private fun Categories(all: List<AppSummary>, onOpenApp: (String) -> Unit, chose
 @Composable
 fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
     val vm: CatalogVm = viewModel(key = "myapps")
-    Loaded(vm.apps, { ListSkeleton(rows = 5, modifier = Modifier.padding(vertical = 12.dp)) }) { apps -> MyApps(vm, apps, onOpenApp, onPopular, onEnterCode) }
+    Loaded(vm.apps, { ListSkeleton(rows = 5, modifier = Modifier.padding(vertical = 16.px)) }) { apps -> MyApps(vm, apps, onOpenApp, onPopular, onEnterCode) }
 }
 
 @Composable
@@ -161,11 +160,11 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
         }
         return
     }
-    LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding = PaddingValues(vertical = 16.px), verticalArrangement = Arrangement.spacedBy(16.px)) {
         items(installed, key = { it.first.id }) { (a, state) ->
             GlassSurface({ onOpenApp(a.id) }, Modifier.fillMaxWidth().returnFocusTarget(a.id)) {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    AppIcon(a.iconUrl, a.name, 52.dp)
+                Row(Modifier.padding(27.px), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(27.px)) {
+                    AppIcon(a.iconUrl, a.name, 69.px)
                     Text(a.name, style = FsType.Label, modifier = Modifier.weight(1f))
                     Text(
                         when (state) {
@@ -224,12 +223,12 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
             }
         },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(13.px),
     ) {
         Text(t(R.string.enter_code_title), style = FsType.Title)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(13.px)) {
             repeat(CodeEntry.MAX) { i ->
-                Box(Modifier.size(40.dp, 50.dp).glass(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(53.px, 67.px).glass(RoundedCornerShape(19.px)), contentAlignment = Alignment.Center) {
                     Text(entry.digits.getOrNull(i)?.toString() ?: "", style = FsType.Title.copy(color = FsColors.Accent))
                 }
             }
@@ -237,7 +236,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
         Text(message ?: t(R.string.code_length), style = FsType.Small)
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", GO)
         keys.chunked(3).forEachIndexed { r, rowKeys ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(19.px)) {
                 rowKeys.forEachIndexed { c, k ->
                     val primary = k == GO
                     GlassSurface(
@@ -245,8 +244,8 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                             message = null
                             when (k) { "⌫" -> entry = entry.backspace(); GO -> submit(); else -> entry = entry.press(k[0]) }
                         },
-                        modifier = Modifier.size(76.dp, 46.dp).then(if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier),
-                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.size(101.px, 61.px).then(if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier),
+                        shape = RoundedCornerShape(27.px),
                         container = if (primary && entry.canSubmit) FsColors.Accent else FsColors.Glass,
                     ) { Text(if (primary && busy) "…" else if (primary) t(R.string.go) else k, style = FsType.Title, modifier = Modifier.align(Alignment.Center)) }
                 }
@@ -269,7 +268,7 @@ fun SetupGuideScreen(onDone: () -> Unit) {
     val cont = remember { FocusRequester() }
     LaunchedEffect(allowed) { if (allowed) runCatching { cont.requestFocus() } }
     LaunchedEffect(Unit) { runCatching { start.requestFocus() } }
-    Column(Modifier.padding(64.dp).glass().padding(40.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.padding(85.px).glass().padding(53.px).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.px)) {
         Text(t(R.string.setup_title), style = FsType.Title)
         Text(t(R.string.setup_text), style = FsType.Body)
         listOf(
@@ -277,9 +276,9 @@ fun SetupGuideScreen(onDone: () -> Unit) {
             t(R.string.setup_2),
             t(R.string.setup_3),
         ).forEach { Text(it, style = FsType.Label) }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(11.px))
         Text(if (allowed) t(R.string.can_install) else t(R.string.not_allowed_yet), style = FsType.Label.copy(color = if (allowed) FsColors.Accent else FsColors.TextFaint))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.px)) {
             FsButton(t(R.string.open_settings), { UnknownSources.openSettings(context) }, Modifier.focusRequester(start), primary = !allowed)
             FsButton(if (allowed) t(R.string.continue_btn) else t(R.string.check_again), {
                 allowed = UnknownSources.allowed(context)
