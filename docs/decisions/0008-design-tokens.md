@@ -6,7 +6,8 @@ release 0.10, roadmap PR 14). Builds on [0007](0007-sizing.md).
 ## Scope
 Roadmap row 14: "Tokens, `FsMotion`, reduced motion, `fsFocusable` / `fsPressable`, buttons, chips,
 cards; applied to the top bar and buttons only (slide indicator)". Screens move onto the components
-in roadmap PRs 18–20, one at a time with a screenshot check.
+in roadmap PRs 18–20. (Originally one at a time with a screenshot check of each; since 2026-12-18 see
+"Visual regression testing" in [ci.md](../ci.md).)
 
 ## What's there
 **Tokens** (`ui/theme/`, sizes are getters, see 0007):
