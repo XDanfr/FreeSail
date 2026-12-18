@@ -15,6 +15,25 @@ CI runs on every pull request and on every push to `main` (`.github/workflows/ci
 | **Upload/storage guard** (informational) | Runs the guard's self-tests and the approval-check tests, then the guard without any approval (so review-level changes always show as held here). Because it runs the pull request's own copy of `ci.yml`, it isn't the authority. | `bash scripts/ci/guard_uploads_test.sh`, `bash scripts/ci/approval_check_test.sh`, then `bash scripts/ci/guard_uploads.sh --base origin/main --head HEAD` |
 | **guard-gate** (`guard-gate.yml`, authoritative) | The guard as it exists on `main`, plus the owner-approval check. See "Guard gate" below. | Not run locally (it needs the pull request's comments) |
 
+## Visual regression testing (manual, not in CI)
+
+CI takes no screenshots and starts no emulator. Comparing every screen on an emulator is slow, so it isn't part of a routine pull request, in CI or by hand.
+
+**A routine pull request needs:** the checks above. If it changes how a screen looks or how the remote moves on it, also look at **that screen** once on an emulator.
+
+**Compare every screen when:**
+- preparing a major release (x.0 or 0.x.0)
+- a change reaches all screens at once: the sizing scale, the theme or tokens, the shared components, or a Compose or tv-material upgrade. Once, on the final commit.
+- the owner asks for it
+
+**How:**
+1. Start the TV emulator and the local stack (`cd backend && supabase start`), and keep the computer awake.
+2. Install the debug build of `main`, then run `tv-app/scripts/visual_capture.sh before`.
+3. Install the debug build of the change, then run `tv-app/scripts/visual_capture.sh after`.
+4. Run `python3 tv-app/scripts/visual_compare.py before after` and look at `after/compare.png`.
+
+Take "before" from the current `main` with the same local data, so old pictures can't mislead. Put both folders outside the repository. The pictures in `docs/screenshots/` illustrate the README; they aren't baselines for this comparison.
+
 ## Known limitations (read first)
 
 1. **Shared identity.** Claude currently works through the owner's own GitHub login, `gitzero-io`. The approval check verifies the **numeric account ID** of whoever wrote the `/approve` comment. It **cannot tell the owner and Claude apart**, because GitHub sees the same account. It keeps out every other account, and approvals are bound to one commit, but the rule that only the owner approves is, for now, a commitment, not a technical control. Claude never writes `/approve` or `/revoke` comments. Separating the two needs a distinct automation identity for Claude (see "Future: separate automation identity"). The same login is an admin, so it could also change repository settings.
