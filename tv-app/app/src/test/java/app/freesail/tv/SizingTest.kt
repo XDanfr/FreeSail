@@ -72,17 +72,51 @@ class SizingTest {
         val src = File("src/main/java/app/freesail/tv")
         assertTrue("run from the app module", src.isDirectory)
         val rawDp = Regex("""\b\d+(\.\d+)?f?\.dp\b|import androidx\.compose\.ui\.unit\.dp\b""")
-        val fixed = Regex("""^\s*(private |internal )?val \w+(\s*:\s*[\w.]+)?\s*=\s*.*(\.px\b|\.fs\b|grotesk\(|inter\(|FsType\.)""")
         val problems = src.walk().filter { it.extension == "kt" }.flatMap { f ->
-            f.readLines().withIndex().filter { (_, line) ->
-                (f.name != "Theme.kt" && rawDp.containsMatchIn(line)) ||
-                    (fixed.containsMatchIn(line) && isFileOrObjectLevel(line))
-            }.map { (i, line) -> "${f.name}:${i + 1}: ${line.trim()}" }
+            val lines = f.readLines()
+            fixedSizeLines(lines).map { i -> "${f.name}:${i + 1}: size kept in a val: ${lines[i].trim()}" } +
+                lines.withIndex().filter { (_, line) -> f.name != "Theme.kt" && rawDp.containsMatchIn(line) }
+                    .map { (i, line) -> "${f.name}:${i + 1}: raw dp: ${line.trim()}" }
         }.toList()
         assertEquals("", problems.joinToString("\n"))
     }
 
-    // Top-level (no indent) or one level inside an object (4 spaces); deeper ones are locals.
-    private fun isFileOrObjectLevel(line: String) = line.startsWith("val ") || line.startsWith("private val ") ||
-        line.startsWith("internal val ") || Regex("""^ {4}(private |internal )?val """).containsMatchIn(line)
+    @Test fun fixedSizeCheckSeesObjectsNotFunctions() {
+        val lines = """
+            val Shape = RoundedCornerShape(22.px)
+            val Ok get() = RoundedCornerShape(22.px)
+            object Tokens {
+                val Pad = 20.px
+                val Fine get() = 20.px
+            }
+            @Composable
+            fun Thing() {
+                val local = 20.px
+            }
+            class Holder {
+                val kept = inter(15)
+            }
+        """.trimIndent().lines()
+        assertEquals(listOf(0, 3, 11), fixedSizeLines(lines))
+    }
+
+    /**
+     * Indexes of lines that keep a size in a `val` worked out once: at the top of a
+     * file, or directly in an object or class body. Locals inside functions are fine.
+     */
+    private fun fixedSizeLines(lines: List<String>): List<Int> {
+        val sized = Regex("""^(\s*)(private |internal )?val \w+(\s*:\s*[\w.]+)?\s*=\s*.*(\.px\b|\.fs\b|grotesk\(|inter\(|FsType\.)""")
+        val typeStart = Regex("""^(private |internal )?(data |enum )?(object|class) """)
+        var inType = false
+        return lines.withIndex().filter { (_, line) ->
+            if (!line.startsWith(" ") && line.isNotBlank()) {
+                if (typeStart.containsMatchIn(line)) inType = true
+                else if (line.startsWith("}")) Unit
+                else if (!line.startsWith("@") && !line.startsWith("//") && !line.startsWith("/*") && !line.startsWith(" *")) inType = false
+            }
+            val m = sized.find(line) ?: return@filter false
+            val indent = m.groupValues[1].length
+            indent == 0 || (indent == 4 && inType)
+        }.map { it.index }
+    }
 }

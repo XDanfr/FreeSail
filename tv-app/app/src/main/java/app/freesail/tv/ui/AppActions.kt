@@ -11,6 +11,8 @@ import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.Uninstall
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.t
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 /** What's on this TV, re-checked whenever any app is installed or removed. */
 @Composable

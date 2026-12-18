@@ -37,6 +37,8 @@ import app.freesail.tv.util.pairingLink
 import app.freesail.tv.util.spacedCode
 import app.freesail.tv.util.typeableAddress
 import kotlinx.coroutines.delay
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 /**
  * "Add a note" to this TV's "Is it working?" report, written on a phone (the

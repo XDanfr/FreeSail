@@ -40,6 +40,8 @@ import app.freesail.tv.R
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.t
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 // Loading, error and retry for every screen that loads data (roadmap PR 10).
 

@@ -1,0 +1,46 @@
+package app.freesail.tv.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.Text
+import app.freesail.tv.ui.glass
+import app.freesail.tv.ui.inter
+import app.freesail.tv.ui.px
+import app.freesail.tv.ui.theme.FsFocusGroup
+import app.freesail.tv.ui.theme.FsRoles
+import app.freesail.tv.ui.theme.FsShapes
+
+/** A selectable pill (filters, sort, periods). Selected: accent fill. */
+@Composable
+fun FsChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FsSurface(
+        onClick = onClick, modifier = modifier, pill = true,
+        colors = SurfaceColors(
+            container = if (selected) FsRoles.primary else Color.Transparent,
+            focusedContainer = if (selected) FsRoles.primary else FsRoles.surfaceContainerHigh,
+            border = Color.Transparent,
+            focusedBorder = if (selected) FsRoles.focusOnPrimary else FsRoles.focus,
+        ),
+    ) {
+        Text(
+            text, style = inter(13, if (selected) 700 else 500, if (selected) FsRoles.onPrimary else FsRoles.onSurfaceMuted),
+            maxLines = 1, modifier = Modifier.padding(horizontal = 16.px, vertical = 8.px),
+        )
+    }
+}
+
+/** Chips in a glass pill, dimming the others while one has focus. */
+@Composable
+fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    FsFocusGroup {
+        Row(
+            modifier.glass(FsShapes.Pill, FsRoles.surfaceContainer).padding(4.px),
+            horizontalArrangement = Arrangement.spacedBy(4.px), content = content,
+        )
+    }
+}

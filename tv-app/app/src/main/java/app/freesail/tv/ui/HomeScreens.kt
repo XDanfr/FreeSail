@@ -51,6 +51,8 @@ import app.freesail.tv.util.resolveStorageUrl
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import coil3.compose.AsyncImage
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 internal val OFFLINE: String get() = t(R.string.offline)
 

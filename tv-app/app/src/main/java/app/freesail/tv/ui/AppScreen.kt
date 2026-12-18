@@ -88,6 +88,8 @@ import app.freesail.tv.util.galleryImages
 import app.freesail.tv.util.resolveStorageUrl
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 /** The app is gone (removed, hidden, or never existed): not worth a Try again. */
 private class AppUnavailable : Exception()
