@@ -7,22 +7,41 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.ui.focus.focusRestorer
+import androidx.tv.material3.Icon
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -193,7 +213,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
             .padding(horizontal = 22.px),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.px),
     ) {
-        SearchIcon(20.px, if (active) FsColors.Text else FsColors.TextDim)
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = if (active) FsColors.Accent else FsColors.TextDim, modifier = Modifier.size(22.px))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(t(R.string.search_hint), style = inter(18, 400, FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
@@ -226,24 +246,114 @@ private fun VoiceButton(onResult: (String) -> Unit) {
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onResult)
     }
     if (!available) return
-    GlassSurface({ runCatching { launcher.launch(intent) } }, Modifier.size(56.px).semantics { contentDescription = t(R.string.search_voice) },
-        shape = RoundedCornerShape(50)) {
-        Box(Modifier.size(56.px), contentAlignment = Alignment.Center) { MicIcon(22.px, FsColors.Text) }
+    TonalSurface(
+        onClick = { runCatching { launcher.launch(intent) } },
+        modifier = Modifier.size(56.px).semantics { contentDescription = t(R.string.search_voice) },
+        shape = CircleShape,
+        container = FsColors.SurfaceContainer,
+        focusedContainer = FsColors.SurfaceContainerHigh,
+        focusedScale = 1.06f,
+    ) {
+        Icon(Icons.Rounded.Mic, contentDescription = null, tint = FsColors.Text, modifier = Modifier.align(Alignment.Center).size(22.px))
     }
+}
+
+private fun popularTermIcon(term: String) = when (term.lowercase()) {
+    "kodi" -> Icons.Rounded.LiveTv
+    "youtube" -> Icons.Rounded.PlayCircle
+    "vpn" -> Icons.Rounded.VpnLock
+    "jellyfin" -> Icons.Rounded.Movie
+    "browser" -> Icons.Rounded.Public
+    "emulator" -> Icons.Rounded.SportsEsports
+    else -> Icons.Rounded.Search
 }
 
 @Composable
 private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.px), modifier = Modifier.padding(top = 8.px)) {
-        Text(t(R.string.search_popular), style = inter(15, 600, FsColors.TextDim))
-        ChipRow {
-            SearchQuery.POPULAR.forEach { term ->
-                FsChip(term, selected = false, onClick = { onTerm(term) }, modifier = Modifier.returnFocusTarget("term-$term"))
+    Column(verticalArrangement = Arrangement.spacedBy(18.px), modifier = Modifier.fillMaxSize().padding(top = 10.px)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
+                Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(20.px))
+                Text(t(R.string.search_popular), style = inter(16, 600, FsColors.Text))
+            }
+            LazyRow(
+                modifier = Modifier.focusRestorer(),
+                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                horizontalArrangement = Arrangement.spacedBy(12.px),
+            ) {
+                items(SearchQuery.POPULAR, key = { it }) { term ->
+                    TonalSurface(
+                        onClick = { onTerm(term) },
+                        modifier = Modifier.returnFocusTarget("term-$term"),
+                        shape = FsShapes.Pill,
+                        container = FsColors.SurfaceContainerLow,
+                        focusedContainer = FsColors.SurfaceContainerHigh,
+                        focusedScale = 1.05f,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 18.px, vertical = 12.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.px),
+                        ) {
+                            Icon(
+                                popularTermIcon(term),
+                                contentDescription = null,
+                                tint = FsColors.Accent,
+                                modifier = Modifier.size(18.px),
+                            )
+                            Text(term, style = inter(15, 600, FsColors.Text), maxLines = 1)
+                        }
+                    }
+                }
             }
         }
-        Text(t(R.string.tab_categories), style = inter(15, 600, FsColors.TextDim), modifier = Modifier.padding(top = 12.px))
-        ChipRow {
-            Category.entries.forEach { c -> FsChip(t(c.label), selected = false, onClick = { onCategory(c) }) }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.px), modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
+                Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(20.px))
+                Text(t(R.string.tab_categories), style = inter(16, 600, FsColors.Text))
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.focusRestorer(),
+                contentPadding = PaddingValues(horizontal = 4.px, vertical = 6.px),
+                horizontalArrangement = Arrangement.spacedBy(16.px),
+                verticalArrangement = Arrangement.spacedBy(16.px),
+            ) {
+                items(Category.entries, key = { it.name }) { c ->
+                    TonalSurface(
+                        onClick = { onCategory(c) },
+                        shape = FsShapes.Card,
+                        container = FsColors.SurfaceContainerLow,
+                        focusedContainer = FsColors.SurfaceContainerHigh,
+                        focusedScale = 1.04f,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 18.px, vertical = 16.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.px),
+                        ) {
+                            Box(
+                                Modifier.size(40.px).clip(CircleShape).background(FsColors.PrimaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    categoryIcon(c),
+                                    contentDescription = null,
+                                    tint = FsColors.OnPrimaryContainer,
+                                    modifier = Modifier.size(20.px),
+                                )
+                            }
+                            Text(
+                                t(c.label),
+                                style = inter(16, 600, FsColors.Text),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
