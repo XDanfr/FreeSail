@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     when (tab) {
+                        Tab.Search -> app.freesail.tv.ui.SearchScreen(open, onCategory = { tab = Tab.Categories; category = it.name })
                         Tab.Home -> HomeScreen(open, install, onSeeAll = { tab = Tab.Leaderboard })
                         Tab.Leaderboard -> LeaderboardScreen(open, install)
                         Tab.Browse -> BrowseScreen(open)

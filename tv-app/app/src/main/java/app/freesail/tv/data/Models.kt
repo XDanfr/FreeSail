@@ -110,6 +110,30 @@ data class Pairing(val token: String, val code: String, val expiresAt: String)
 @Serializable
 data class LikedApp(val appId: String)
 
+/** One row of search_apps (roadmap 0.10 item 16): an app summary plus its paging cursor. */
+@Serializable
+data class SearchHit(
+    val id: String,
+    val shortCode: String? = null,
+    val name: String,
+    val description: String = "",
+    val developerName: String = "",
+    val iconUrl: String? = null,
+    val coverUrl: String? = null,
+    val likeCount: Int = 0,
+    val workingPct: Double? = null,
+    val packageName: String = "",
+    val certSha256: String = "",
+    val tags: List<String> = emptyList(),
+    val latestVersionCode: Long? = null,
+    val cursor: String = "",
+) {
+    fun toSummary() = AppSummary(
+        id, shortCode, name, description, developerName, iconUrl, coverUrl, likeCount, workingPct,
+        packageName, certSha256, tags, latestVersionCode?.let(::LatestCode),
+    )
+}
+
 @Serializable
 data class MyReport(val id: String, val kind: String, val note: String? = null)
 
