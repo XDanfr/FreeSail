@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.util.resolveStorageUrl
+import app.freesail.tv.util.LoadState
+import app.freesail.tv.util.Loader
 import coil3.compose.AsyncImage
 
 internal val OFFLINE: String get() = t(R.string.offline)
@@ -58,32 +60,28 @@ private suspend fun toggleLike(id: String, liked: Boolean): Boolean =
 
 // =============================================================== Home (docs/designs/1-home.html)
 
-class HomeVm : ViewModel() {
-    var rows by mutableStateOf<List<LeaderRow>>(emptyList()); private set
-    var hero by mutableStateOf<AppDetail?>(null); private set
-    var error by mutableStateOf<String?>(null); private set
-    var liked by mutableStateOf(false); private set
-    var weekly by mutableStateOf(true); private set
+/** Home's data: the "Most liked" row (this week, or all time while the week is empty) and its top app. */
+data class HomeData(val rows: List<LeaderRow>, val weekly: Boolean, val hero: AppDetail?)
 
-    init {
-        viewModelScope.launch {
-            runCatching {
-                // Early on the week may be empty: fall back to all-time (SPEC §4.4 note).
-                val week = Services.api.leaderboard(Period.Week, 6)
-                weekly = week.isNotEmpty()
-                rows = week.ifEmpty { Services.api.leaderboard(Period.All, 6) }
-                hero = rows.firstOrNull()?.let { Services.api.app(it.appId) }
-                hero?.let { liked = runCatching { Services.api.isLiked(it.id) }.getOrDefault(false) }
-            }.onFailure { error = OFFLINE }
-        }
-    }
+class HomeVm : ViewModel() {
+    var liked by mutableStateOf(false); private set
+
+    val data = Loader(viewModelScope, { OFFLINE }) {
+        // Early on the week may be empty: fall back to all-time (SPEC §4.4 note).
+        val week = Services.api.leaderboard(Period.Week, 6)
+        val rows = week.ifEmpty { Services.api.leaderboard(Period.All, 6) }
+        val hero = rows.firstOrNull()?.let { Services.api.app(it.appId) }
+        hero?.let { liked = runCatching { Services.api.isLiked(it.id) }.getOrDefault(liked) }
+        HomeData(rows, week.isNotEmpty(), hero)
+    }.also { it.load() }
 
     fun toggleLike() {
-        val h = hero ?: return
+        val h = data.value?.hero ?: return
         viewModelScope.launch {
             if (toggleLike(h.id, liked)) {
                 liked = !liked
-                hero = h.copy(likeCount = h.likeCount + if (liked) 1 else -1)
+                val change = if (liked) 1 else -1
+                data.update { it.copy(hero = it.hero?.copy(likeCount = it.hero.likeCount + change)) }
             }
         }
     }
@@ -92,13 +90,17 @@ class HomeVm : ViewModel() {
 @Composable
 fun HomeScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAll: () -> Unit) {
     val vm: HomeVm = viewModel()
-    vm.error?.let { Message(it); return }
-    val hero = vm.hero ?: return
-    val heroRow = vm.rows.firstOrNull()
+    Loaded(vm.data, { HomeSkeleton() }) { d -> HomeContent(vm, d, onOpenApp, onInstall, onSeeAll) }
+}
+
+@Composable
+private fun HomeContent(vm: HomeVm, d: HomeData, onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAll: () -> Unit) {
+    val hero = d.hero ?: run { Message(noneYet(Period.All)); return }
+    val heroRow = d.rows.firstOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(26.px)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 280.px), horizontalArrangement = Arrangement.spacedBy(48.px), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {
-                Text(t(if (vm.weekly) R.string.home_hot else R.string.home_top).uppercase(Lang.locale), style = FsType.Eyebrow)
+                Text(t(if (d.weekly) R.string.home_hot else R.string.home_top).uppercase(Lang.locale), style = FsType.Eyebrow)
                 // Long names step down in size so they fit on one line next to the cover.
                 val titlePx = when { hero.name.length > 30 -> 46; hero.name.length > 18 -> 56; else -> 68 }
                 Text(hero.name, style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -127,7 +129,7 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAl
                 } else {
                     AppIcon(hero.iconUrl, hero.name, 250.px, Modifier.align(Alignment.TopEnd).offset(x = (-40).px, y = 10.px), radius = 60.px)
                 }
-                if (vm.weekly && heroRow != null && heroRow.periodLikes > 0) {
+                if (d.weekly && heroRow != null && heroRow.periodLikes > 0) {
                     Column(
                         Modifier.align(if (cover != null) Alignment.BottomEnd else Alignment.BottomStart).offset(y = (-18).px)
                             .glass(RoundedCornerShape(16.px), FsColors.Chip, Color.White.copy(alpha = 0.1f))
@@ -141,16 +143,16 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAl
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = inter(19, 600))
+            Text(t(if (d.weekly) R.string.most_liked_week else R.string.most_liked), style = inter(19, 600))
             GlassSurface(onSeeAll, shape = RoundedCornerShape(50), container = Color.Transparent, border = Color.Transparent) {
                 Text(t(R.string.see_all), style = inter(14, color = FsColors.TextDim), modifier = Modifier.padding(horizontal = 10.px, vertical = 4.px))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.px)) {
-            vm.rows.take(6).forEach { r ->
-                AppTile(r.name, r.iconUrl, if (vm.weekly) r.periodLikes.toInt() else r.likeCount, r.workingPct, Modifier.weight(1f).returnFocusTarget(r.appId)) { onOpenApp(r.appId) }
+            d.rows.take(6).forEach { r ->
+                AppTile(r.name, r.iconUrl, if (d.weekly) r.periodLikes.toInt() else r.likeCount, r.workingPct, Modifier.weight(1f).returnFocusTarget(r.appId)) { onOpenApp(r.appId) }
             }
-            repeat(6 - vm.rows.size.coerceAtMost(6)) { Spacer(Modifier.weight(1f)) }
+            repeat(6 - d.rows.size.coerceAtMost(6)) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -159,27 +161,28 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAl
 
 class LeaderboardVm : ViewModel() {
     var period by mutableStateOf(Period.Week); private set
-    var rows by mutableStateOf<List<LeaderRow>>(emptyList()); private set
     var focused by mutableStateOf<LeaderRow?>(null); private set
     var liked by mutableStateOf(false); private set
-    var error by mutableStateOf<String?>(null); private set
-    var loaded by mutableStateOf(false); private set
+    /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
+    val rows = Loader(viewModelScope, { OFFLINE }) {
+        val list = Services.api.leaderboard(period, 50)
+        val keep = list.firstOrNull { it.appId == focused?.appId }
+        if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
+        list
+    }
     /** Package and version of each app, to show Install, Update or Open. */
     var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
 
     init {
-        select(Period.Week)
+        rows.load()
         viewModelScope.launch { runCatching { Services.api.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
     }
 
     fun select(p: Period) {
+        if (p == period && rows.state !is LoadState.Failed) return
         period = p
-        viewModelScope.launch {
-            runCatching { Services.api.leaderboard(p, 50) }
-                .onSuccess { rows = it; error = null; focused = null; focus(it.firstOrNull()) }
-                .onFailure { error = OFFLINE }
-            loaded = true
-        }
+        focused = null
+        rows.reload()
     }
 
     fun focus(row: LeaderRow?) {
@@ -197,7 +200,7 @@ class LeaderboardVm : ViewModel() {
                 val d = if (liked) 1 else -1
                 val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
                 focused = updated
-                rows = rows.map { if (it.appId == f.appId) updated else it }
+                rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
             }
         }
     }
@@ -218,13 +221,14 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
             }
             Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
         }
-        vm.error?.let { Message(it); return }
-        if (vm.loaded && vm.rows.isEmpty()) { Message(noneYet(vm.period)); return }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.px), contentPadding = PaddingValues(bottom = 24.px)) {
-                items(vm.rows, key = { it.appId }) { row -> LeaderRowItem(row, vm.period, { vm.focus(row) }) { onOpenApp(row.appId) } }
+        Loaded(vm.rows, { ListSkeleton(rows = 7, modifier = Modifier.fillMaxWidth()) }) { rows ->
+            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.px), contentPadding = PaddingValues(bottom = 24.px)) {
+                    items(rows, key = { it.appId }) { row -> LeaderRowItem(row, vm.period, { vm.focus(row) }) { onOpenApp(row.appId) } }
+                }
+                vm.focused?.let { f -> LeaderPanel(f, vm.apps[f.appId], vm.period, vm.liked, { onInstall(f.appId) }, vm::toggleLike) }
             }
-            vm.focused?.let { f -> LeaderPanel(f, vm.apps[f.appId], vm.period, vm.liked, { onInstall(f.appId) }, vm::toggleLike) }
         }
     }
 }
