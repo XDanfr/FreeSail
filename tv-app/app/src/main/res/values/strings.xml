@@ -156,6 +156,8 @@
     <string name="download_failed">Download failed.</string>
     <string name="download_failed_http">Download failed (HTTP %1$s).</string>
     <string name="hash_mismatch">The downloaded file doesn\'t match the listing, so it was deleted and not installed.</string>
+    <string name="file_changed_rechecking">The file at the link has changed since it was listed, so it wasn\'t installed. FreeSail is checking the new one: try again in a few minutes.</string>
+    <string name="file_changed_untracked">The file at the link has changed since it was listed, so it wasn\'t installed. This app needs a new listing.</string>
     <string name="save_failed">Couldn\'t save. Try later.</string>
     <string name="back_link">←\u0020\u0020Back</string>
     <string name="modified_version">Modified version of %1$s</string>

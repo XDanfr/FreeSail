@@ -260,6 +260,15 @@ class FreeSailApi(context: Context) {
         json.decodeFromString<List<PairingStatus>>(call("/rest/v1/rpc/post_pairing_status", "POST", "{}", signedIn = true)).firstOrNull()
 
     /** Records one install. Same request as before; the result says whether it may be sent again ([sendResultFor]). */
+    /**
+     * The downloaded file didn't match [versionId]'s listing: asks the tracker to
+     * check that app's source now (report_source_changed). Answers "queued",
+     * "cooldown" (asked in the last 10 minutes) or "not_tracked".
+     */
+    suspend fun reportSourceChanged(versionId: String): String =
+        json.decodeFromString<String>(call("/rest/v1/rpc/report_source_changed", "POST",
+            buildJsonObject { put("p_version_id", versionId) }.toString(), signedIn = true))
+
     suspend fun recordInstall(appId: String, versionId: String): SendResult = try {
         call("/rest/v1/installs", "POST", buildJsonObject {
             put("device_id", deviceId); put("app_id", appId); put("version_id", versionId)

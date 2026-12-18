@@ -74,6 +74,7 @@ class FreeSailApplication : Application() {
             failureText = ::installFailureText,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             newInstaller = { ApkInstaller(this, Services.api.http, pending, apkFiles) },
+            reportChanged = { versionId -> Services.api.reportSourceChanged(versionId) },
         )
         Services.installs.onSelfFailure = Services.updates::installFailed
         // Runs before any receiver or activity in this process: safe to drop sends a dead process left behind.

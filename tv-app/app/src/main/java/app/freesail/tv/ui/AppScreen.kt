@@ -47,7 +47,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -254,10 +253,11 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     if (sharing) ShareDialog(code, d.name, onClose = { sharing = false })
                 }
                 if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = 8.px)) { CodeText(d.shortCode) }
-                // Inline: the hero card has a fixed height, so a line below would be clipped.
-                (vm.progress as? Progress.Failed)?.let {
-                    Text(it.message, style = inter(14, 600, FsColors.Accent), maxLines = 2, modifier = Modifier.padding(start = 8.px))
-                }
+            }
+            // Under the buttons (the hero grows to fit), clear of the big icon: some messages,
+            // like a changed file's, take two or three lines.
+            (vm.progress as? Progress.Failed)?.let {
+                Text(it.message, style = inter(14, 600, FsColors.Accent, lineHeight = 1.4f), maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
             }
             if (vm.state == InstallState.SignedDifferently) {
                 Text(t(R.string.other_source), style = inter(13, color = FsColors.TextFaint))
@@ -417,8 +417,9 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     }
     val scan = scanLine(v.scanStatus)
     val signer = signerLine(vm.state, d.certSha256)
-    // The middle lines fill the card and give way (clipped) first, so the version line always shows at the bottom.
-    Column(Modifier.weight(1f).clipToBounds(), verticalArrangement = Arrangement.spacedBy(8.px)) {
+    // The middle lines fill the card and give way first, whole lines only (see FitColumn),
+    // so the version line always shows at the bottom.
+    FitColumn(Modifier.weight(1f), gap = 8.px) {
     Text(
         buildAnnotatedString {
             withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
@@ -431,6 +432,28 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     }
     Text(versionFooter(v), style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
+
+/**
+ * A column that shows its children in order while they fit whole, and leaves the
+ * rest out (no line cut in half when a long language or an error message above
+ * leaves less room).
+ */
+@Composable
+private fun FitColumn(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
+        val gapPx = gap.roundToPx()
+        val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
+        val placed = mutableListOf<Pair<androidx.compose.ui.layout.Placeable, Int>>()
+        var bottom = 0
+        for (m in measurables) {
+            val p = m.measure(loose)
+            val top = if (placed.isEmpty()) 0 else bottom + gapPx
+            if (top + p.height > c.maxHeight) break
+            placed += p to top
+            bottom = top + p.height
+        }
+        layout(c.maxWidth, if (c.hasBoundedHeight) c.maxHeight else bottom) { placed.forEach { (p, top) -> p.placeRelative(0, top) } }
+    }
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
 

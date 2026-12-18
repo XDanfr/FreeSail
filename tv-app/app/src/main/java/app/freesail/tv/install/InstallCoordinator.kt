@@ -43,6 +43,10 @@ class InstallCoordinator(
     private val failureText: (status: Int, message: String?) -> String,
     private val scope: CoroutineScope,
     private val newInstaller: () -> ApkInstaller,
+    /** report_source_changed for a version whose file didn't match: "queued", "cooldown" or "not_tracked". */
+    private val reportChanged: suspend (versionId: String) -> String = { error("not set") },
+    /** A string resource in the app's language ([t]; tests pass their own). */
+    private val text: (Int) -> String = { t(it) },
 ) {
     private val states = mutableStateMapOf<String, Progress>()
     private val running = ConcurrentHashMap<String, ApkInstaller>()
@@ -75,13 +79,29 @@ class InstallCoordinator(
                 states[packageName] = Progress.Installing
                 installer.install(apk, packageName, Kind.APP, appId, versionId)
             } catch (e: HashMismatchException) {
-                states[packageName] = Progress.Failed(e.message!!)
+                fileChanged(packageName, versionId)
             } catch (e: Exception) {
                 states[packageName] = Progress.Failed((e as? UserException)?.message ?: t(R.string.download_failed))
             } finally {
                 running.remove(packageName, installer) // only this install's handle, never a newer one's
             }
         }
+    }
+
+    /**
+     * The file at the link isn't the one that was listed (most often a developer
+     * replaced it). It was deleted unchecked; ask FreeSail to look at the source
+     * now, and say what happens next. Offline or refused: the plain message.
+     */
+    internal suspend fun fileChanged(packageName: String, versionId: String) {
+        val answer = try {
+            withTimeoutOrNull(REPORT_TIMEOUT_MS) { reportChanged(versionId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        states[packageName] = Progress.Failed(text(fileChangedMessage(answer)))
     }
 
     /** Stops a download in progress; [install] then reports "Download cancelled." */
@@ -198,6 +218,8 @@ class InstallCoordinator(
     companion object {
         /** Whole-call limit for one install-record request (OkHttp callTimeout in FreeSailApi). */
         const val RECORD_TIMEOUT_MS = 10_000L
+        /** How long a changed file's recheck request may take before the plain message is shown. */
+        const val REPORT_TIMEOUT_MS = 8_000L
         /**
          * How long [InstallReceiver] keeps the process alive for a send: the pass
          * already running plus the pass that sends this result, plus a margin.
@@ -206,4 +228,15 @@ class InstallCoordinator(
          */
         const val RECEIVER_WAIT_MS = 2 * RECORD_TIMEOUT_MS + 5_000L
     }
+}
+
+/**
+ * What to say when the downloaded file didn't match the listing, given the
+ * answer to report_source_changed (null: offline, signed out, or no answer).
+ */
+fun fileChangedMessage(answer: String?): Int = when (answer) {
+    // A recheck is on its way (or one was asked for in the last 10 minutes).
+    "queued", "cooldown" -> R.string.file_changed_rechecking
+    "not_tracked" -> R.string.file_changed_untracked
+    else -> R.string.hash_mismatch
 }
