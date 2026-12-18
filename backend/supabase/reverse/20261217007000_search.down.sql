@@ -5,8 +5,11 @@ drop function public.search_apps(text, text, text, int, text);
 drop index public.versions_app_created_idx;
 drop index public.apps_name_trgm_idx;
 drop index public.apps_search_doc_idx;
+alter table public.apps drop column search_name;
 alter table public.apps drop column search_doc;
 drop function public.apps_search_doc(text, text, text[], text, text);
+drop function public.search_key(text);
+drop function public.search_fold(text);
 -- updated_at: back to ignoring only the counters.
 create or replace function public.touch_updated_at()
 returns trigger

@@ -8,14 +8,21 @@ Sources: Phase 1 plan §3.8, roadmap 0.10 item 16 ("Search RPC and TV Search scr
 
 **What it adds:**
 - `pg_trgm`.
-- **`apps.search_doc`:** a generated `tsvector` using the `simple` dictionary.
+- **Accent-insensitive text:**
+  - `search_fold(text)` lowercases text and removes accents ("Émulateur" → "emulateur", "Straße" → "strasse"), keeping other scripts.
+  - It uses the built-in Unicode NFD decomposition, plus a few letters that don't decompose. No extension is needed, and it is truly immutable.
+  - `search_key(text)` is `normalize_name(search_fold(text))`.
+  - Both the stored data and the query are folded the same way.
+  - `normalize_name` itself is unchanged, because the ingest look-alike checks use it.
+- **`apps.search_name`:** a stored `search_key(name)`, computed once when the name is written. Name matching and the trigram index use it.
+- **`apps.search_doc`:** a generated `tsvector` using the `simple` dictionary, built from folded text.
   - The name is weight A.
   - The developer and tags are weight B.
   - The description is weight C.
   - The package name, split on dots, is weight D. That's how "kodi" finds `org.xbmc.kodi`.
 - **Indexes:**
   - a GIN index on `search_doc`
-  - a trigram GIN index on `normalize_name(name)`
+  - a trigram GIN index on `search_name`
   - an index on `versions(app_id, created_at)`
 - **`search_apps(p_query, p_category, p_sort, p_limit, p_cursor)`:**
   - It is `stable`, so the TV calls it with GET, and `security invoker`, so RLS applies.
@@ -38,16 +45,16 @@ Ties go to more likes. An empty query lists all apps, by likes.
 - The 9 TV categories are mapped to tag lists inside the function, the same lists as `util/Categories.kt`.
 - A `categories` table (Browse, item 17) can replace that mapping without changing the function's signature.
 
-**Side fix:** `touch_updated_at` now also ignores `search_doc`. In a BEFORE trigger the generated column isn't computed yet, so without this every like would bump `updated_at`.
+**Side fix:** `touch_updated_at` now also ignores `search_doc` and `search_name`. In a BEFORE trigger the generated column isn't computed yet, so without this every like would bump `updated_at`.
 
 **Timing on the local stack:**
 
 | Catalog | Fixed query set |
 |---|---|
-| Local catalog (110 apps) | 2–5 ms per query |
-| Plus 20,000 synthetic apps (rolled back) | 8–180 ms |
+| Local catalog (110 apps) | 0.5–2.5 ms per query |
+| Plus 20,000 synthetic apps (rolled back) | 32–97 ms |
 
-The slowest case at 20,000 apps is "vpn", which matched about 6,000 synthetic apps. Timing on the hosted database is still to be checked once the owner applies the migration.
+These were measured with the stored `search_name`, on a machine under heavy load. The hosted check follows `docs/runbooks/search-benchmark.md`.
 
 **Reverse:** `backend/supabase/reverse/20261217007000_search.down.sql`, checked in a rolled-back transaction.
 
@@ -88,4 +95,4 @@ The slowest case at 20,000 apps is "vpn", which matched about 6,000 synthetic ap
 ## Not in this change
 - Browse with chips and sort over `search_apps` (item 17).
 - The `categories` table.
-- Accent-insensitive matching. `normalize_name` drops letters outside a–z, so "émulateur" matches as "mulateur".
+- **Accent folding limits:** letters without a decomposition beyond the mapped few are kept as they are. A query in another script finds names in that script only through full-text search, because name matching keeps only a–z and 0–9.

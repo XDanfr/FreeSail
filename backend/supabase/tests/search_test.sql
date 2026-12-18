@@ -3,7 +3,7 @@
 -- ("qwz...") so the catalog's real apps never interfere.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(46);
 
 insert into auth.users (id) values (md5('search-owner')::uuid), (md5('search-mod')::uuid);
 update public.users set role = 'moderator' where id = md5('search-mod')::uuid;
@@ -46,6 +46,10 @@ select pg_temp.app('jelly2', 'Qwzjellyfish',             'org.qwz.jellyfish',   
 select pg_temp.app('jelly3', 'Qwzjelly',                 'org.qwz.jelly',       'Qwz Jelly','{tools}',       'Exact name.', 1);
 select pg_temp.app('draft',  'Qwzhidden Draft',          'org.qwz.draft',       'Qwz Labs', '{qwzvpn}',      'Not live.', 99, 'draft');
 select pg_temp.app('adult',  'Qwzhidden Adult',          'org.qwz.adult',       'Qwz Labs', '{qwzvpn}',      '18+.', 99, 'live', true);
+-- Accents: stored and typed either way.
+select pg_temp.app('accent1','Qwzémulateur Rétro',       'org.qwz.emu',         'Équipe Qwz','{Jeux}',       'Un qwzlecteur vidéo léger.', 3);
+select pg_temp.app('accent2','Qwzcafe Player',           'org.qwz.cafe',        'Qwz Cafe', '{video}',       'Plain letters.', 2);
+select pg_temp.app('accent3','Qwzstraße Navi',           'org.qwz.strasse',     'Qwz Weg',  '{tools}',       'Für Straßen.', 1);
 select pg_temp.app('removed','Qwzhidden Removed',        'org.qwz.removed',     'Qwz Labs', '{qwzvpn}',      'Gone.', 99, 'removed');
 
 create function pg_temp.names(q text, cat text default null, srt text default 'relevance', lim int default 30, cur text default null)
@@ -74,6 +78,18 @@ select is((pg_temp.names('qwz jelly fish'))[1], 'Qwzjellyfish', 'spaces and word
 select is(pg_temp.names('qwz labs'), array['Qwzguard', 'Qwzshield'], 'the developer is searched; every word must match');
 select is((pg_temp.names('qwzjel tv'))[1], 'Qwzjellyfin for Android TV', 'each word counts as a prefix');
 
+-- Accents --------------------------------------------------------------------
+select is(pg_temp.names('qwzemulateur'), array['Qwzémulateur Rétro'], 'an accented name is found without the accent');
+select is(pg_temp.names('qwzémulateur'), array['Qwzémulateur Rétro'], 'and with it');
+select is(pg_temp.names('QWZÉMULATEUR'), array['Qwzémulateur Rétro'], 'and in capitals');
+select is(pg_temp.names('qwzcafé'), array['Qwzcafe Player'], 'an accent typed on a plain name still matches');
+select is(pg_temp.names('qwzstrasse'), array['Qwzstraße Navi'], 'ß matches ss');
+select is(pg_temp.names('qwzlecteur video'), array['Qwzémulateur Rétro'], 'the description is folded too (vidéo)');
+select is(pg_temp.names('equipe qwz'), array['Qwzémulateur Rétro'], 'and the developer (Équipe)');
+select is((pg_temp.names('qwzemulatuer'))[1], 'Qwzémulateur Rétro', 'a typo on an accented name still finds it');
+select is(public.search_fold('Ångström Ærø Œuvre Łódź'), 'angstrom aero oeuvre lodz', 'search_fold drops accents and keeps the letters');
+select is(public.search_fold('日本語 Кино'), '日本語 кино', 'search_fold keeps other scripts');
+
 reset role;
 create temp table code as select public.allocate_short_code('app', (select id from fx where k = 'player')) as c;
 update public.apps set short_code = (select c from code) where id = (select id from fx where k = 'player');
@@ -88,7 +104,7 @@ select lives_ok($$ select * from public.search_apps('a:* & !b | (c') $$, 'tsquer
 select lives_ok($$ select * from public.search_apps(repeat('x', 5000)) $$, 'a very long query is cut, not an error');
 
 -- No query lists everything; categories --------------------------------------
-select ok(array_length(pg_temp.names(''), 1) = 7, 'an empty query lists every public app');
+select ok(array_length(pg_temp.names(''), 1) = 10, 'an empty query lists every public app');
 select is((pg_temp.names(null))[1], 'Qwzmedia Center', 'an empty query sorts by likes');
 select is(pg_temp.names('', 'network'), array['Qwzguard', 'Qwzshield'], 'a category filters by its tags (any case and spacing: "Remote Access")');
 select is(pg_temp.names('qwzjelly', 'games'), array['Qwzjellyfish'], 'a category narrows a search');
@@ -123,7 +139,7 @@ end;
 $$;
 select is((select count(*)::int from (select unnest(ids) from pages) x), (select count(distinct u)::int from (select unnest(ids) u from pages) x),
   'paging never repeats an app');
-select ok((select count(*) from (select unnest(ids) from pages) x) >= 7, 'paging reaches every app');
+select ok((select count(*) from (select unnest(ids) from pages) x) >= 10, 'paging reaches every app');
 select ok((select bool_and(cardinality(ids) <= 2) from pages), 'pages hold at most the limit');
 select is(
   (select array_agg(u order by n, o) from pages, unnest(ids) with ordinality t(u, o)),

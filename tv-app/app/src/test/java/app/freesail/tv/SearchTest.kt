@@ -34,6 +34,9 @@ class SearchTest {
         assertEquals("", SearchQuery.normalize("   "))
         assertEquals(SearchQuery.MAX, SearchQuery.normalize("x".repeat(500)).length)
         assertEquals(SearchQuery.key("Kodi"), SearchQuery.key("kodi"))
+        assertEquals(SearchQuery.key("émulateur"), SearchQuery.key("Emulateur")) // like the server's search_fold
+        assertEquals(SearchQuery.key("straße"), SearchQuery.key("strasse"))
+        assertEquals("日本語", SearchQuery.key("日本語")) // other scripts kept
     }
 
     // ------------------------------------------------------------ CatalogRepository.search
