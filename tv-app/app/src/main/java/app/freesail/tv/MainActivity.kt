@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,6 +65,8 @@ object Services {
 class FreeSailApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // First, before any screen is built: sizes come from the real screen (ui/Theme.kt, Sizing).
+        app.freesail.tv.ui.Sizing.update(resources.configuration)
         app.freesail.tv.util.Lang.init(this)
         Services.init(this)
         app.freesail.tv.install.PackageChanges.watch(this)
@@ -100,6 +101,8 @@ sealed interface Route {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A new screen size or density recreates the activity, so this keeps the scale current.
+        app.freesail.tv.ui.Sizing.update(resources.configuration)
         app.freesail.tv.util.Lang.refresh() // the TV's language may have changed
         // Once a day at most (and only if turned on in Settings): is there a newer FreeSail?
         lifecycleScope.launch { Services.updates.checkIfDue() }

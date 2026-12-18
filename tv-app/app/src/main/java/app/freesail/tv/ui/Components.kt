@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +31,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -41,10 +41,10 @@ import app.freesail.tv.util.formatCount
 import coil3.compose.AsyncImage
 import kotlin.math.abs
 
-val CardShape = RoundedCornerShape(22.px)
+val CardShape get() = RoundedCornerShape(22.px) // a getter: see Sizing
 
 /**
- * The one focusable building block. Focus = 2dp accent border + scale
+ * The one focusable building block. Focus = 2 dp accent border (FocusBorder) + scale
  * (1.05 per SPEC §7; full-width list rows use 1.0, as in the leaderboard design).
  */
 @Composable
@@ -55,7 +55,7 @@ fun GlassSurface(
     container: Color = FsColors.Glass,
     focusedContainer: Color = FsColors.GlassFocused,
     border: Color = FsColors.GlassBorder,
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = Hairline,
     focusedBorder: Color = FsColors.Accent,
     focusedScale: Float = 1.05f,
     content: @Composable BoxScope.() -> Unit,
@@ -73,7 +73,7 @@ fun GlassSurface(
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(BorderStroke(borderWidth, border), shape = shape),
-            focusedBorder = Border(BorderStroke(2.dp, focusedBorder), shape = shape),
+            focusedBorder = Border(BorderStroke(FocusBorder, focusedBorder), shape = shape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
         content = content,
@@ -82,7 +82,7 @@ fun GlassSurface(
 
 /** Non-focusable glass panel. */
 fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.Glass, border: Color = FsColors.GlassBorder): Modifier =
-    this.clip(shape).background(fill).border(1.dp, border, shape)
+    this.clip(shape).background(fill).border(Hairline, border, shape)
 
 enum class ButtonKind { Primary, Secondary, Ghost }
 
@@ -231,7 +231,8 @@ fun TopBar(
 ) {
     val downTarget = LocalDownTarget.current
     // Down from anywhere in the bar goes to the page's main button, if it has one.
-    Box(modifier.fillMaxWidth().height(48.px).focusProperties { downTarget.value?.let { down = it } }) {
+    // A minimum, not a fixed height: with a larger TV font the bar grows instead of cutting off text.
+    Box(modifier.fillMaxWidth().heightIn(min = 48.px).focusProperties { downTarget.value?.let { down = it } }) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
             // Brand sails icon (docs/brand), in the design's 34px rounded square.
             androidx.compose.foundation.Image(
@@ -325,7 +326,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 
 @Composable
 fun Message(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(64.px), contentAlignment = Alignment.Center) {
         Text(text, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

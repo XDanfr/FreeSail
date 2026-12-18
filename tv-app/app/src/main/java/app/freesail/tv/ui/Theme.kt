@@ -1,5 +1,6 @@
 package app.freesail.tv.ui
 
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -18,13 +19,45 @@ import androidx.tv.material3.darkColorScheme
 import app.freesail.tv.R
 
 /*
- * The designs in docs/designs are drawn on a 1280x720 canvas. A TV's
- * Compose canvas is 960x540 dp (1080p at 2x density), so 1 design px = 0.75 dp.
- * Writing sizes as `20.px` keeps them identical to the HTML's inline styles.
+ * Sizes are written in design px: the designs in docs/designs are drawn on a
+ * 1280x720 canvas, so `20.px` matches the HTML's inline styles. Sizing.scale
+ * turns design px into dp for the TV's real screen (docs/decisions/0007-sizing.md).
+ *
+ * Never keep a size in a top-level or object `val`: it would be worked out once,
+ * with whatever scale was current. Use `get()` (see CardShape, FsType).
  */
-private const val DESIGN_SCALE = 0.75f
-val Int.px: Dp get() = (this * DESIGN_SCALE).dp
-val Int.fs: TextUnit get() = (this * DESIGN_SCALE).sp
+object Sizing {
+    const val DESIGN_WIDTH = 1280f
+    const val DESIGN_HEIGHT = 720f
+    /** The scale on most TVs (960x540 dp), and until the real screen is known. */
+    const val STANDARD = 0.75f
+    const val MIN = 0.6f
+    const val MAX = 1.6f
+
+    /** dp per design px. Set at startup and when the activity is created. */
+    @Volatile
+    var scale: Float = STANDARD
+        private set
+
+    /**
+     * Fits the 1280x720 design to the screen: 0.75 on a 960x540 dp TV (as
+     * before), 1.0 on 1280x720 dp, 1.5 on 1920x1080 dp. An unknown size keeps 0.75.
+     */
+    fun scaleFor(widthDp: Int, heightDp: Int): Float =
+        if (widthDp <= 0 || heightDp <= 0) STANDARD
+        else minOf(widthDp / DESIGN_WIDTH, heightDp / DESIGN_HEIGHT).coerceIn(MIN, MAX)
+
+    fun update(widthDp: Int, heightDp: Int) { scale = scaleFor(widthDp, heightDp) }
+    fun update(config: Configuration) = update(config.screenWidthDp, config.screenHeightDp)
+}
+
+val Int.px: Dp get() = (this * Sizing.scale).dp
+/** Text size in design px. In sp, so the TV's font size setting still applies on top. */
+val Int.fs: TextUnit get() = (this * Sizing.scale).sp
+
+/** Border widths: 1 dp and 2 dp on a 960x540 dp TV, as before, scaled like the rest. */
+val Hairline: Dp get() = (Sizing.scale / Sizing.STANDARD).dp
+val FocusBorder: Dp get() = (2 * Sizing.scale / Sizing.STANDARD).dp
 
 /** Colors from docs/designs. Green/red are ONLY for working/broken (SPEC §7). */
 object FsColors {
@@ -63,7 +96,7 @@ val Inter = FontFamily(listOf(400, 500, 600, 700).map { variable(R.font.inter, i
 fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracking: Float = 0f, lineHeight: Float? = null) =
     TextStyle(
         fontFamily = SpaceGrotesk, fontWeight = FontWeight(weight), fontSize = sizePx.fs, color = color, letterSpacing = tracking.em,
-        lineHeight = lineHeight?.let { (sizePx * it * DESIGN_SCALE).sp } ?: TextUnit.Unspecified,
+        lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
         // Trim the font's built-in top/bottom padding so line-height matches the HTML.
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     )
@@ -71,18 +104,18 @@ fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracki
 fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeight: Float? = null) =
     TextStyle(
         fontFamily = Inter, fontWeight = FontWeight(weight), fontSize = sizePx.fs, color = color,
-        lineHeight = lineHeight?.let { (sizePx * it * DESIGN_SCALE).sp } ?: TextUnit.Unspecified,
+        lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
     )
 
-/** Shared styles for screens without their own design file (Browse, Enter code, My apps, setup). */
+/** Shared styles for screens without their own design file (Browse, Enter code, My apps, setup). Getters: see Sizing. */
 object FsType {
-    val Title = grotesk(34, tracking = -0.02f)
-    val Heading = inter(19, 600)
-    val Body = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label = inter(15, 600)
-    val Small = inter(13, color = FsColors.TextFaint)
+    val Title get() = grotesk(34, tracking = -0.02f)
+    val Heading get() = inter(19, 600)
+    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
+    val Label get() = inter(15, 600)
+    val Small get() = inter(13, color = FsColors.TextFaint)
     /** Uppercase accent line above big titles ("#1 THIS WEEK · MEDIA"). */
-    val Eyebrow = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
 }
 
 @Composable
