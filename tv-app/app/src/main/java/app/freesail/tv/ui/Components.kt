@@ -4,6 +4,27 @@ import app.freesail.tv.R
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import app.freesail.tv.ui.components.FsSurface
+import app.freesail.tv.ui.components.SurfaceColors
+import app.freesail.tv.ui.theme.FsFocus
+import app.freesail.tv.ui.theme.FsFocusGroup
+import app.freesail.tv.ui.theme.rememberFsInteraction
+import app.freesail.tv.ui.theme.LocalFsMotion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,44 +104,6 @@ fun GlassSurface(
 /** Non-focusable glass panel. */
 fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.Glass, border: Color = FsColors.GlassBorder): Modifier =
     this.clip(shape).background(fill).border(Hairline, border, shape)
-
-enum class ButtonKind { Primary, Secondary, Ghost }
-
-/** Buttons from the designs: 14px corners, 14px vertical padding, 16px text. */
-@Composable
-fun FsButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    kind: ButtonKind = if (primary) ButtonKind.Primary else ButtonKind.Secondary,
-    enabled: Boolean = true,
-    sizePx: Int = 16,
-    padH: Int = if (kind == ButtonKind.Primary) 30 else 24,
-) {
-    val fill: Color; val border: Color; val color: Color; val weight: Int
-    when {
-        !enabled -> { fill = FsColors.Control; border = FsColors.ControlBorder; color = FsColors.TextFaint; weight = 600 }
-        kind == ButtonKind.Primary -> { fill = FsColors.Accent; border = FsColors.Accent; color = FsColors.OnAccent; weight = 700 }
-        kind == ButtonKind.Secondary -> { fill = FsColors.Control; border = FsColors.ControlBorder; color = FsColors.Text; weight = 600 }
-        else -> { fill = Color.Transparent; border = FsColors.ControlBorder; color = FsColors.TextNav; weight = 500 }
-    }
-    GlassSurface(
-        onClick = { if (enabled) onClick() },
-        modifier = modifier,
-        shape = RoundedCornerShape(14.px),
-        container = fill,
-        focusedContainer = if (kind == ButtonKind.Primary && enabled) fill else FsColors.GlassFocused,
-        border = border,
-        // A blue ring on a blue button can't be seen: primary buttons get a white one.
-        focusedBorder = if (kind == ButtonKind.Primary && enabled) Color.White else FsColors.Accent,
-    ) {
-        Text(
-            text, style = inter(sizePx, weight, color), maxLines = 1,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = padH.px, vertical = 14.px),
-        )
-    }
-}
 
 // Letter tiles for apps without an icon, in the designs' tile colors.
 private val TILE_COLORS = listOf(
@@ -245,60 +228,107 @@ fun TopBar(
                 Text("Sail", style = grotesk(18, 600, FsColors.Accent))
             }
         }
+        TabPill(current, onSelect, Modifier.align(Alignment.Center))
+        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
+            // Settings: a quiet pill that turns accent-outlined when FreeSail has an update.
+            FsSurface(
+                onClick = onSettings, pill = true,
+                colors = SurfaceColors(
+                    container = if (settingsSelected) FsColors.Text else FsColors.Control,
+                    focusedContainer = if (settingsSelected) FsColors.Text else FsColors.GlassFocused,
+                    border = if (updateReady && !settingsSelected) FsColors.Accent else FsColors.ControlBorder,
+                ),
+            ) {
+                Text(
+                    t(if (updateReady) R.string.nav_update else R.string.nav_settings),
+                    style = inter(14, 600, when {
+                        settingsSelected -> FsColors.Background
+                        updateReady -> FsColors.Accent
+                        else -> FsColors.TextNav
+                    }),
+                    modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
+                )
+            }
+            // Design 4: accent pill on the right. Outlined while its screen is open.
+            FsSurface(
+                onClick = onPost, pill = true,
+                colors = SurfaceColors(
+                    container = if (postSelected) Color.Transparent else FsColors.Accent,
+                    focusedContainer = if (postSelected) FsColors.GlassFocused else FsColors.Accent,
+                    border = if (postSelected) FsColors.Accent else Color.Transparent,
+                    focusedBorder = if (postSelected) FsColors.Accent else Color.White,
+                ),
+            ) {
+                Text(
+                    t(R.string.nav_post),
+                    style = inter(14, 700, if (postSelected) FsColors.Accent else FsColors.OnAccent),
+                    modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The tabs in their glass pill. The white "selected" pill is one indicator that
+ * slides between tabs (spatialDefault) and fades out when no tab is current.
+ */
+@Composable
+private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    val motion = LocalFsMotion.current
+    val bounds = remember { mutableStateMapOf<Tab, Rect>() }
+    val x = remember { Animatable(0f) }
+    val w = remember { Animatable(0f) }
+    val shown = remember { Animatable(0f) }
+    val target = current?.let { bounds[it] }
+    LaunchedEffect(target, motion) {
+        if (target == null) { shown.animateTo(0f, motion.effectsFast()); return@LaunchedEffect }
+        if (shown.value == 0f) {
+            // Appearing (first frame, or back from a page with no tab): no slide in from elsewhere.
+            x.snapTo(target.left); w.snapTo(target.width)
+            shown.animateTo(1f, motion.effectsFast())
+        } else coroutineScope {
+            launch { x.animateTo(target.left, motion.spatialDefault()) }
+            launch { w.animateTo(target.width, motion.spatialDefault()) }
+            launch { shown.animateTo(1f, motion.effectsFast()) }
+        }
+    }
+    FsFocusGroup {
+        val states = Tab.entries.associateWith { rememberFsInteraction() }
         Row(
-            Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), FsColors.Control).padding(5.px),
+            modifier.glass(RoundedCornerShape(50), FsColors.Control).padding(5.px)
+                .drawBehind {
+                    if (shown.value <= 0f) return@drawBehind
+                    // Follow the selected tab's focus growth, press squash and dimming.
+                    val st = current?.let { states[it] }
+                    val scale = if (st == null) 1f else
+                        (1f + (FsFocus.SCALE - 1f) * st.lift.value) * (1f + (FsFocus.PRESSED_SCALE - 1f) * st.press.value)
+                    val h = size.height * scale
+                    val width = w.value * scale
+                    drawRoundRect(
+                        FsColors.Text.copy(alpha = shown.value * (st?.dim?.value ?: 1f)),
+                        topLeft = Offset(x.value + (w.value - width) / 2, (size.height - h) / 2),
+                        size = Size(width, h), cornerRadius = CornerRadius(h / 2),
+                    )
+                },
             horizontalArrangement = Arrangement.spacedBy(4.px),
         ) {
             Tab.entries.forEach { tab ->
                 val selected = tab == current
-                GlassSurface(
-                    onClick = { onSelect(tab) },
-                    shape = RoundedCornerShape(50),
-                    container = if (selected) FsColors.Text else Color.Transparent,
-                    focusedContainer = if (selected) FsColors.Text else FsColors.GlassFocused,
-                    border = Color.Transparent,
+                val textColor by animateColorAsState(if (selected) FsColors.Background else FsColors.TextNav, motion.effectsDefault(), label = "tab")
+                FsSurface(
+                    onClick = { onSelect(tab) }, pill = true, interaction = states.getValue(tab),
+                    modifier = Modifier.onPlaced { bounds[tab] = it.boundsInParent() },
+                    // The indicator is the selected fill, so the tab itself stays clear.
+                    colors = SurfaceColors(Color.Transparent, if (selected) Color.Transparent else FsColors.GlassFocused, Color.Transparent),
                 ) {
                     Text(
                         t(tab.label),
-                        style = inter(14, if (selected) 600 else 500, if (selected) FsColors.Background else FsColors.TextNav),
+                        style = inter(14, if (selected) 600 else 500, textColor),
                         modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
                     )
                 }
             }
-        }
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
-        // Settings: a quiet pill that turns accent-outlined when FreeSail has an update.
-        GlassSurface(
-            onClick = onSettings,
-            shape = RoundedCornerShape(50),
-            container = if (settingsSelected) FsColors.Text else FsColors.Control,
-            focusedContainer = if (settingsSelected) FsColors.Text else FsColors.GlassFocused,
-            border = if (updateReady && !settingsSelected) FsColors.Accent else FsColors.ControlBorder,
-        ) {
-            Text(
-                t(if (updateReady) R.string.nav_update else R.string.nav_settings),
-                style = inter(14, 600, when {
-                    settingsSelected -> FsColors.Background
-                    updateReady -> FsColors.Accent
-                    else -> FsColors.TextNav
-                }),
-                modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
-            )
-        }
-        // Design 4: accent pill on the right. Outlined while its screen is open.
-        GlassSurface(
-            onClick = onPost,
-            shape = RoundedCornerShape(50),
-            container = if (postSelected) Color.Transparent else FsColors.Accent,
-            focusedContainer = if (postSelected) FsColors.GlassFocused else FsColors.Accent,
-            border = if (postSelected) FsColors.Accent else Color.Transparent,
-        ) {
-            Text(
-                t(R.string.nav_post),
-                style = inter(14, 700, if (postSelected) FsColors.Accent else FsColors.OnAccent),
-                modifier = Modifier.padding(horizontal = 18.px, vertical = 11.px),
-            )
-        }
         }
     }
 }

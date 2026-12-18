@@ -37,6 +37,8 @@ import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.install.UnknownSources
 import kotlinx.coroutines.delay
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 /** Has this TV seen the welcome screen? ("Reset app data" clears it, like everything else.) */
 object Welcome {

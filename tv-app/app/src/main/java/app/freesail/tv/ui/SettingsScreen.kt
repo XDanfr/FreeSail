@@ -35,6 +35,8 @@ import app.freesail.tv.Services
 import app.freesail.tv.install.UnknownSources
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 // =============================================================== Settings
 
@@ -102,7 +104,7 @@ fun SettingsScreen() {
                                 }
                             },
                             Modifier.focusRequester(first),
-                            kind = if (downloading) ButtonKind.Secondary else ButtonKind.Primary,
+                            kind = if (downloading) ButtonKind.Tonal else ButtonKind.Primary,
                         )
                         if (up.highlight) FsButton(t(R.string.later), up::later, kind = ButtonKind.Ghost)
                     } else {
@@ -124,7 +126,7 @@ fun SettingsScreen() {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
                     (listOf<Pair<String?, String>>(null to t(R.string.language_system)) + Lang.CHOICES).forEach { (tag, name) ->
                         FsButton(name, { Lang.choose(tag) }, sizePx = 15, padH = 20,
-                            kind = if (Lang.chosen == tag) ButtonKind.Primary else ButtonKind.Secondary)
+                            kind = if (Lang.chosen == tag) ButtonKind.Primary else ButtonKind.Tonal)
                     }
                 }
             }
@@ -137,7 +139,7 @@ fun SettingsScreen() {
                     style = inter(16, 400, if (allowed) FsColors.Accent else FsColors.TextDim, lineHeight = 1.5f),
                 )
                 FsButton(if (allowed) t(R.string.open_android_settings) else t(R.string.allow_android_settings), { UnknownSources.openSettings(context) },
-                    kind = if (allowed) ButtonKind.Secondary else ButtonKind.Primary)
+                    kind = if (allowed) ButtonKind.Tonal else ButtonKind.Primary)
             }
 
             // ---- This TV / reset

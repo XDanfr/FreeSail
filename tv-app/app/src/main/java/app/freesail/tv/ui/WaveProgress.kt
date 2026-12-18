@@ -210,16 +210,15 @@ fun DownloadProgressButton(
 ) {
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(3_000); armed = false } }
-    GlassSurface(
+    // The same surface and corners as the Install button it replaces.
+    app.freesail.tv.ui.components.FsSurface(
         onClick = {
-            if (onCancel == null) return@GlassSurface
+            if (onCancel == null) return@FsSurface
             if (armed) { armed = false; onCancel() } else armed = true
         },
         modifier = modifier,
-        shape = RoundedCornerShape(14.px),
-        container = FsColors.Control,
-        focusedContainer = FsColors.GlassFocused,
-        border = FsColors.ControlBorder,
+        colors = app.freesail.tv.ui.components.buttonStyle(app.freesail.tv.ui.components.ButtonKind.Tonal).colors,
+        radius = app.freesail.tv.ui.theme.FsRadius.BUTTON,
     ) {
         Column(
             Modifier.align(Alignment.Center).padding(start = 24.px, end = 24.px, top = 9.px, bottom = 10.px),

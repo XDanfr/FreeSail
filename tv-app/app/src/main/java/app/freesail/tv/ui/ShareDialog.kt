@@ -33,6 +33,7 @@ import app.freesail.tv.BuildConfig
 import app.freesail.tv.Services
 import app.freesail.tv.util.shareLink
 import kotlinx.coroutines.delay
+import app.freesail.tv.ui.components.FsButton
 
 /**
  * "Share" on the TV (SPEC §4.9): a QR code to the app's share page, so the

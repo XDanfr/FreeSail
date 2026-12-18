@@ -62,6 +62,8 @@ import app.freesail.tv.install.installState
 import app.freesail.tv.util.CodeEntry
 import app.freesail.tv.util.Loader
 import kotlinx.coroutines.launch
+import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.ButtonKind
 
 // =============================================================== Browse / My apps
 

@@ -107,27 +107,38 @@ fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeig
         lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
     )
 
-/** Shared styles for screens without their own design file (Browse, Enter code, My apps, setup). Getters: see Sizing. */
+/**
+ * Shared styles for screens without their own design file (Browse, Enter code, My apps, setup).
+ * The same styles as the type scale in theme/Tokens.kt; new code uses FsTypeScale.
+ */
 object FsType {
-    val Title get() = grotesk(34, tracking = -0.02f)
-    val Heading get() = inter(19, 600)
-    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label get() = inter(15, 600)
-    val Small get() = inter(13, color = FsColors.TextFaint)
+    val Title get() = app.freesail.tv.ui.theme.FsTypeScale.Title
+    val Heading get() = app.freesail.tv.ui.theme.FsTypeScale.Heading
+    val Body get() = app.freesail.tv.ui.theme.FsTypeScale.Body
+    val Label get() = app.freesail.tv.ui.theme.FsTypeScale.Label
+    val Small get() = app.freesail.tv.ui.theme.FsTypeScale.LabelSmall
     /** Uppercase accent line above big titles ("#1 THIS WEEK · MEDIA"). */
-    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+    val Eyebrow get() = app.freesail.tv.ui.theme.FsTypeScale.Eyebrow
 }
 
 @Composable
 fun FreeSailTheme(content: @Composable () -> Unit) {
     MaterialTheme(
+        // The colour roles from theme/Tokens.kt, for tv-material3's own components.
         colorScheme = darkColorScheme(
-            primary = FsColors.Accent,
-            background = FsColors.Background,
-            surface = FsColors.Background,
-            onSurface = FsColors.Text,
-            border = FsColors.GlassBorder,
+            primary = app.freesail.tv.ui.theme.FsRoles.primary,
+            onPrimary = app.freesail.tv.ui.theme.FsRoles.onPrimary,
+            background = app.freesail.tv.ui.theme.FsRoles.surface,
+            surface = app.freesail.tv.ui.theme.FsRoles.surface,
+            onSurface = app.freesail.tv.ui.theme.FsRoles.onSurface,
+            onSurfaceVariant = app.freesail.tv.ui.theme.FsRoles.onSurfaceVariant,
+            border = app.freesail.tv.ui.theme.FsRoles.outline,
         ),
-        content = content,
-    )
+    ) {
+        // Motion tokens, switched to reduced motion when the TV's animations are off.
+        androidx.compose.runtime.CompositionLocalProvider(
+            app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
+            content = content,
+        )
+    }
 }
