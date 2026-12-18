@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Services.installs.onForeground() // retry install records that certainly weren't sent
+        lifecycleScope.launch { Services.api.markActive() } // the daily active count, once a day (roadmap PR 12)
     }
 
     @androidx.compose.runtime.Composable

@@ -78,6 +78,8 @@ reports are demo data; the apps, icons, versions and permissions are real.</sub>
   banner, and creates a draft. The short code is assigned on confirm.
 - Sharing: share log, per-user referral codes, "Top sharers".
 - Sign in with GitHub (web only, through Supabase Auth).
+- Daily active TVs: each TV sends a random id made only for this, once a day, with no account,
+  IP or hardware id; kept 90 days, then only daily totals (docs/decisions/0006-active-devices.md).
 
 **Web** (`landing/`, plain HTML/JS on GitHub Pages)
 - `/`: the install page Downloader opens. `/store/`: the web store (Home, Charts, Browse,
