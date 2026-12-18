@@ -108,6 +108,9 @@ data class ShareResult(val path: String, val refCode: String)
 data class Pairing(val token: String, val code: String, val expiresAt: String)
 
 @Serializable
+data class LikedApp(val appId: String)
+
+@Serializable
 data class MyReport(val id: String, val kind: String, val note: String? = null)
 
 @Serializable

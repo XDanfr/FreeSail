@@ -26,11 +26,17 @@ sealed interface LoadState<out T> {
  *   when the data is older than [maxAgeMs], a retry after a failure.
  *
  * [describe] turns a failure into the message shown (usually "offline").
+ *
+ * [cached] is what a repository already holds, however old (roadmap PR 15). When
+ * there is something, [load] shows it straight away instead of the skeleton and
+ * fetches behind it (stale-while-revalidate); the fetch itself comes from
+ * memory while that copy is still fresh.
  */
 class Loader<T>(
     private val scope: CoroutineScope,
     private val describe: (Throwable) -> String,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val cached: () -> T? = { null },
     private val fetch: suspend () -> T,
 ) {
     var state by mutableStateOf<LoadState<T>>(LoadState.Loading); private set
@@ -40,10 +46,10 @@ class Loader<T>(
     /** The data, once loaded. */
     val value: T? get() = (state as? LoadState.Loaded<T>)?.value
 
-    /** Shows the skeleton (unless data is already shown) and fetches. */
+    /** Shows the skeleton (unless data or a cached copy can be shown) and fetches. */
     fun load() {
         if (job?.isActive == true) return
-        if (state !is LoadState.Loaded) state = LoadState.Loading
+        if (state !is LoadState.Loaded) state = cached()?.let { LoadState.Loaded(it) } ?: LoadState.Loading
         job = scope.launch {
             try {
                 val v = fetch()

@@ -3,7 +3,6 @@ package app.freesail.tv.ui
 import app.freesail.tv.R
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
-import app.freesail.tv.install.PackageChanges
 import android.app.Application
 import app.freesail.tv.util.byCategory
 import androidx.lifecycle.repeatOnLifecycle
@@ -56,7 +55,6 @@ import app.freesail.tv.data.AppSummary
 import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
 import app.freesail.tv.install.InstallState
-import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.CodeEntry
@@ -69,9 +67,10 @@ import app.freesail.tv.ui.components.ButtonKind
 
 class CatalogVm(app: Application) : AndroidViewModel(app) {
     /** Every app this TV can see (roadmap PR 10: skeleton, Try again, refresh on resume). */
-    val apps = Loader(viewModelScope, { OFFLINE }) { Services.api.allApps() }.also { it.load() }
+    val apps = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedApps() }) { Services.catalog.allApps() }.also { it.load() }
 
-    fun stateOf(a: AppSummary): InstallState? = Installed.info(getApplication(), a.packageName)?.let {
+    /** From the installed-app index (no call to Android per app); re-read when it changes. */
+    fun stateOf(a: AppSummary): InstallState? = Services.installed.info(a.packageName)?.let {
         // Same rule as the App page: update only for a higher version AND the same signer.
         installState(it, a.latest?.versionCode ?: it.versionCode, a.certSha256)
     }
@@ -147,7 +146,6 @@ fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnte
 
 @Composable
 private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) -> Unit, onPopular: () -> Unit, onEnterCode: () -> Unit) {
-    PackageChanges.count // re-check when an app is installed or removed
     val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
     if (installed.isEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = 80.px), horizontalAlignment = Alignment.CenterHorizontally,
@@ -198,7 +196,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
         if (!entry.canSubmit || busy) return
         busy = true
         scope.launch {
-            val hit = runCatching { Services.api.lookupCode(entry.digits) }
+            val hit = runCatching { Services.catalog.lookupCode(entry.digits) }
             busy = false
             hit.onSuccess { h ->
                 when {

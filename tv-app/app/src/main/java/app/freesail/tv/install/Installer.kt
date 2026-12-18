@@ -55,6 +55,15 @@ object Installed {
         return InstalledInfo(versionCodeOf(info), (signers(info) as? Signers.One)?.certSha256)
     }
 
+    /**
+     * Every installed package with its version code and signer, in one call
+     * (InstalledApps). Same rules as [info].
+     */
+    fun all(context: Context): Map<String, InstalledInfo> =
+        context.packageManager.getInstalledPackages(certFlags).associate { info ->
+            info.packageName to InstalledInfo(versionCodeOf(info), (signers(info) as? Signers.One)?.certSha256)
+        }
+
     /** Package name, version code and signer(s) of an APK file that isn't installed; null if it isn't an APK. */
     fun archiveInfo(context: Context, file: java.io.File): ApkIdentity? {
         val info = context.packageManager.getPackageArchiveInfo(file.path, archiveFlags) ?: return null

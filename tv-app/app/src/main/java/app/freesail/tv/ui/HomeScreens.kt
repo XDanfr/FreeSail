@@ -39,7 +39,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import app.freesail.tv.Services
-import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
 import app.freesail.tv.util.formatCount
@@ -53,12 +52,13 @@ import app.freesail.tv.util.Loader
 import coil3.compose.AsyncImage
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.data.repo.HomeFeed
 
 internal val OFFLINE: String get() = t(R.string.offline)
 
 /** Like/unlike with an optimistic count; shared by Home and Leaderboard. A refused like says "slow down". */
 private suspend fun toggleLike(id: String, liked: Boolean): Boolean =
-    runCatching { Services.api.setLiked(id, !liked) }.onFailure(::likeFailed).isSuccess
+    runCatching { Services.account.setLiked(id, !liked) }.onFailure(::likeFailed).isSuccess
 
 /** Says "slow down" when the server refused a like (roadmap PR 11); other failures stay quiet, as before. */
 internal fun likeFailed(e: Throwable) {
@@ -67,19 +67,14 @@ internal fun likeFailed(e: Throwable) {
 
 // =============================================================== Home (docs/designs/1-home.html)
 
-/** Home's data: the "Most liked" row (this week, or all time while the week is empty) and its top app. */
-data class HomeData(val rows: List<LeaderRow>, val weekly: Boolean, val hero: AppDetail?)
-
 class HomeVm : ViewModel() {
     var liked by mutableStateOf(false); private set
 
-    val data = Loader(viewModelScope, { OFFLINE }) {
-        // Early on the week may be empty: fall back to all-time (SPEC §4.4 note).
-        val week = Services.api.leaderboard(Period.Week, 6)
-        val rows = week.ifEmpty { Services.api.leaderboard(Period.All, 6) }
-        val hero = rows.firstOrNull()?.let { Services.api.app(it.appId) }
-        hero?.let { liked = runCatching { Services.api.isLiked(it.id) }.getOrDefault(liked) }
-        HomeData(rows, week.isNotEmpty(), hero)
+    /** The "Most liked" row and its top app (CatalogRepository.homeFeed), shown from the cache when there is one. */
+    val data = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedHomeFeed() }) {
+        val feed = Services.catalog.homeFeed()
+        feed.hero?.let { h -> Services.account.isLiked(h.id)?.let { liked = it } }
+        feed
     }.also { it.load() }
 
     fun toggleLike() {
@@ -101,7 +96,7 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAl
 }
 
 @Composable
-private fun HomeContent(vm: HomeVm, d: HomeData, onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAll: () -> Unit) {
+private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, onInstall: (String) -> Unit, onSeeAll: () -> Unit) {
     val hero = d.hero ?: run { Message(noneYet(Period.All)); return }
     val heroRow = d.rows.firstOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(26.px)) {
@@ -171,18 +166,22 @@ class LeaderboardVm : ViewModel() {
     var focused by mutableStateOf<LeaderRow?>(null); private set
     var liked by mutableStateOf(false); private set
     /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
-    val rows = Loader(viewModelScope, { OFFLINE }) {
-        val list = Services.api.leaderboard(period, 50)
+    val rows = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedLeaderboard(period)?.also(::keepFocus) }) {
+        Services.catalog.leaderboard(period).also(::keepFocus)
+    }
+
+    /** Keeps the focused app's panel if it's still listed; otherwise the first app. */
+    private fun keepFocus(list: List<LeaderRow>) {
         val keep = list.firstOrNull { it.appId == focused?.appId }
         if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
-        list
     }
     /** Package and version of each app, to show Install, Update or Open. */
     var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
 
     init {
         rows.load()
-        viewModelScope.launch { runCatching { Services.api.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
+        Services.catalog.cachedApps()?.let { all -> apps = all.associateBy { it.id } }
+        viewModelScope.launch { runCatching { Services.catalog.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
     }
 
     fun select(p: Period) {
@@ -196,7 +195,7 @@ class LeaderboardVm : ViewModel() {
         if (row == null || row.appId == focused?.appId) return
         focused = row
         liked = false
-        viewModelScope.launch { liked = runCatching { Services.api.isLiked(row.appId) }.getOrDefault(false) }
+        viewModelScope.launch { liked = Services.account.isLiked(row.appId) ?: false }
     }
 
     fun toggleLike() {
