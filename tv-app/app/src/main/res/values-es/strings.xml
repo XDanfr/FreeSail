@@ -155,6 +155,8 @@
     <string name="download_failed">Error en la descarga.</string>
     <string name="download_failed_http">Error en la descarga (HTTP %1$s).</string>
     <string name="hash_mismatch">El archivo descargado no coincide con el publicado, así que se borró y no se instaló.</string>
+    <string name="file_changed_rechecking">El archivo del enlace cambió desde que se publicó, así que no se instaló. FreeSail está revisando el nuevo: vuelve a intentarlo en unos minutos.</string>
+    <string name="file_changed_untracked">El archivo del enlace cambió desde que se publicó, así que no se instaló. Esta app necesita una nueva publicación.</string>
     <string name="save_failed">No se guardó. Prueba luego.</string>
     <string name="back_link">←\u0020\u0020Atrás</string>
     <string name="modified_version">Versión modificada de %1$s</string>

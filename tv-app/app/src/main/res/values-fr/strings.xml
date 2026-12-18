@@ -155,6 +155,8 @@
     <string name="download_failed">Échec du téléchargement.</string>
     <string name="download_failed_http">Échec du téléchargement (HTTP %1$s).</string>
     <string name="hash_mismatch">Le fichier téléchargé ne correspond pas à celui publié : il a été supprimé et non installé.</string>
+    <string name="file_changed_rechecking">Le fichier du lien a changé depuis sa publication : il n\'a pas été installé. FreeSail vérifie le nouveau, réessayez dans quelques minutes.</string>
+    <string name="file_changed_untracked">Le fichier du lien a changé depuis sa publication : il n\'a pas été installé. Cette appli doit être republiée.</string>
     <string name="save_failed">Échec. Réessayez plus tard.</string>
     <string name="back_link">←\u0020\u0020Retour</string>
     <string name="modified_version">Version modifiée de %1$s</string>

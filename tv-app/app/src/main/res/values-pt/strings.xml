@@ -155,6 +155,8 @@
     <string name="download_failed">Falha no download.</string>
     <string name="download_failed_http">Falha no download (HTTP %1$s).</string>
     <string name="hash_mismatch">O arquivo baixado não confere com o publicado, então foi apagado e não instalado.</string>
+    <string name="file_changed_rechecking">O arquivo do link mudou desde que foi publicado, então não foi instalado. O FreeSail está verificando o novo: tente de novo em alguns minutos.</string>
+    <string name="file_changed_untracked">O arquivo do link mudou desde que foi publicado, então não foi instalado. Este app precisa ser publicado de novo.</string>
     <string name="save_failed">Não salvou. Tente depois.</string>
     <string name="back_link">←\u0020\u0020Voltar</string>
     <string name="modified_version">Versão modificada de %1$s</string>

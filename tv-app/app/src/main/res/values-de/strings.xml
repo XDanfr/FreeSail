@@ -155,6 +155,8 @@
     <string name="download_failed">Download fehlgeschlagen.</string>
     <string name="download_failed_http">Download fehlgeschlagen (HTTP %1$s).</string>
     <string name="hash_mismatch">Die Datei stimmt nicht mit dem Eintrag überein. Sie wurde gelöscht und nicht installiert.</string>
+    <string name="file_changed_rechecking">Die Datei unter dem Link hat sich seit dem Eintrag geändert und wurde nicht installiert. FreeSail prüft die neue: Versuch es in ein paar Minuten noch einmal.</string>
+    <string name="file_changed_untracked">Die Datei unter dem Link hat sich seit dem Eintrag geändert und wurde nicht installiert. Diese App braucht einen neuen Eintrag.</string>
     <string name="save_failed">Nicht gespeichert. Später erneut.</string>
     <string name="back_link">←\u0020\u0020Zurück</string>
     <string name="modified_version">Geänderte Version von %1$s</string>
