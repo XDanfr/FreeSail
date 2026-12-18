@@ -40,23 +40,29 @@ Installing always happens on the TV: every app has a short code to type in FreeS
 
 ## Screenshots
 
-| Home | Charts |
-|------|-------------|
-| ![Home: top app this week and the most liked row](docs/screenshots/1-home.png) | ![Charts with working status and a detail panel](docs/screenshots/2-leaderboard.png) |
-| **App page** | **Enter code** |
-| ![App page with install, screenshots and working reports](docs/screenshots/3-app-page.png) | ![Number pad for entering a short code](docs/screenshots/4-enter-code.png) |
+| Home (Spotlight) | Home (Expanded on focus) |
+|------------------|--------------------------|
+| ![Home: ambient banner-tinted spotlight with sized-down banner and icon](docs/screenshots/1-home.png) | ![Home spotlight expanded to full screen with cards peeking below](docs/screenshots/12-home-expanded.png) |
+| **Home (Scrolled rows & See all card)** | **Apps (merged catalog & filters)** |
+| ![Home scrolled showing banner rows and the end-of-row See all card](docs/screenshots/9-home-see-all.png) | ![Apps: unified catalog with category FilterChips and 16:9 banner cards](docs/screenshots/7-apps.png) |
+| **Apps (filtered category)** | **Charts** |
+| ![Apps filtered to Video & players](docs/screenshots/8-apps-filtered.png) | ![Charts with Material 3 list items, working status and detail panel](docs/screenshots/2-leaderboard.png) |
+| **Search** | **App page (with Trust check)** |
+| ![Search with popular searches and categories](docs/screenshots/10-search.png) | ![App page with hero card, screenshots, working reports and trust check](docs/screenshots/3-app-page.png) |
+| **My apps** | **Enter code** |
+| ![My apps showing installed apps and update status](docs/screenshots/11-my-apps.png) | ![Number pad for entering a short code](docs/screenshots/4-enter-code.png) |
 | **Post an app** | **Settings** |
-| ![Post an app: scan the QR code or type the 6-digit code on your phone](docs/screenshots/5-post-an-app.png) | ![Settings: updates, install permission and reset](docs/screenshots/6-settings.png) |
-| ![Categories: video, music, games and more](docs/screenshots/7-categories.png) | ![One category: the Games apps](docs/screenshots/8-category-games.png) |
+| ![Post an app: scan the QR code or type the 6-digit code on your phone](docs/screenshots/5-post-an-app.png) | ![Settings: updates, native Switch and FilterChip language selector](docs/screenshots/6-settings.png) |
 
-<sub>Taken on the Android TV emulator against the local stack. Like counts and "working"
-reports are demo data; the apps, icons, versions and permissions are real.</sub>
+<sub>Taken on the `Television_1080p` Android TV AVD (`app.freesail.tv.m3`, FreeSail 0.8.4 with Material 3 Expressive redesign).</sub>
 
 ## What works today
 
-**TV app** (`tv-app/`, Kotlin + Compose for TV, Android 6.0+)
-- Home (top app plus a "Most liked" row), Charts (this week / this month / all time / rising),
-  Browse, Enter code (on-screen keypad or the remote's number keys), My apps.
+**TV app** (`tv-app/`, Kotlin + Compose for TV + Material 3 Expressive 1.5, Android 7.0+)
+- Home (full-bleed immersive featured carousel, "Most liked" & category banner rows, end-of-row
+  "See all" cards), Apps (unified catalog with category `FilterChip`s), Charts (this week / this
+  month / all time / rising), Search (accent-insensitive server-backed search), Enter code
+  (on-screen keypad or the remote's number keys), My apps.
 - App page with a trust check: malware scan status, signer, sensitive permissions in plain language,
   and where the file comes from (for a tracked app, the source's kind and domain only).
 - "Is it working?" reports from other people's TVs, with short notes written on a phone, likes, and
@@ -113,10 +119,33 @@ cd tv-app && ./gradlew :app:testDebugUnitTest      # hash checks, update rules, 
 The tests focus on the logic that protects users: short-code generation, the content filter,
 duplicate and signature checks, and hash verification.
 
-## Design
+## Design philosophy
 
-Dark glass look on `#0B0D11` with accent `#3D9BFF`. Green `#2BD67B` and red `#F2555A` are used
-only for working and broken status. Headings and numbers use Space Grotesk; body text uses Inter.
+This fork brings **Material 3 Expressive** engineering and a Play-Store-like browsing experience
+to FreeSail while preserving the app's identity, logo, colors, and functionality:
+
+- **Tonal surface hierarchy, not glass or resting outlines.** Background `#0B0D11` steps through
+  opaque tonal containers (`#11161F` → `#161C27` → `#1E2634` → `#273142`) so cards, chips, and
+  lists separate cleanly at 10-foot TV viewing distance without noisy grey borders.
+- **Brand identity & semantic color restraint.** FreeSail's `#3D9BFF` accent, Space Grotesk
+  headings/numbers, and Inter body text stay consistent everywhere. Green (`#2BD67B`) and red
+  (`#F2555A`) are reserved strictly for app working/broken report status.
+- **Native M3 & TV Compose components.** Built on TV Material 3 `TabRow`, `Carousel`, `ListItem`,
+  `FilterChip`, `Switch`, `Button`, and `IconButton`, paired with the official stable **Material 3
+  Expressive 1.5** `LinearWavyProgressIndicator` (thick 6dp-scaled wavy progress bars for downloads
+  and update checks) and `ContainedLoadingIndicator` (centered during page loads).
+- **Consolidated, content-first navigation.** Four text-only tabs (**Home**, **Apps**, **Charts**,
+  **My apps**) live in the center pill `TabRow` with quick actions (**Search**, **Code**,
+  **Settings**, **Post**) on the right. *Browse* and *Categories* are merged into **Apps** with
+  category `FilterChip`s, and app grids use 16:9 `AppBannerCard`s with title and metadata below.
+- **Predictable D-pad focus & motion.** Every row, grid, and tab bar uses `focusRestorer()` so
+  moving between rows returns to the last selected item (or the first). Switching tabs glides with
+  spring pill indicators and directional horizontal swipe transitions. Back always steps cleanly:
+  content → `TabRow` → **Home** tab → exit. The spotlight carousel uses a custom
+  `BringIntoViewSpec` so focusing **Install** keeps the hero framed until you move down to cards.
+- **Responsive TV sizing.** Layout sizes, typography, and focus borders scale dynamically to the
+  real screen via upstream's `Sizing` tokens (`px`, `fs`, `Hairline`, `FocusBorder`).
+
 Screen designs are in [`docs/designs`](docs/designs) and brand assets in [`docs/brand`](docs/brand).
 
 ## Releasing a new version
