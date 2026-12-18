@@ -75,9 +75,15 @@ data class AppDetail(
     val workingPct: Double? = null,
     val packageName: String,
     val certSha256: String,
+    /** apk_url, github or upload: how it was posted. */
+    val sourceType: String = "",
     @SerialName("latest") val latest: Version? = null,
     @SerialName("modified_of") val modifiedOf: OriginalRef? = null,
 )
+
+/** Where a tracked app's new versions come from (app_source): kind and domain only. */
+@Serializable
+data class SourceInfo(val kind: String, val domain: String)
 
 @Serializable
 data class Report(

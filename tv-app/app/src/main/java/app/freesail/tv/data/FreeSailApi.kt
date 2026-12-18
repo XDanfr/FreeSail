@@ -173,6 +173,10 @@ class FreeSailApi(context: Context) {
     suspend fun recentReports(appId: String): List<Report> =
         rpc("recent_reports", buildJsonObject { put("p_app_id", appId); put("p_limit", 8) }.toString())
 
+    /** The tracked source of a public app, if it has one (for the trust card). */
+    suspend fun appSource(appId: String): SourceInfo? =
+        rpc<List<SourceInfo>>("app_source", buildJsonObject { put("p_app_id", appId) }.toString()).firstOrNull()
+
     /** Every app the server shows to this TV (RLS already hides 18+ and non-live). */
     suspend fun allApps(): List<AppSummary> = json.decodeFromString(
         call("/rest/v1/apps?select=id,short_code,name,description,developer_name,icon_url,cover_url,like_count,working_pct,package_name,cert_sha256,tags,latest:versions!apps_latest_version_fk(version_code)&status=eq.live&order=name"),

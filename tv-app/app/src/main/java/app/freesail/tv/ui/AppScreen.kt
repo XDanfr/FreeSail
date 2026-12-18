@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -46,7 +47,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,13 +64,23 @@ import app.freesail.tv.Services
 import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.MyReport
 import app.freesail.tv.data.Report
+import app.freesail.tv.data.SourceInfo
+import app.freesail.tv.data.Version
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.Progress
 import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.install.listingCert
+import app.freesail.tv.util.Tone
+import app.freesail.tv.util.TrustLine
 import app.freesail.tv.util.ageLabel
+import app.freesail.tv.util.ageOf
+import app.freesail.tv.util.joinNames
+import app.freesail.tv.util.permissionFacts
+import app.freesail.tv.util.scanLine
+import app.freesail.tv.util.signerLine
+import app.freesail.tv.util.sourceLine
 import app.freesail.tv.util.androidVersionName
 import app.freesail.tv.util.formatCount
 import app.freesail.tv.util.formatSize
@@ -76,6 +92,8 @@ import kotlinx.coroutines.launch
 class AppVm(app: Application) : AndroidViewModel(app) {
     var detail by mutableStateOf<AppDetail?>(null); private set
     var reports by mutableStateOf<List<Report>>(emptyList()); private set
+    /** The tracked source (kind and domain), when FreeSail follows one. */
+    var source by mutableStateOf<SourceInfo?>(null); private set
     var liked by mutableStateOf(false); private set
     var state by mutableStateOf<InstallState>(InstallState.NotInstalled); private set
     /** The download and install run in [Services.installs], so they carry on after Back; this page just shows them. */
@@ -97,6 +115,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     Services.installs.restoreFailure(d.packageName)
                     detail = d
                     reports = runCatching { Services.api.recentReports(id) }.getOrDefault(emptyList())
+                    // Servers without app_source yet: the card falls back to the link's domain.
+                    source = runCatching { Services.api.appSource(id) }.getOrNull()
                     liked = runCatching { Services.api.isLiked(id) }.getOrDefault(false)
                     mine = d.latest?.let { v -> runCatching { Services.api.myReport(v.id) }.getOrNull() }
                 }
@@ -189,6 +209,7 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
         Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 32.px), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             Card { Screenshots(d) }
             Card { Working(vm, d) }
+            Card { Trust(vm, d) }
         }
     }
 }
@@ -199,9 +220,14 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
         Modifier.fillMaxWidth().heightIn(min = 320.px).glass(RoundedCornerShape(28.px), FsColors.GlassHero, FsColors.HeroBorder)
             .padding(horizontal = 34.px, vertical = 28.px),
     ) {
-        // Big tilted icon bleeding off the top-right corner (clipped by the card).
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (34 + 50).px, y = (-28 - 60).px).rotate(-10f)) {
-            AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px)
+        // Big tilted icon bleeding off the top-right corner (clipped by the card). Like the
+        // design's position: absolute, it doesn't size the card: matchParentSize leaves the
+        // height to the text, so the cards below keep their room (the trust check needs it).
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, unbounded = true)
+                    .offset(x = (34 + 50).px, y = (-28 - 60).px).rotate(-10f),
+            ) { AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px) }
         }
         Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
             GlassSurface(onBack, shape = RoundedCornerShape(50), container = Color.Transparent, border = Color.Transparent) {
@@ -376,3 +402,63 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
         }
     } else Text(t(R.string.install_to_report), style = inter(13, color = FsColors.TextFaint))
 }
+
+/**
+ * Trust check (docs/designs/3-app-page.html, roadmap PR 8): the scan and the
+ * signer, what the app can access, where the file comes from, and the version.
+ */
+@Composable
+private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
+    CardTitle(t(R.string.trust_check))
+    val v = d.latest
+    if (v == null) {
+        Text(t(R.string.trust_scan_none), style = inter(14, color = FsColors.TextFaint))
+        return
+    }
+    val scan = scanLine(v.scanStatus)
+    val signer = signerLine(vm.state, d.certSha256)
+    // The middle lines fill the card and give way (clipped) first, so the version line always shows at the bottom.
+    Column(Modifier.weight(1f).clipToBounds(), verticalArrangement = Arrangement.spacedBy(8.px)) {
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+            withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextFaint)) { append(" · " + signer.str()) }
+        },
+        style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Text(versionFooter(v), style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+private fun TrustLine.str(): String = t(text, *args.toTypedArray())
+
+// Green only for a clean scan, as in the design; a few objections in the accent, flagged in red.
+private fun toneColor(tone: Tone) = when (tone) {
+    Tone.Good -> FsColors.Working
+    Tone.Warn -> FsColors.Accent
+    Tone.Bad -> FsColors.Broken
+    Tone.Neutral -> FsColors.TextDim
+}
+
+/**
+ * "Uses the internet. No access to your files, microphone, camera or location.", or, when the
+ * app has sensitive access, just that: "Can access the microphone and your contacts." (three
+ * names, or two and "and 2 more", so it fits the card in every language).
+ */
+private fun permissionText(raw: List<String>): String {
+    val f = permissionFacts(raw)
+    if (f.sensitive.isEmpty()) return (if (f.internet) t(R.string.perm_internet) + " " else "") + t(R.string.perm_no_sensitive)
+    val names = joinNames(f.sensitive.map { t(it) }, { a, b -> t(R.string.list_and, a, b) }, { a, n -> t(R.string.list_more, a, n) }, max = 2)
+    return t(R.string.perm_can_access, names)
+}
+
+/** "v29.4 · Android 5.0+ · updated 3d ago". */
+private fun versionFooter(v: Version): String = listOfNotNull(
+    v.versionName?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.startsWith("v", ignoreCase = true)) it else "v$it" },
+    v.minSdk?.let { t(R.string.trust_min_android, androidVersionName(it)) },
+    v.createdAt?.let { iso ->
+        ageOf(iso)?.let { a -> if (a.unit == R.string.age_now) t(R.string.trust_updated_now) else t(R.string.trust_updated, t(a.unit, a.n)) }
+    },
+).joinToString(" · ")

@@ -230,7 +230,7 @@ select results_eq(
      where p.pronamespace = 'public'::regnamespace
        and has_function_privilege('anon', p.oid, 'execute')
      order by 1 $$,
-  array['is_moderator', 'is_pattern_code', 'is_public_app', 'is_reserved_code',
+  array['app_source', 'is_moderator', 'is_pattern_code', 'is_public_app', 'is_reserved_code',
         'leaderboard', 'lookup_code', 'normalize_name', 'recent_reports', 'top_sharers'],
   'anon can execute exactly the public read functions'
 );
@@ -239,7 +239,7 @@ select results_eq(
      where p.pronamespace = 'public'::regnamespace
        and has_function_privilege('authenticated', p.oid, 'execute')
      order by 1 $$,
-  array['approve_post', 'claim_referral', 'hide_note', 'is_moderator', 'is_pattern_code', 'is_public_app', 'is_reserved_code',
+  array['app_source', 'approve_post', 'claim_referral', 'hide_note', 'is_moderator', 'is_pattern_code', 'is_public_app', 'is_reserved_code',
         'leaderboard', 'lookup_code', 'normalize_name', 'post_pairing_status', 'recent_reports', 'record_share',
         'reject_post', 'remove_app', 'report_source_changed', 'start_note_pairing', 'start_post_pairing', 'top_sharers'],
   'signed-in users can additionally call only moderation (role checked inside), sharing, pairing and recheck functions'

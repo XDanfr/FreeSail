@@ -57,7 +57,8 @@ reports are demo data; the apps, icons, versions and permissions are real.</sub>
 **TV app** (`tv-app/`, Kotlin + Compose for TV, Android 6.0+)
 - Home (top app plus a "Most liked" row), Charts (this week / this month / all time / rising),
   Browse, Enter code (on-screen keypad or the remote's number keys), My apps.
-- App page with a trust check: malware scan status, signer, and permissions in plain language.
+- App page with a trust check: malware scan status, signer, sensitive permissions in plain language,
+  and where the file comes from (for a tracked app, the source's kind and domain only).
 - "Is it working?" reports from other people's TVs, with short notes written on a phone, likes, and
   one-press install. Every screenshot, with a full-screen viewer.
 - Safe installs: the APK is downloaded and its SHA-256 must match the listing (otherwise it's
