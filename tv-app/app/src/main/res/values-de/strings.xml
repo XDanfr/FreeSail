@@ -8,6 +8,7 @@
     <string name="install">Installieren</string>
     <string name="like">Gefällt mir</string>
     <string name="liked">Gefällt dir</string>
+    <string name="like_slow_down">Langsamer: Gerade waren es zu viele Likes. Versuch es später noch einmal.</string>
     <string name="details">Details</string>
     <string name="likes_this_week">Likes diese Woche</string>
     <string name="most_liked_week">Diese Woche am beliebtesten</string>

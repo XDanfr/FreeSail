@@ -8,6 +8,7 @@
     <string name="install">Installer</string>
     <string name="like">J\'aime</string>
     <string name="liked">Aimé</string>
+    <string name="like_slow_down">Doucement : trop de mentions J\'aime d\'un coup. Réessayez plus tard.</string>
     <string name="details">Détails</string>
     <string name="likes_this_week">j\'aime cette semaine</string>
     <string name="most_liked_week">Les plus aimées cette semaine</string>

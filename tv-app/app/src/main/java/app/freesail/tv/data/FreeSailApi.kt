@@ -32,6 +32,13 @@ import javax.net.ssl.SSLHandshakeException
 
 class ApiException(message: String) : Exception(message)
 
+/** The server refused a like: too many too fast, the same app again and again, or a new account's cap (roadmap PR 11). */
+class LikeLimitedException : Exception("like_limited")
+
+/** Whether a server error is one of the like limits (like_rate_limited, like_churn, like_new_account_limit). */
+fun isLikeLimit(message: String?): Boolean =
+    message != null && Regex("\\blike_(rate_limited|churn|new_account_limit)\\b").containsMatchIn(message)
+
 /**
  * Should a failed install record be sent again? Only when the request
  * certainly never reached the server (no connection, no DNS, TLS handshake
@@ -197,8 +204,12 @@ class FreeSailApi(context: Context) {
     suspend fun setLiked(appId: String, liked: Boolean) {
         val me = session().userId
         if (liked) {
-            call("/rest/v1/likes", "POST", buildJsonObject { put("user_id", me); put("app_id", appId) }.toString(),
-                signedIn = true, prefer = "resolution=ignore-duplicates")
+            try {
+                call("/rest/v1/likes", "POST", buildJsonObject { put("user_id", me); put("app_id", appId) }.toString(),
+                    signedIn = true, prefer = "resolution=ignore-duplicates")
+            } catch (e: ApiException) {
+                throw if (isLikeLimit(e.message)) LikeLimitedException() else e
+            }
         } else {
             call("/rest/v1/likes?app_id=eq.$appId&user_id=eq.$me", "DELETE", signedIn = true)
         }

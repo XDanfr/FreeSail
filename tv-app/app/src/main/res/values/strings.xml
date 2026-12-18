@@ -9,6 +9,7 @@
     <string name="install">Install</string>
     <string name="like">Like</string>
     <string name="liked">Liked</string>
+    <string name="like_slow_down">Slow down: too many likes just now. Try again later.</string>
     <string name="details">Details</string>
     <string name="likes_this_week">likes this week</string>
     <string name="most_liked_week">Most liked this week</string>

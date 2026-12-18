@@ -161,7 +161,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 liked = !liked
                 val change = if (liked) 1 else -1
                 page.update { it.copy(likeCount = it.likeCount + change) }
-            }
+            }.onFailure(::likeFailed)
         }
     }
 

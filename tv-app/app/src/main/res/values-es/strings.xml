@@ -8,6 +8,7 @@
     <string name="install">Instalar</string>
     <string name="like">Me gusta</string>
     <string name="liked">Te gusta</string>
+    <string name="like_slow_down">Más despacio: demasiados me gusta seguidos. Vuelve a intentarlo más tarde.</string>
     <string name="details">Detalles</string>
     <string name="likes_this_week">me gusta esta semana</string>
     <string name="most_liked_week">Con más me gusta esta semana</string>

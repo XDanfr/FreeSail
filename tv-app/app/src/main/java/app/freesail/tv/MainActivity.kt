@@ -55,12 +55,19 @@ object Services {
     lateinit var updates: app.freesail.tv.update.SelfUpdater
     /** App installs and their results, for the whole process. */
     lateinit var installs: InstallCoordinator
+    private lateinit var app: Application
+
+    fun init(app: Application) { this.app = app }
+
+    /** A short message at the bottom of the screen (e.g. a refused like). */
+    fun notify(text: String) = android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
 }
 
 class FreeSailApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         app.freesail.tv.util.Lang.init(this)
+        Services.init(this)
         app.freesail.tv.install.PackageChanges.watch(this)
         Services.api = FreeSailApi(this)
         val pending = PendingInstalls(pendingInstallsStore(this))
