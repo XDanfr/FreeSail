@@ -11,6 +11,10 @@ import app.freesail.tv.ui.Sizing
 import app.freesail.tv.ui.components.ButtonKind
 import app.freesail.tv.ui.components.buttonStyle
 import app.freesail.tv.ui.theme.FsMotion
+import app.freesail.tv.ui.theme.REVEAL_END_MS
+import app.freesail.tv.ui.theme.revealFraction
+import app.freesail.tv.ui.components.SHIMMER_BAND
+import app.freesail.tv.ui.components.shimmerStart
 import app.freesail.tv.ui.theme.FsRadius
 import app.freesail.tv.ui.theme.FsRoles
 import app.freesail.tv.ui.theme.FsSpace
@@ -146,5 +150,41 @@ class DesignTokensTest {
     @Test fun aToggleLooksPrimaryWhenOn() {
         assertEquals(buttonStyle(ButtonKind.Primary), buttonStyle(ButtonKind.Toggle, selected = true))
         assertEquals(buttonStyle(ButtonKind.Tonal), buttonStyle(ButtonKind.Toggle, selected = false))
+    }
+
+    // ------------------------------------------------------------ Reveal and shimmer (item 18)
+
+    @Test fun itemsAppearOneAfterTheOther() {
+        val m = FsMotion.Standard
+        assertEquals(0f, m.revealFraction(0f, 0), 0f)
+        assertEquals(0f, m.revealFraction(FsMotion.STAGGER_MS.toFloat(), 1), 0f) // its turn has just come
+        assertTrue(m.revealFraction(100f, 0) > m.revealFraction(100f, 1))
+        assertEquals(1f, m.revealFraction(FsMotion.MEDIUM_MS.toFloat(), 0), 0.001f)
+    }
+
+    @Test fun everythingHasAppearedWhenTheClockStops() {
+        for (i in listOf(0, 1, FsMotion.STAGGER_CAP, 500)) {
+            assertEquals(1f, FsMotion.Standard.revealFraction(REVEAL_END_MS.toFloat(), i), 0.001f)
+        }
+    }
+
+    @Test fun reducedMotionShowsItemsAtOnce() = assertEquals(1f, FsMotion.Reduced.revealFraction(0f, 8), 0f)
+
+    @Test fun theWaveCrossesTheWholeScreenThenRests() {
+        assertTrue(shimmerStart(0f) + SHIMMER_BAND <= 0.001f) // not in view yet
+        assertEquals(1f, shimmerStart(0.75f), 0.001f) // gone on the right
+        assertEquals(1f, shimmerStart(1f), 0.001f)
+    }
+
+    /**
+     * Every focusable thing is an FsSurface or built on it, so focus and presses feel the
+     * same everywhere. The exceptions are full-screen players and the search field.
+     */
+    @Test fun screensUseTheSharedFocusBehaviour() {
+        val own = setOf("Interaction.kt", "IntroVideo.kt", "ScreenshotViewer.kt", "SearchScreen.kt")
+        val custom = Regex("""\.focusable\(|\.clickable\b|tv\.material3\.(Surface|Button|Card|ClickableSurfaceDefaults)\b""")
+        val found = java.io.File("src/main/java/app/freesail/tv").walk()
+            .filter { it.extension == "kt" && it.name !in own && custom.containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals(emptyList<String>(), found)
     }
 }

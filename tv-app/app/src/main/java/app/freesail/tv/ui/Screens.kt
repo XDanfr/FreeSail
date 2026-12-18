@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -39,15 +36,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import app.freesail.tv.Services
-import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.AppSummary
-import app.freesail.tv.data.LeaderRow
-import app.freesail.tv.data.Period
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
@@ -56,6 +49,13 @@ import app.freesail.tv.util.Loader
 import kotlinx.coroutines.launch
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.components.CardColors
+import app.freesail.tv.ui.components.FsRow
+import app.freesail.tv.ui.components.FsSurface
+import app.freesail.tv.ui.components.buttonStyle
+import app.freesail.tv.ui.theme.FsRadius
+import app.freesail.tv.ui.theme.FsRoles
+import app.freesail.tv.ui.theme.fsReveal
 
 // =============================================================== My apps
 
@@ -93,20 +93,18 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
         return
     }
     LazyColumn(contentPadding = PaddingValues(vertical = 16.px), verticalArrangement = Arrangement.spacedBy(16.px)) {
-        items(installed, key = { it.first.id }) { (a, state) ->
-            GlassSurface({ onOpenApp(a.id) }, Modifier.fillMaxWidth().returnFocusTarget(a.id)) {
-                Row(Modifier.padding(27.px), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(27.px)) {
-                    AppIcon(a.iconUrl, a.name, 69.px)
-                    Text(a.name, style = FsType.Label, modifier = Modifier.weight(1f))
-                    Text(
-                        when (state) {
-                            InstallState.SignedDifferently -> t(R.string.installed_other)
-                            InstallState.UpdateAvailable -> t(R.string.update_available)
-                            else -> t(R.string.installed)
-                        },
-                        style = if (state == InstallState.UpdateAvailable) FsType.Label.copy(color = FsColors.Accent) else FsType.Small,
-                    )
-                }
+        itemsIndexed(installed, key = { _, it -> it.first.id }) { i, (a, state) ->
+            FsRow({ onOpenApp(a.id) }, Modifier.fsReveal(i).returnFocusTarget(a.id), radius = FsRadius.CARD, padding = PaddingValues(27.px), gap = 27.px) {
+                AppIcon(a.iconUrl, a.name, 69.px)
+                Text(a.name, style = FsType.Label, modifier = Modifier.weight(1f))
+                Text(
+                    when (state) {
+                        InstallState.SignedDifferently -> t(R.string.installed_other)
+                        InstallState.UpdateAvailable -> t(R.string.update_available)
+                        else -> t(R.string.installed)
+                    },
+                    style = if (state == InstallState.UpdateAvailable) FsType.Label.copy(color = FsColors.Accent) else FsType.Small,
+                )
             }
         }
     }
@@ -171,15 +169,18 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(19.px)) {
                 rowKeys.forEachIndexed { c, k ->
                     val primary = k == GO
-                    GlassSurface(
+                    // Go lights up as a primary button once the code is long enough.
+                    val look = if (primary && entry.canSubmit) buttonStyle(ButtonKind.Primary) else null
+                    FsSurface(
                         onClick = {
                             message = null
                             when (k) { "⌫" -> entry = entry.backspace(); GO -> submit(); else -> entry = entry.press(k[0]) }
                         },
                         modifier = Modifier.size(101.px, 61.px).then(if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier),
-                        shape = RoundedCornerShape(27.px),
-                        container = if (primary && entry.canSubmit) FsColors.Accent else FsColors.Glass,
-                    ) { Text(if (primary && busy) "…" else if (primary) t(R.string.go) else k, style = FsType.Title, modifier = Modifier.align(Alignment.Center)) }
+                        colors = look?.colors ?: CardColors, radius = 27, growCorners = false, contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (primary && busy) "…" else if (primary) t(R.string.go) else k, style = FsType.Title.copy(color = look?.text ?: FsRoles.onSurface))
+                    }
                 }
             }
         }

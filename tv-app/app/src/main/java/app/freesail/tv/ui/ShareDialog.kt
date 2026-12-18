@@ -34,6 +34,7 @@ import app.freesail.tv.Services
 import app.freesail.tv.util.shareLink
 import kotlinx.coroutines.delay
 import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.theme.FsShapes
 
 /**
  * "Share" on the TV (SPEC §4.9): a QR code to the app's share page, so the
@@ -62,7 +63,7 @@ fun ShareDialog(code: String, appName: String, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(40.px),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(300.px).clip(RoundedCornerShape(22.px)).background(Color.White).padding(20.px)) {
+                Box(Modifier.size(300.px).clip(FsShapes.Card).background(Color.White).padding(20.px)) {
                     // Wait for the referral code so the QR doesn't change under the camera.
                     if (ready) QrCodeImage(link, Modifier.fillMaxSize())
                 }

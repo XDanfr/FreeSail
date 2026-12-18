@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,7 +87,12 @@ import app.freesail.tv.util.resolveStorageUrl
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import app.freesail.tv.ui.components.FsButton
+import app.freesail.tv.ui.components.FsLink
+import app.freesail.tv.ui.components.FsSurface
+import app.freesail.tv.ui.components.SurfaceColors
+import app.freesail.tv.ui.theme.FsRadius
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.theme.FsShapes
 
 /** The app is gone (removed, hidden, or never existed): not worth a Try again. */
 private class AppUnavailable : Exception()
@@ -232,7 +236,7 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
 @Composable
 private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> Unit, onInstall: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 320.px).glass(RoundedCornerShape(28.px), FsColors.GlassHero, FsColors.HeroBorder)
+        Modifier.fillMaxWidth().heightIn(min = 320.px).glass(FsShapes.Large, FsColors.GlassHero, FsColors.HeroBorder)
             .padding(horizontal = 34.px, vertical = 28.px),
     ) {
         // Big tilted icon bleeding off the top-right corner (clipped by the card). Like the
@@ -245,9 +249,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             ) { AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px) }
         }
         Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            GlassSurface(onBack, shape = RoundedCornerShape(50), container = Color.Transparent, border = Color.Transparent) {
-                Text(t(R.string.back_link), style = inter(14, color = FsColors.TextDim), modifier = Modifier.padding(horizontal = 8.px, vertical = 2.px))
-            }
+            FsLink(t(R.string.back_link), onBack, padH = 8, padV = 2)
             val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
             if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1)
             // Long names step down in size so they fit on one line (the hero card is only as tall as it needs to be).
@@ -322,7 +324,7 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.weight(1f).fillMaxHeight().glass(RoundedCornerShape(22.px)).padding(20.px),
+        Modifier.weight(1f).fillMaxHeight().glass(FsShapes.Card).padding(20.px),
         verticalArrangement = Arrangement.spacedBy(12.px), content = content,
     )
 }
@@ -344,7 +346,7 @@ private fun ColumnScope.Screenshots(d: AppDetail) {
         if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = inter(13, color = FsColors.TextFaint))
     }
     if (shots.isEmpty()) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.px)).background(Color(0xFF12151B)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(FsShapes.Button).background(Color(0xFF12151B)), contentAlignment = Alignment.Center) {
             Text(t(R.string.no_screenshots), style = inter(13, color = FsColors.TextFaint))
         }
         return
@@ -356,14 +358,16 @@ private fun ColumnScope.Screenshots(d: AppDetail) {
         contentPadding = PaddingValues(vertical = 6.px, horizontal = 4.px),
     ) {
         itemsIndexed(shots) { i, url ->
-            GlassSurface(
+            FsSurface(
                 { viewing = i },
                 Modifier.fillParentMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                     .onFocusChanged { if (it.isFocused) focused = i },
-                shape = RoundedCornerShape(14.px), container = Color(0xFF12151B), focusedScale = 1.03f,
+                colors = SurfaceColors(Color(0xFF12151B), Color(0xFF12151B), FsColors.GlassBorder),
+                // The picture fills the tile: its corners stay put and the edge goes on top of it.
+                radius = FsRadius.BUTTON, growCorners = false, focusedScale = 1.03f, edgeOnTop = true,
             ) {
                 AsyncImage(resolveStorageUrl(url, BuildConfig.SUPABASE_URL), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.px)))
+                    modifier = Modifier.fillMaxSize().clip(FsShapes.Button))
             }
         }
     }

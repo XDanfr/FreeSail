@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +38,7 @@ import app.freesail.tv.install.UnknownSources
 import kotlinx.coroutines.delay
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.theme.FsShapes
 
 /** Has this TV seen the welcome screen? ("Reset app data" clears it, like everything else.) */
 object Welcome {
@@ -71,7 +71,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.px)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.px)) {
-                Image(painterResource(R.drawable.fs_sails), null, Modifier.size(48.px).clip(RoundedCornerShape(12.px)).background(Color.Black))
+                Image(painterResource(R.drawable.fs_sails), null, Modifier.size(48.px).clip(FsShapes.Small).background(Color.Black))
                 Text("FreeSail", style = grotesk(26, 700))
             }
             Text(t(R.string.tagline), style = grotesk(46, 700, tracking = -0.02f, lineHeight = 1.08f))
@@ -87,7 +87,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
         }
 
         Column(
-            Modifier.width(500.px).glass(RoundedCornerShape(28.px), FsColors.GlassHero, FsColors.HeroBorder).padding(36.px),
+            Modifier.width(500.px).glass(FsShapes.Large, FsColors.GlassHero, FsColors.HeroBorder).padding(36.px),
             verticalArrangement = Arrangement.spacedBy(18.px),
         ) {
             Text(t(R.string.one_setting).uppercase(Lang.locale), style = inter(13, 600, FsColors.Accent))

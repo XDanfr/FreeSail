@@ -11,18 +11,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -74,7 +67,10 @@ import androidx.compose.foundation.focusable
 import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.components.AppGrid
 import app.freesail.tv.ui.components.ChipRow
+import app.freesail.tv.ui.components.FsCard
+import app.freesail.tv.ui.theme.FsReveal
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.FsChip
 import app.freesail.tv.util.Category
@@ -82,6 +78,7 @@ import app.freesail.tv.util.SearchModel
 import app.freesail.tv.util.SearchQuery
 import app.freesail.tv.util.SearchState
 import app.freesail.tv.util.t
+import app.freesail.tv.ui.theme.FsShapes
 
 // =============================================================== Search (roadmap 0.10 item 16)
 
@@ -112,19 +109,21 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
             SearchField(m.query, onChange = m::onQueryChange, onSearch = { m.submit() }, modifier = Modifier.weight(1f))
             VoiceButton(onResult = { m.submit(it) })
         }
-        when (val s = m.state) {
-            SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
-            SearchState.Loading -> TileGridSkeleton(rows = 2)
-            is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
-            is SearchState.Failed -> Column(
-                Modifier.fillMaxWidth().padding(top = 64.px),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
-            ) {
-                // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
-                Text(s.message, style = FsType.Body, maxLines = 3)
-                FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
+        FsReveal(loading = m.state is SearchState.Loading) {
+            when (val s = m.state) {
+                SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
+                SearchState.Loading -> TileGridSkeleton(rows = 2)
+                is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
+                is SearchState.Failed -> Column(
+                    Modifier.fillMaxWidth().padding(top = 64.px),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
+                ) {
+                    // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
+                    Text(s.message, style = FsType.Body, maxLines = 3)
+                    FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
+                }
+                is SearchState.Results -> AppGrid(s.apps, rememberLazyGridState(), onOpenApp, onEnd = m::loadMore)
             }
-            is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
         }
     }
 }
@@ -174,7 +173,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
     }
 
     val active = pillFocused || editing
-    val shape = RoundedCornerShape(50)
+    val shape = FsShapes.Pill
     Row(
         modifier.height(56.px).glass(shape, if (active) FsColors.GlassFocused else FsColors.Control)
             .border(FocusBorder, if (active) FsColors.Accent else Color.Transparent, shape)
@@ -226,10 +225,10 @@ private fun VoiceButton(onResult: (String) -> Unit) {
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onResult)
     }
     if (!available) return
-    GlassSurface({ runCatching { launcher.launch(intent) } }, Modifier.size(56.px).semantics { contentDescription = t(R.string.search_voice) },
-        shape = RoundedCornerShape(50)) {
-        Box(Modifier.size(56.px), contentAlignment = Alignment.Center) { MicIcon(22.px, FsColors.Text) }
-    }
+    FsCard(
+        { runCatching { launcher.launch(intent) } },
+        Modifier.size(56.px).semantics { contentDescription = t(R.string.search_voice) }, pill = true, contentAlignment = Alignment.Center,
+    ) { MicIcon(22.px, FsColors.Text) }
 }
 
 @Composable
@@ -245,20 +244,6 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
         ChipRow {
             Category.entries.forEach { c -> FsChip(t(c.label), selected = false, onClick = { onCategory(c) }) }
         }
-    }
-}
-
-@Composable
-private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: () -> Unit) {
-    val grid = rememberLazyGridState()
-    // Near the end of what's loaded: fetch the next page.
-    LaunchedEffect(grid, s.apps.size) {
-        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .collect { last -> if (last >= s.apps.size - 6) onEnd() }
-    }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
-        horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
-        items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
     }
 }
 
