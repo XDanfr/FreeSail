@@ -2,8 +2,14 @@ package app.freesail.tv.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,7 +17,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,14 +66,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,9 +115,7 @@ import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.yield
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 
 /** Subtle colored ambient glow around focused TV cards (inspired by Aperture FocusGlow). */
 @Composable
@@ -135,83 +141,56 @@ fun Modifier.fsFocusGlow(
 }
 
 /**
- * Material 3 Expressive wavy linear progress indicator.
- * Renders an animated sine-wave active segment for both determinate (`progress != null`)
- * and indeterminate (`progress == null`) progress states.
+ * Official Material 3 Expressive (1.5, stable) wavy linear progress bar with thick 6dp strokes
+ * and full-height wave amplitude for both determinate (`progress != null`) and indeterminate states.
  */
 @Composable
-fun FsWavyProgressIndicator(
+fun FsWavyBar(
     modifier: Modifier = Modifier,
     progress: Float? = null,
-    color: Color = FsColors.Accent,
-    trackColor: Color = FsColors.SurfaceContainerHighest,
-    strokeWidth: Dp = 4.dp,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "wavy")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
-        label = "wavePhase",
-    )
-    val slideFraction by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = FsMotion.Emphasized), RepeatMode.Restart),
-        label = "slideFrac",
-    )
-
-    Canvas(modifier.fillMaxWidth().height(12.dp)) {
-        val strokePx = strokeWidth.toPx()
-        val cy = size.height / 2f
-        val padX = strokePx / 2f
-        val usableWidth = (size.width - strokePx).coerceAtLeast(1f)
-        val amplitudePx = ((size.height - strokePx) * 0.45f).coerceAtMost(3.2.dp.toPx())
-        val wavelengthPx = 20.dp.toPx()
-        val gapPx = 5.dp.toPx()
-
-        fun drawWave(startX: Float, endX: Float) {
-            val len = endX - startX
-            if (len <= 1f) return
-            val path = Path()
-            val step = 2.5f
-            var x = startX
-            var first = true
-            while (true) {
-                val clampedX = x.coerceAtMost(endX)
-                val edgeT = ((clampedX - startX) / 14f).coerceAtMost((endX - clampedX) / 14f).coerceIn(0f, 1f)
-                val angle = (clampedX / wavelengthPx) * (2f * PI).toFloat() - wavePhase
-                val y = cy + sin(angle) * amplitudePx * edgeT
-                if (first) {
-                    path.moveTo(clampedX, y)
-                    first = false
-                } else {
-                    path.lineTo(clampedX, y)
-                }
-                if (clampedX >= endX) break
-                x += step
-            }
-            drawPath(path, color = color, style = Stroke(width = strokePx, cap = StrokeCap.Round))
-        }
-
-        if (progress != null) {
-            val clamped = progress.coerceIn(0f, 1f)
-            val activeEnd = padX + usableWidth * clamped
-            if (clamped > 0.01f) drawWave(padX, activeEnd)
-            val trackStart = if (clamped > 0.01f) (activeEnd + gapPx).coerceAtMost(padX + usableWidth) else padX
-            if (trackStart < padX + usableWidth) {
-                drawLine(trackColor, Offset(trackStart, cy), Offset(padX + usableWidth, cy), strokePx, StrokeCap.Round)
-            }
-        } else {
-            drawLine(trackColor, Offset(padX, cy), Offset(padX + usableWidth, cy), strokePx, StrokeCap.Round)
-            val segW = usableWidth * 0.36f
-            val travel = usableWidth + segW
-            val rawStart = padX - segW + travel * slideFraction
-            val activeStart = rawStart.coerceIn(padX, padX + usableWidth)
-            val activeEnd = (rawStart + segW).coerceIn(padX, padX + usableWidth)
-            if (activeEnd > activeStart + 2f) drawWave(activeStart, activeEnd)
-        }
+    val density = LocalDensity.current
+    val thickStroke = remember(density) {
+        with(density) { Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round) }
     }
+    if (progress != null) {
+        val animated by animateFloatAsState(
+            targetValue = progress.coerceIn(0f, 1f),
+            animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+            label = "wavyProgress",
+        )
+        LinearWavyProgressIndicator(
+            progress = { animated },
+            modifier = modifier.height(14.dp),
+            stroke = thickStroke,
+            trackStroke = thickStroke,
+            amplitude = { p -> if (p > 0.01f && p < 0.99f) 1f else 0f },
+        )
+    } else {
+        LinearWavyProgressIndicator(
+            modifier = modifier.height(14.dp),
+            stroke = thickStroke,
+            trackStroke = thickStroke,
+            amplitude = 1f,
+        )
+    }
+}
+
+/**
+ * Official Material 3 Expressive (1.5, stable) contained morphing loading indicator
+ * used consistently across page loading states.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun FsContainedLoadingIndicator(
+    modifier: Modifier = Modifier,
+    size: Dp = 64.px,
+) {
+    ContainedLoadingIndicator(
+        modifier = modifier.size(size),
+        containerColor = FsColors.PrimaryContainer,
+        indicatorColor = FsColors.OnPrimaryContainer,
+    )
 }
 
 val CardShape = FsShapes.Card
@@ -738,21 +717,32 @@ fun TopBar(
     settingsSelected: Boolean,
     updateReady: Boolean,
     overlay: Boolean = false,
+    onTabRowFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val downTarget = LocalDownTarget.current
+    val downTargets = LocalDownTargets.current
+    val activeScreenKey = LocalScreenKey.current
+    val downTarget = downTargets[activeScreenKey]
+    val upTarget = LocalTopBarFocus.current
     val trackFill = if (overlay) FsColors.Background.copy(alpha = 0.64f) else FsColors.SurfaceContainer
     val inactiveTabFill = if (overlay) FsColors.PrimaryContainer.copy(alpha = 0.90f) else FsColors.PrimaryContainer
     Box(
         modifier
             .fillMaxWidth()
             .height(60.px)
-            .focusProperties { downTarget.value?.let { down = it } },
+            .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
 
         val selectedIdx = current?.ordinal ?: 0
         var focusedTabIndex by remember { mutableIntStateOf(0) }
+        var tabRowHasFocus by remember { mutableStateOf(false) }
+        LaunchedEffect(current) {
+            if (tabRowHasFocus && current != null) {
+                yield()
+                runCatching { upTarget?.requestFocus() }
+            }
+        }
         Box(
             Modifier
                 .align(Alignment.Center)
@@ -761,6 +751,21 @@ fun TopBar(
         ) {
             TabRow(
                 selectedTabIndex = selectedIdx,
+                modifier = Modifier
+                    .onFocusChanged {
+                        tabRowHasFocus = it.hasFocus
+                        onTabRowFocusChanged(it.hasFocus)
+                    }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            val target = downTargets[activeScreenKey]
+                            if (target != null && runCatching { target.requestFocus() }.getOrDefault(false)) {
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                        false
+                    }
+                    .let { m -> if (upTarget != null) m.focusRestorer(upTarget) else m.focusRestorer() },
                 separator = { Spacer(Modifier.width(4.px)) },
                 indicator = { tabPositions, doesTabRowHaveFocus ->
                     val indicatorIdx = if (current != null) selectedIdx else if (doesTabRowHaveFocus) focusedTabIndex else -1
@@ -776,19 +781,18 @@ fun TopBar(
                     }
                 },
             ) {
-                val upTarget = LocalTopBarFocus.current
                 Tab.entries.forEach { tab ->
                     val selected = tab == current
                     Tab(
                         selected = selected,
                         onFocus = {
                             focusedTabIndex = tab.ordinal
-                            if (current != null && current != tab) onSelect(tab)
+                            if (tabRowHasFocus && current != null && current != tab) onSelect(tab)
                         },
                         onClick = { onSelect(tab) },
                         modifier = Modifier
                             .then(if (selected && upTarget != null) Modifier.focusRequester(upTarget) else Modifier)
-                            .focusProperties { downTarget.value?.let { down = it } },
+                            .focusProperties { downTarget?.let { down = it } },
                         colors = TabDefaults.pillIndicatorTabColors(
                             contentColor = FsColors.TextNav,
                             inactiveContentColor = FsColors.TextNav,
@@ -816,7 +820,7 @@ fun TopBar(
             FsButton(
                 text = t(R.string.tab_code),
                 onClick = onCode,
-                modifier = Modifier.focusProperties { downTarget.value?.let { down = it } },
+                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Secondary,
                 selected = codeSelected,
                 compact = true,
@@ -828,7 +832,7 @@ fun TopBar(
             Box {
                 IconButton(
                     onClick = onSettings,
-                    modifier = Modifier.size(44.px).focusProperties { downTarget.value?.let { down = it } },
+                    modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
                     shape = IconButtonDefaults.shape(CircleShape),
                     colors = IconButtonDefaults.colors(
                         containerColor = if (settingsSelected) FsColors.PrimaryContainer else trackFill,
@@ -859,7 +863,7 @@ fun TopBar(
             FsButton(
                 text = t(R.string.nav_post),
                 onClick = onPost,
-                modifier = Modifier.focusProperties { downTarget.value?.let { down = it } },
+                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Primary,
                 selected = postSelected,
                 compact = true,
@@ -905,6 +909,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
     ) {
         TabRow(
             selectedTabIndex = selectedIdx,
+            modifier = Modifier.focusRestorer(),
             separator = { Spacer(Modifier.width(4.px)) },
             indicator = { tabPositions, doesTabRowHaveFocus ->
                 tabPositions.getOrNull(selectedIdx)?.let { pos ->
@@ -970,29 +975,39 @@ fun FsSkeletonBox(modifier: Modifier = Modifier, shape: Shape = FsShapes.Media) 
 @Composable
 fun FsLoadingGrid(columns: Int, count: Int, itemHeight: Dp = 152.px, modifier: Modifier = Modifier) {
     val rows = (count + columns - 1) / columns
-    Column(modifier.fillMaxWidth().padding(horizontal = FsSpacing.FocusSafePadding, vertical = 10.px), verticalArrangement = Arrangement.spacedBy(22.px)) {
-        FsWavyProgressIndicator(Modifier.width(180.px))
-        repeat(rows) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
-                repeat(columns) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
-                        FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = FsShapes.Card)
-                        FsSkeletonBox(Modifier.width(140.px).height(16.px), shape = FsShapes.Small)
-                        FsSkeletonBox(Modifier.width(96.px).height(12.px), shape = FsShapes.Small)
+    Box(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = FsSpacing.FocusSafePadding, vertical = 10.px),
+            verticalArrangement = Arrangement.spacedBy(22.px),
+        ) {
+            repeat(rows) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                    repeat(columns) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
+                            FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = FsShapes.Card)
+                            FsSkeletonBox(Modifier.width(140.px).height(16.px), shape = FsShapes.Small)
+                            FsSkeletonBox(Modifier.width(96.px).height(12.px), shape = FsShapes.Small)
+                        }
                     }
                 }
             }
         }
+        FsContainedLoadingIndicator(Modifier.align(Alignment.Center))
     }
 }
 
 @Composable
 fun FsLoadingList(count: Int, itemHeight: Dp = 76.px, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 4.px, vertical = 8.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
-        FsWavyProgressIndicator(Modifier.width(180.px))
-        repeat(count) {
-            FsSkeletonBox(Modifier.fillMaxWidth().height(itemHeight), shape = FsShapes.Tile)
+    Box(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 4.px, vertical = 8.px),
+            verticalArrangement = Arrangement.spacedBy(12.px),
+        ) {
+            repeat(count) {
+                FsSkeletonBox(Modifier.fillMaxWidth().height(itemHeight), shape = FsShapes.Tile)
+            }
         }
+        FsContainedLoadingIndicator(Modifier.align(Alignment.Center))
     }
 }
 
@@ -1032,7 +1047,8 @@ fun FsDialogShell(
 }
 
 val LocalReturnFocus = staticCompositionLocalOf { mutableStateOf<String?>(null) }
-val LocalDownTarget = staticCompositionLocalOf { mutableStateOf<FocusRequester?>(null) }
+val LocalDownTargets = staticCompositionLocalOf<MutableMap<String, FocusRequester>> { mutableStateMapOf() }
+val LocalScreenKey = staticCompositionLocalOf { "root" }
 val LocalTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 @Composable
@@ -1042,14 +1058,17 @@ fun Modifier.upToTopBar(): Modifier {
 }
 
 @Composable
-fun Modifier.topBarDownTarget(): Modifier {
-    val target = LocalDownTarget.current
-    val requester = remember { FocusRequester() }
-    DisposableEffect(target, requester) {
-        target.value = requester
-        onDispose { if (target.value === requester) target.value = null }
+fun Modifier.topBarDownTarget(existing: FocusRequester? = null): Modifier {
+    val targets = LocalDownTargets.current
+    val key = LocalScreenKey.current
+    val requester = existing ?: remember { FocusRequester() }
+    DisposableEffect(targets, key, requester) {
+        targets[key] = requester
+        onDispose {
+            if (targets[key] === requester) targets.remove(key)
+        }
     }
-    return this.focusRequester(requester)
+    return if (existing != null) this else this.focusRequester(requester)
 }
 
 @Composable

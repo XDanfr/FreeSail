@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -274,7 +275,7 @@ private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
                 FsSkeletonBox(Modifier.size(160.px, 16.px), FsShapes.Pill)
                 FsSkeletonBox(Modifier.size(380.px, 52.px), FsShapes.Media)
                 FsSkeletonBox(Modifier.size(460.px, 36.px), FsShapes.Media)
-                FsWavyProgressIndicator(Modifier.width(240.px))
+                FsContainedLoadingIndicator(size = 52.px)
                 Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                     FsSkeletonBox(Modifier.size(150.px, 44.px), FsShapes.Button)
                     FsSkeletonBox(Modifier.size(110.px, 44.px), FsShapes.Button)
@@ -362,10 +363,11 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     Text(it.message, style = inter(14, 600, FsColors.Warning), maxLines = 2, modifier = Modifier.padding(start = FsSpacing.Xs))
                 }
             }
-            if (vm.progress is Progress.Downloading || vm.progress is Progress.Installing) {
-                FsWavyProgressIndicator(
-                    progress = (vm.progress as? Progress.Downloading)?.fraction,
+            val prog = vm.progress
+            if (prog is Progress.Downloading || prog is Progress.Installing) {
+                FsWavyBar(
                     modifier = Modifier.width(360.px).padding(top = 4.px),
+                    progress = (prog as? Progress.Downloading)?.fraction,
                 )
             }
             if (vm.state == InstallState.SignedDifferently) {
@@ -435,7 +437,7 @@ private fun ColumnScope.Screenshots(d: AppDetail) {
         return
     }
     LazyRow(
-        Modifier.fillMaxWidth().weight(1f),
+        Modifier.fillMaxWidth().weight(1f).focusRestorer(),
         horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
         contentPadding = PaddingValues(vertical = 4.px, horizontal = 6.px),
     ) {

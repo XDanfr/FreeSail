@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme as M3MaterialTheme
+import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Shapes
 import androidx.tv.material3.Typography
@@ -307,7 +309,40 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
         LocalFsSpacing provides FsSpacingTokens(),
         LocalFsMotion provides FsMotionTokens(),
     ) {
-        MaterialTheme(
+        val m3Colors = m3DarkColorScheme(
+            primary = FsColors.Accent,
+            onPrimary = FsColors.OnAccent,
+            primaryContainer = FsColors.PrimaryContainer,
+            onPrimaryContainer = FsColors.OnPrimaryContainer,
+            secondary = FsColors.Secondary,
+            onSecondary = FsColors.OnSecondary,
+            secondaryContainer = FsColors.SurfaceContainerHigh,
+            onSecondaryContainer = FsColors.Text,
+            tertiary = FsColors.Tertiary,
+            onTertiary = FsColors.OnTertiary,
+            tertiaryContainer = FsColors.TertiaryContainer,
+            onTertiaryContainer = FsColors.OnTertiaryContainer,
+            background = FsColors.Background,
+            onBackground = FsColors.Text,
+            surface = FsColors.Background,
+            onSurface = FsColors.Text,
+            surfaceVariant = FsColors.SurfaceContainerHigh,
+            onSurfaceVariant = FsColors.TextDim,
+            surfaceContainerLowest = FsColors.SurfaceContainerLowest,
+            surfaceContainerLow = FsColors.SurfaceContainerLow,
+            surfaceContainer = FsColors.SurfaceContainer,
+            surfaceContainerHigh = FsColors.SurfaceContainerHigh,
+            surfaceContainerHighest = FsColors.SurfaceContainerHighest,
+            outline = FsColors.Outline,
+            outlineVariant = FsColors.OutlineVariant,
+            error = FsColors.Destructive,
+            onError = FsColors.Background,
+            errorContainer = FsColors.DestructiveContainer,
+            onErrorContainer = FsColors.OnDestructiveContainer,
+            scrim = FsColors.Scrim,
+        )
+        M3MaterialTheme(colorScheme = m3Colors) {
+            MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = FsColors.Accent,
                 onPrimary = FsColors.OnAccent,
@@ -344,8 +379,9 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
                 large = FsShapes.Card,
                 extraLarge = FsShapes.Hero,
             ),
-            typography = FsTypography,
-            content = content,
-        )
+                typography = FsTypography,
+                content = content,
+            )
+        }
     }
 }

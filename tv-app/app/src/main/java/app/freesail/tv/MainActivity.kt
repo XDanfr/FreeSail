@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +54,9 @@ import app.freesail.tv.ui.FsSpacing
 import app.freesail.tv.ui.HomeScreen
 import app.freesail.tv.ui.LaunchOverlay
 import app.freesail.tv.ui.LeaderboardScreen
+import app.freesail.tv.ui.LocalDownTargets
 import app.freesail.tv.ui.LocalReturnFocus
+import app.freesail.tv.ui.LocalScreenKey
 import app.freesail.tv.ui.LocalTopBarFocus
 import app.freesail.tv.ui.MyAppsScreen
 import app.freesail.tv.ui.PostScreen
@@ -131,11 +136,20 @@ class MainActivity : ComponentActivity() {
                         val stack = remember { mutableStateListOf<Route>() }
                         val returnFocus = remember { mutableStateOf<String?>(null) }
                         val topBarFocus = remember { FocusRequester() }
+                        var tabRowHasFocus by remember { mutableStateOf(false) }
                         var homeScrolled by remember { mutableStateOf(false) }
                         val open: (String) -> Unit = { returnFocus.value = it; stack.add(Route.App(it)) }
                         val install: (String) -> Unit = { returnFocus.value = it; stack.add(Route.App(it, install = true)) }
                         val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
                         BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+                        BackHandler(enabled = stack.isEmpty() && !tabRowHasFocus) {
+                            runCatching { topBarFocus.requestFocus() }
+                        }
+                        BackHandler(enabled = stack.isEmpty() && tabRowHasFocus && tab != Tab.Home) {
+                            tab = Tab.Home
+                            category = null
+                            homeScrolled = false
+                        }
 
                         val isImmersiveHome = stack.isEmpty() && tab == Tab.Home
                         val screenKey = when (val top = stack.lastOrNull()) {
@@ -149,44 +163,63 @@ class MainActivity : ComponentActivity() {
 
                         val renderContent: @Composable () -> Unit = {
                             AnimatedContent(
-                                targetState = screenKey to stack.lastOrNull(),
+                                targetState = Triple(screenKey, stack.lastOrNull(), tab),
                                 transitionSpec = {
-                                    (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
-                                        scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
-                                        .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
+                                    val initialTop = initialState.second
+                                    val targetTop = targetState.second
+                                    val initialTab = initialState.third
+                                    val targetTab = targetState.third
+                                    if (initialTop == null && targetTop == null && initialTab != targetTab) {
+                                        val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
+                                        (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
+                                            fadeIn(FsMotion.screenEnter()))
+                                            .togetherWith(
+                                                slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
+                                                    fadeOut(FsMotion.screenExit()),
+                                            )
+                                    } else {
+                                        (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
+                                            scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
+                                            .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
+                                    }
                                 },
                                 contentKey = { it.first },
                                 label = "mainContent",
-                            ) { (_, top) ->
-                                when (top) {
-                                    is Route.App -> AppScreen(top.id, top.install, onBack = back, needsSetup = { stack.add(Route.Setup) })
-                                    Route.Code -> EnterCodeScreen(open)
-                                    Route.Setup -> SetupGuideScreen(onDone = { stack.removeAt(stack.lastIndex) })
-                                    Route.Post -> PostScreen()
-                                    Route.Settings -> SettingsScreen()
-                                    null -> when (tab) {
-                                        Tab.Home -> HomeScreen(
-                                            onOpenApp = open,
-                                            onInstall = install,
-                                            onSeeAll = { homeScrolled = false; tab = Tab.Charts },
-                                            onChooseCategory = { category = it; homeScrolled = false; tab = Tab.Apps },
-                                            onScrolledChanged = { homeScrolled = it },
-                                        )
-                                        Tab.Apps -> AppsScreen(open, category, onChoose = { category = it })
-                                        Tab.Charts -> LeaderboardScreen(open, install)
-                                        Tab.MyApps -> MyAppsScreen(
-                                            onOpenApp = open,
-                                            onPopular = { tab = Tab.Charts },
-                                            onEnterCode = { stack.clear(); stack.add(Route.Code) },
-                                        )
+                            ) { (itemKey, top, _) ->
+                                CompositionLocalProvider(LocalScreenKey provides itemKey) {
+                                    when (top) {
+                                        is Route.App -> AppScreen(top.id, top.install, onBack = back, needsSetup = { stack.add(Route.Setup) })
+                                        Route.Code -> EnterCodeScreen(open)
+                                        Route.Setup -> SetupGuideScreen(onDone = { stack.removeAt(stack.lastIndex) })
+                                        Route.Post -> PostScreen()
+                                        Route.Settings -> SettingsScreen()
+                                        null -> when (tab) {
+                                            Tab.Home -> HomeScreen(
+                                                onOpenApp = open,
+                                                onInstall = install,
+                                                onSeeAll = { homeScrolled = false; tab = Tab.Charts },
+                                                onChooseCategory = { category = it; homeScrolled = false; tab = Tab.Apps },
+                                                onScrolledChanged = { homeScrolled = it },
+                                            )
+                                            Tab.Apps -> AppsScreen(open, category, onChoose = { category = it })
+                                            Tab.Charts -> LeaderboardScreen(open, install)
+                                            Tab.MyApps -> MyAppsScreen(
+                                                onOpenApp = open,
+                                                onPopular = { tab = Tab.Charts },
+                                                onEnterCode = { stack.clear(); stack.add(Route.Code) },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        val downTargets = remember { mutableStateMapOf<String, FocusRequester>() }
                         CompositionLocalProvider(
                             LocalReturnFocus provides returnFocus,
                             LocalTopBarFocus provides topBarFocus,
+                            LocalDownTargets provides downTargets,
+                            LocalScreenKey provides screenKey,
                         ) {
                             Box(Modifier.fillMaxSize().background(FsColors.Background)) {
                                 val topInset = if (isImmersiveHome) 0.dp else FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
@@ -231,6 +264,7 @@ class MainActivity : ComponentActivity() {
                                     settingsSelected = stack.lastOrNull() == Route.Settings,
                                     updateReady = Services.updates.highlight,
                                     overlay = isImmersiveHome && !homeScrolled,
+                                    onTabRowFocusChanged = { tabRowHasFocus = it },
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)

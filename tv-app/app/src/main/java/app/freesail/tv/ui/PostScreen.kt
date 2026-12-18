@@ -152,7 +152,7 @@ fun PostScreen() {
                         }
                         phase == "loading" || p == null -> {
                             FsSkeletonBox(Modifier.size(220.px), FsShapes.Tile)
-                            FsWavyProgressIndicator(Modifier.width(180.px))
+                            FsContainedLoadingIndicator(size = 56.px)
                             CardText(t(R.string.getting_code))
                         }
                         s?.postStatus != null && s.postStatus != "draft" -> {

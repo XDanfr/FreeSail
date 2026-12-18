@@ -1,7 +1,6 @@
 package app.freesail.tv.ui
 
 import android.app.Application
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -63,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -155,10 +155,17 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
     val groups = remember(vm.apps) { byCategory(vm.apps) { it.tags } }
     val activeGroup = groups.firstOrNull { it.first.name == chosen }
     val displayed = activeGroup?.second ?: vm.apps
-    BackHandler(enabled = activeGroup != null) { onChoose(null) }
+    val chipRowFocus = remember { FocusRequester() }
+    val firstAppFocus = remember { FocusRequester() }
+    LaunchedEffect(chosen, vm.loaded) {
+        if (chosen != null && vm.loaded) {
+            runCatching { firstAppFocus.requestFocus() }
+        }
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
         LazyRow(
+            modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
             contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
             horizontalArrangement = Arrangement.spacedBy(10.px),
         ) {
@@ -188,11 +195,13 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
         ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
+                modifier = Modifier.focusRestorer(),
                 contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
                 horizontalArrangement = Arrangement.spacedBy(18.px),
                 verticalArrangement = Arrangement.spacedBy(22.px),
             ) {
-                items(displayed, key = { it.id }) { a ->
+                items(displayed.size, key = { displayed[it].id }) { index ->
+                    val a = displayed[index]
                     AppBannerCard(
                         name = a.name,
                         developer = a.developerName,
@@ -200,7 +209,9 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
                         cover = a.coverUrl,
                         likes = a.likeCount,
                         pct = a.workingPct,
-                        modifier = Modifier.returnFocusTarget(a.id),
+                        modifier = Modifier
+                            .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
+                            .returnFocusTarget(a.id),
                         onClick = { onOpenApp(a.id) },
                     )
                 }
@@ -281,6 +292,7 @@ fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnte
         return
     }
     LazyColumn(
+        modifier = Modifier.focusRestorer(),
         contentPadding = PaddingValues(horizontal = 4.px, vertical = 14.px),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
     ) {

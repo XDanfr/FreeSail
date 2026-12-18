@@ -129,7 +129,7 @@ fun SettingsScreen() {
                 }
                 Text(status, style = inter(16, 400, if (u != null) FsColors.Text else FsColors.TextDim, lineHeight = 1.45f))
                 if (up.checking || up.progress != null) {
-                    FsWavyProgressIndicator(progress = up.progress)
+                    FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
                 }
                 installNote?.let { Text(it, style = inter(15, 500, FsColors.Destructive, lineHeight = 1.4f)) }
                 up.message?.takeIf { u != null && installNote == null }?.let {

@@ -36,18 +36,27 @@ import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -142,7 +151,7 @@ class HomeVm : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onOpenApp: (String) -> Unit,
@@ -167,28 +176,58 @@ fun HomeScreen(
 
     val carouselState = rememberCarouselState()
     val listState = rememberLazyListState()
+    val heroActionFocus = remember { FocusRequester() }
+    var carouselBoxFocused by remember { mutableStateOf(false) }
+    var carouselHasFocus by remember { mutableStateOf(false) }
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 36 }
     }
     LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
+    LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex) {
+        if (carouselBoxFocused) {
+            runCatching { heroActionFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(carouselHasFocus) {
+        if (carouselHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.animateScrollToItem(0)
+        }
+    }
     val groups = remember(vm.allApps) { byCategory(vm.allApps) { it.tags } }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(bottom = FsSpacing.Xl),
-        verticalArrangement = Arrangement.spacedBy(22.px),
-    ) {
-        item(key = "hero-carousel") {
-            Carousel(
-                itemCount = vm.featured.size,
-                carouselState = carouselState,
-                autoScrollDurationMillis = 7_500L,
-                contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
-                contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(418.px),
+    val defaultSpec = LocalBringIntoViewSpec.current
+    val heroAwareSpec = remember(defaultSpec) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (carouselHasFocus) 0f else defaultSpec.calculateScrollDistance(offset, size, containerSize)
+        }
+    }
+
+    CompositionLocalProvider(LocalBringIntoViewSpec provides heroAwareSpec) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = FsSpacing.Xl),
+            verticalArrangement = Arrangement.spacedBy(22.px),
+        ) {
+            item(key = "hero-carousel") {
+                Carousel(
+                    itemCount = vm.featured.size,
+                    carouselState = carouselState,
+                    autoScrollDurationMillis = 7_500L,
+                    contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
+                    contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(418.px)
+                        .upToTopBar()
+                        .focusProperties {
+                            onEnter = { heroActionFocus }
+                        }
+                        .onFocusChanged {
+                            carouselBoxFocused = it.isFocused
+                            carouselHasFocus = it.hasFocus
+                        },
                 carouselIndicator = {
                     if (vm.featured.size > 1) {
                         Row(
@@ -216,6 +255,7 @@ fun HomeScreen(
                     rank = index + 1,
                     weekly = vm.weekly,
                     liked = isLiked,
+                    actionFocus = heroActionFocus,
                     onInstall = { onInstall(app.id) },
                     onToggleLike = { vm.toggleLike(app.id) },
                     onDetails = { onOpenApp(app.id) },
@@ -227,25 +267,17 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.px),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
-                        Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                        Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
-                    }
-                    FsButton(
-                        text = t(R.string.see_all),
-                        onClick = onSeeAll,
-                        kind = ButtonKind.Ghost,
-                        compact = true,
-                        icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        sizePx = 14,
-                        padH = 16,
-                    )
+                    Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
+                    Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
                 }
 
                 LazyRow(
+                    modifier = Modifier
+                        .focusRestorer()
+                        .focusProperties { up = heroActionFocus },
                     contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
                     horizontalArrangement = Arrangement.spacedBy(18.px),
                 ) {
@@ -259,6 +291,13 @@ fun HomeScreen(
                             pct = r.workingPct,
                             modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
                             onClick = { onOpenApp(r.appId) },
+                        )
+                    }
+                    item(key = "see-all-charts") {
+                        SeeAllCard(
+                            title = t(R.string.see_all),
+                            subtitle = t(R.string.tab_leaderboard),
+                            onClick = onSeeAll,
                         )
                     }
                 }
@@ -277,6 +316,7 @@ fun HomeScreen(
                         Text(t(R.string.tab_categories), style = FsType.Heading)
                     }
                     LazyRow(
+                        modifier = Modifier.focusRestorer(),
                         contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
                         horizontalArrangement = Arrangement.spacedBy(16.px),
                     ) {
@@ -300,6 +340,7 @@ fun HomeScreen(
                         Text(t(R.string.most_liked), style = FsType.Heading)
                     }
                     LazyRow(
+                        modifier = Modifier.focusRestorer(),
                         contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
                         horizontalArrangement = Arrangement.spacedBy(18.px),
                     ) {
@@ -315,8 +356,51 @@ fun HomeScreen(
                                 onClick = { onOpenApp(r.appId) },
                             )
                         }
+                        item(key = "see-all-more-charts") {
+                            SeeAllCard(
+                                title = t(R.string.see_all),
+                                subtitle = t(R.string.tab_leaderboard),
+                                onClick = onSeeAll,
+                            )
+                        }
                     }
                 }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(Modifier.width(236.px), verticalArrangement = Arrangement.spacedBy(10.px)) {
+        TonalSurface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            shape = FsShapes.Card,
+            container = FsColors.SurfaceContainer,
+            focusedContainer = FsColors.SurfaceContainerHigh,
+            focusedScale = 1.06f,
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(18.px),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(44.px).clip(CircleShape).background(FsColors.PrimaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = FsColors.OnPrimaryContainer,
+                        modifier = Modifier.size(22.px),
+                    )
+                }
+                Spacer(Modifier.height(10.px))
+                Text(title, style = inter(15, 600), maxLines = 1)
+                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1)
             }
         }
     }
@@ -357,6 +441,7 @@ private fun ImmersiveHeroSlide(
     rank: Int,
     weekly: Boolean,
     liked: Boolean,
+    actionFocus: FocusRequester,
     onInstall: () -> Unit,
     onToggleLike: () -> Unit,
     onDetails: () -> Unit,
@@ -495,12 +580,12 @@ private fun ImmersiveHeroSlide(
                 CodeText(app.shortCode)
             }
             Row(
-                Modifier.padding(top = 4.px).upToTopBar(),
+                Modifier.padding(top = 4.px).focusRestorer(actionFocus).upToTopBar(),
                 horizontalArrangement = Arrangement.spacedBy(12.px),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256)
-                MainActionButton(app.packageName, state, onInstall, Modifier.topBarDownTarget().upToTopBar())
+                MainActionButton(app.packageName, state, onInstall, Modifier.focusRequester(actionFocus).topBarDownTarget().upToTopBar())
                 UninstallButton(app.packageName, state, Modifier.upToTopBar())
                 FsButton(
                     text = t(R.string.details),
@@ -538,22 +623,22 @@ private fun ImmersiveHeroSlide(
 
 @Composable
 private fun HomeLoadingSkeleton() {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.px)) {
-        FsSkeletonBox(Modifier.fillMaxWidth().height(418.px), RectangleShape)
-        Column(Modifier.padding(horizontal = FsSpacing.ScreenHorizontal), verticalArrangement = Arrangement.spacedBy(14.px)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.px)) {
+            FsSkeletonBox(Modifier.fillMaxWidth().height(418.px), RectangleShape)
+            Column(Modifier.padding(horizontal = FsSpacing.ScreenHorizontal), verticalArrangement = Arrangement.spacedBy(14.px)) {
                 FsSkeletonBox(Modifier.size(190.px, 22.px), FsShapes.Pill)
-                FsWavyProgressIndicator(Modifier.width(180.px))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
-                repeat(4) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
-                        FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), FsShapes.Card)
-                        FsSkeletonBox(Modifier.width(140.px).height(16.px), FsShapes.Small)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                    repeat(4) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
+                            FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), FsShapes.Card)
+                            FsSkeletonBox(Modifier.width(140.px).height(16.px), FsShapes.Small)
+                        }
                     }
                 }
             }
         }
+        FsContainedLoadingIndicator(Modifier.align(Alignment.Center))
     }
 }
 
@@ -630,7 +715,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
         if (vm.rows.isEmpty()) { Message(noneYet(vm.period)); return }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
             LazyColumn(
-                Modifier.weight(1f),
+                Modifier.weight(1f).focusRestorer().topBarDownTarget(),
                 verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
                 contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.Lg),
             ) {
