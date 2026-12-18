@@ -7,20 +7,19 @@ import androidx.compose.ui.platform.LocalContext
 import app.freesail.tv.R
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.Installed
-import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.Uninstall
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.t
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.Services
 
-/** What's on this TV, re-checked whenever any app is installed or removed. */
+/** What's on this TV, from the installed-app index: re-checked whenever any app is installed or removed. */
 @Composable
 fun rememberInstallState(packageName: String, versionCode: Long, cert: String): InstallState {
-    val context = LocalContext.current
-    val changes = PackageChanges.count
-    return remember(packageName, versionCode, cert, changes) {
-        installState(Installed.info(context, packageName), versionCode, cert)
+    val index = Services.installed.index
+    return remember(packageName, versionCode, cert, index) {
+        installState(Services.installed.info(packageName), versionCode, cert)
     }
 }
 

@@ -3,7 +3,6 @@ package app.freesail.tv.ui
 import app.freesail.tv.R
 import app.freesail.tv.util.t
 import app.freesail.tv.util.Lang
-import app.freesail.tv.install.PackageChanges
 import android.app.Application
 import android.os.Build
 import androidx.compose.foundation.background
@@ -97,18 +96,21 @@ private class AppUnavailable : Exception()
 class AppVm(app: Application) : AndroidViewModel(app) {
     private var appId: String? = null
     /** The page's data (roadmap PR 10): skeleton, error with Try again, refresh on resume. */
-    val page = Loader(viewModelScope, { if (it is AppUnavailable) t(R.string.app_unavailable) else OFFLINE }) {
+    val page = Loader(
+        viewModelScope, { if (it is AppUnavailable) t(R.string.app_unavailable) else OFFLINE },
+        cached = { appId?.let { Services.catalog.cachedApp(it) }?.also { refreshInstalled(it) } },
+    ) {
         val id = appId!!
-        val d = Services.api.app(id) ?: throw AppUnavailable()
+        val d = Services.catalog.app(id) ?: throw AppUnavailable()
         refreshInstalled(d)
         Services.installs.restoreFailure(d.packageName)
         // The rest fills in after the page shows (each has its own fallback).
         viewModelScope.launch {
-            reports = runCatching { Services.api.recentReports(id) }.getOrDefault(reports)
+            reports = runCatching { Services.catalog.recentReports(id) }.getOrDefault(reports)
             // Servers without app_source yet: the card falls back to the link's domain.
-            source = runCatching { Services.api.appSource(id) }.getOrNull()
-            liked = runCatching { Services.api.isLiked(id) }.getOrDefault(liked)
-            mine = d.latest?.let { v -> runCatching { Services.api.myReport(v.id) }.getOrNull() }
+            source = runCatching { Services.catalog.appSource(id) }.getOrNull()
+            liked = Services.account.isLiked(id) ?: liked
+            mine = d.latest?.let { v -> runCatching { Services.account.myReport(v.id) }.getOrNull() }
         }
         d
     }
@@ -134,7 +136,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun refreshInstalled(d: AppDetail? = detail) {
         val v = d?.latest ?: return
-        state = installState(Installed.info(getApplication(), d.packageName), v.versionCode, d.certSha256)
+        state = installState(Services.installed.info(d.packageName), v.versionCode, d.certSha256)
     }
 
     fun install() {
@@ -159,7 +161,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun toggleLike() {
         val d = detail ?: return
         viewModelScope.launch {
-            runCatching { Services.api.setLiked(d.id, !liked) }.onSuccess {
+            runCatching { Services.account.setLiked(d.id, !liked) }.onSuccess {
                 liked = !liked
                 val change = if (liked) 1 else -1
                 page.update { it.copy(likeCount = it.likeCount + change) }
@@ -171,7 +173,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val d = detail ?: return
         val v = d.latest ?: return
         viewModelScope.launch {
-            runCatching { Services.api.report(d.id, v.id, working) }
+            runCatching { Services.account.report(d.id, v.id, working) }
                 .onSuccess { mine = it; reported = null; refreshReports() }
                 .onFailure { reported = t(R.string.save_failed) }
         }
@@ -184,7 +186,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private fun refreshReports() {
         val d = detail ?: return
-        viewModelScope.launch { reports = runCatching { Services.api.recentReports(d.id) }.getOrDefault(reports) }
+        viewModelScope.launch { reports = runCatching { Services.catalog.recentReports(d.id) }.getOrDefault(reports) }
     }
 }
 
@@ -195,7 +197,8 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
     LaunchedEffect(appId) { vm.load(appId) }
     // Back from Android's installer dialog or Settings: re-check what's installed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
-    LaunchedEffect(PackageChanges.count) { vm.refreshInstalled() }
+    // The installed-app index was rebuilt (an app was installed, updated or removed).
+    LaunchedEffect(Services.installed.index) { vm.refreshInstalled() }
     LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
     Loaded(vm.page, { AppSkeleton() }) { d -> AppPage(vm, d, autoInstall, onBack, needsSetup) }

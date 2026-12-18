@@ -50,7 +50,14 @@ import app.freesail.tv.ui.Tab
 
 /** Simple service locator: one API client for the whole app. */
 object Services {
+    /** The network client. Screens read through the repositories below (plan §3.7). */
     lateinit var api: FreeSailApi
+    /** The catalog, through a memory cache. */
+    lateinit var catalog: app.freesail.tv.data.repo.CatalogRepository
+    /** This TV's account: likes and its own reports. */
+    lateinit var account: app.freesail.tv.data.repo.AccountRepository
+    /** What's installed, as one index rebuilt when apps change. */
+    lateinit var installed: app.freesail.tv.install.InstalledApps
     lateinit var updates: app.freesail.tv.update.SelfUpdater
     /** App installs and their results, for the whole process. */
     lateinit var installs: InstallCoordinator
@@ -69,8 +76,15 @@ class FreeSailApplication : Application() {
         app.freesail.tv.ui.Sizing.update(resources.configuration)
         app.freesail.tv.util.Lang.init(this)
         Services.init(this)
-        app.freesail.tv.install.PackageChanges.watch(this)
         Services.api = FreeSailApi(this)
+        Services.catalog = app.freesail.tv.data.repo.CatalogRepository(Services.api)
+        Services.account = app.freesail.tv.data.repo.AccountRepository(Services.api, Services.catalog)
+        Services.installed = app.freesail.tv.install.InstalledApps(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            readAll = { app.freesail.tv.install.Installed.all(this) },
+            readOne = { pkg -> app.freesail.tv.install.Installed.info(this, pkg) },
+        ).also { it.refresh() }
+        app.freesail.tv.install.PackageChanges.watch(this) { Services.installed.refresh() }
         val pending = PendingInstalls(pendingInstallsStore(this))
         // One owner of the APK download folder. Nothing is downloading yet, so leftovers go.
         val apkFiles = app.freesail.tv.install.ApkFiles(java.io.File(cacheDir, "apks")).also { it.sweepAll() }
@@ -120,6 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Services.installs.onForeground() // retry install records that certainly weren't sent
+        Services.installed.refresh() // an app may have been added or removed while we were away
         lifecycleScope.launch { Services.api.markActive() } // the daily active count, once a day (roadmap PR 12)
     }
 

@@ -59,7 +59,7 @@ fun sendResultFor(e: Throwable): SendResult = when (e) {
  * Sign-in is a stub for phase 1: each TV gets an anonymous Supabase account
  * ("device account") so likes and reports work. QR sign-in replaces it later.
  */
-class FreeSailApi(context: Context) {
+class FreeSailApi(context: Context) : app.freesail.tv.data.repo.CatalogSource, app.freesail.tv.data.repo.AccountSource {
     private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
     private val prefs = context.getSharedPreferences("freesail", Context.MODE_PRIVATE)
@@ -196,27 +196,38 @@ class FreeSailApi(context: Context) {
     private suspend inline fun <reified T> rpc(name: String, args: String): T =
         json.decodeFromString(call("/rest/v1/rpc/$name", "POST", args))
 
+    /**
+     * A read-only RPC over GET, arguments in the query (plan §3.7), so HTTP caching
+     * is possible later. PostgREST allows GET only for `stable` functions:
+     * leaderboard, lookup_code, recent_reports and app_source all are.
+     */
+    private suspend inline fun <reified T> rpcGet(name: String, vararg args: Pair<String, Any>): T {
+        val url = "$base/rest/v1/rpc/$name".toHttpUrl().newBuilder()
+            .apply { args.forEach { (k, v) -> addQueryParameter(k, v.toString()) } }.build()
+        return json.decodeFromString(call(url.toString().removePrefix(base)))
+    }
+
     // ---------------------------------------------------------------- catalog
 
-    suspend fun leaderboard(period: Period, limit: Int = 50): List<LeaderRow> =
-        rpc("leaderboard", buildJsonObject { put("p_period", period.api); put("p_limit", limit) }.toString())
+    override suspend fun leaderboard(period: Period, limit: Int): List<LeaderRow> =
+        rpcGet("leaderboard", "p_period" to period.api, "p_limit" to limit)
 
-    suspend fun lookupCode(code: String): CodeHit? =
-        rpc<List<CodeHit>>("lookup_code", buildJsonObject { put("p_code", code) }.toString()).firstOrNull()
+    override suspend fun lookupCode(code: String): CodeHit? =
+        rpcGet<List<CodeHit>>("lookup_code", "p_code" to code).firstOrNull()
 
-    suspend fun recentReports(appId: String): List<Report> =
-        rpc("recent_reports", buildJsonObject { put("p_app_id", appId); put("p_limit", 8) }.toString())
+    override suspend fun recentReports(appId: String): List<Report> =
+        rpcGet("recent_reports", "p_app_id" to appId, "p_limit" to 8)
 
     /** The tracked source of a public app, if it has one (for the trust card). */
-    suspend fun appSource(appId: String): SourceInfo? =
-        rpc<List<SourceInfo>>("app_source", buildJsonObject { put("p_app_id", appId) }.toString()).firstOrNull()
+    override suspend fun appSource(appId: String): SourceInfo? =
+        rpcGet<List<SourceInfo>>("app_source", "p_app_id" to appId).firstOrNull()
 
     /** Every app the server shows to this TV (RLS already hides 18+ and non-live). */
-    suspend fun allApps(): List<AppSummary> = json.decodeFromString(
+    override suspend fun allApps(): List<AppSummary> = json.decodeFromString(
         call("/rest/v1/apps?select=id,short_code,name,description,developer_name,icon_url,cover_url,like_count,working_pct,package_name,cert_sha256,tags,latest:versions!apps_latest_version_fk(version_code)&status=eq.live&order=name"),
     )
 
-    suspend fun app(id: String): AppDetail? {
+    override suspend fun app(id: String): AppDetail? {
         val select = "*,latest:versions!apps_latest_version_fk(*),modified_of:modified_of_app_id(name,short_code)"
         val url = "$base/rest/v1/apps".toHttpUrl().newBuilder()
             .addQueryParameter("select", select).addQueryParameter("id", "eq.$id").build()
@@ -225,10 +236,14 @@ class FreeSailApi(context: Context) {
 
     // ---------------------------------------------------------------- signed-in actions
 
-    suspend fun isLiked(appId: String): Boolean =
-        call("/rest/v1/likes?select=app_id&app_id=eq.$appId", signedIn = true).trim() != "[]"
+    /** This account's likes. Filtered by user as well as by RLS: a moderator can read everyone's. */
+    override suspend fun myLikes(): Set<String> {
+        val me = session().userId
+        return json.decodeFromString<List<LikedApp>>(call("/rest/v1/likes?select=app_id&user_id=eq.$me", signedIn = true))
+            .mapTo(HashSet()) { it.appId }
+    }
 
-    suspend fun setLiked(appId: String, liked: Boolean) {
+    override suspend fun setLiked(appId: String, liked: Boolean) {
         val me = session().userId
         if (liked) {
             try {
@@ -247,7 +262,7 @@ class FreeSailApi(context: Context) {
      * version: it's changed in place, so a note added from the phone stays when the
      * answer stays the same (the database clears it when Works flips to Broken).
      */
-    suspend fun report(appId: String, versionId: String, working: Boolean): MyReport {
+    override suspend fun report(appId: String, versionId: String, working: Boolean): MyReport {
         val me = session().userId
         val fields = buildJsonObject {
             put("kind", if (working) "working" else "broken")
@@ -269,7 +284,7 @@ class FreeSailApi(context: Context) {
     }
 
     /** This TV's own working/broken report on a version, with its note. */
-    suspend fun myReport(versionId: String): MyReport? {
+    override suspend fun myReport(versionId: String): MyReport? {
         val me = session().userId
         return json.decodeFromString<List<MyReport>>(call(
             "/rest/v1/reports?user_id=eq.$me&version_id=eq.$versionId&kind=in.(working,broken)&select=id,kind,note",

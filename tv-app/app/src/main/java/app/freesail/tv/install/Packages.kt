@@ -17,7 +17,8 @@ import androidx.core.content.ContextCompat
 object PackageChanges {
     var count by mutableIntStateOf(0); private set
 
-    fun watch(context: Context) {
+    /** [onChange] runs on the main thread after each change (InstalledApps rebuilds its index). */
+    fun watch(context: Context, onChange: () -> Unit = {}) {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REPLACED)
@@ -25,7 +26,7 @@ object PackageChanges {
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(context, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { count++ }
+            override fun onReceive(context: Context, intent: Intent) { count++; onChange() }
         }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 }
