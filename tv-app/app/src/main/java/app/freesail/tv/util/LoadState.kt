@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** What a screen has to show (roadmap PR 10): a skeleton, the data, or an error with Try again. */
@@ -22,6 +23,9 @@ sealed interface LoadState<out T> {
  * - After a failure, [retry] shows the skeleton again and tries once more.
  * - [refresh] fetches again quietly: the data stays on screen, and if the
  *   refresh fails it stays as it was (a refresh never replaces data with an error).
+ * - [reload] is for a different question (another period): what's shown is dropped,
+ *   or with keepContent stays until the answer arrives. Here a failure does show:
+ *   the old data doesn't answer the new question.
  * - [refreshIfStale] is for coming back to the screen (on resume): a refresh
  *   when the data is older than [maxAgeMs], a retry after a failure.
  *
@@ -52,17 +56,24 @@ class Loader<T>(
     fun load() {
         if (job?.isActive == true) return
         if (state !is LoadState.Loaded) state = cached()?.let { LoadState.Loaded(it) } ?: LoadState.Loading
+        start(replaceOnFailure = false)
+    }
+
+    /** [replaceOnFailure]: the data on screen answers an earlier question, so a failure takes its place. */
+    private fun start(replaceOnFailure: Boolean) {
         val token = ++fetchToken
         isFetching = true
         job = scope.launch {
             try {
                 val v = fetch()
+                ensureActive() // another reload took over while this one was finishing
                 state = LoadState.Loaded(v)
                 loadedAt = clock()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (state !is LoadState.Loaded) state = LoadState.Failed(describe(e))
+                ensureActive()
+                if (replaceOnFailure || state !is LoadState.Loaded) state = LoadState.Failed(describe(e))
             } finally {
                 if (fetchToken == token) isFetching = false
             }
@@ -75,16 +86,16 @@ class Loader<T>(
     /** Fetches again, keeping what's shown until the new data arrives. */
     fun refresh() = load()
 
-    /** Starts over, optionally keeping what's shown on screen until the new fetch lands. */
+    /**
+     * Starts over (e.g. a different period was chosen), from a cached copy if there is one.
+     * Otherwise from the skeleton, or with [keepContent] from what's shown.
+     */
     fun reload(keepContent: Boolean = false) {
         job?.cancel()
-        job = null
-        if (!keepContent) {
-            state = LoadState.Loading
-        } else if (state is LoadState.Loaded) {
-            cached()?.let { state = LoadState.Loaded(it) }
-        }
-        load()
+        val copy = cached()
+        val kept = copy == null && keepContent && state is LoadState.Loaded
+        if (!kept) state = copy?.let { LoadState.Loaded(it) } ?: LoadState.Loading
+        start(replaceOnFailure = kept)
     }
 
     /** Back on the screen: refresh data older than [maxAgeMs]; retry after a failure. */

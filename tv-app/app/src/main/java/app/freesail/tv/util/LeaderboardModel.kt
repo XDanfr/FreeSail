@@ -47,6 +47,7 @@ class LeaderboardModel(
     var liked by mutableStateOf(false); private set
 
     private var debounceJob: Job? = null
+    private var likeStateJob: Job? = null
 
     /** The chart for [requestedPeriod]; a refresh keeps the focused app's panel if it's still listed. */
     val rows = Loader(
@@ -133,17 +134,25 @@ class LeaderboardModel(
         if (row == null || row.appId == focused?.appId) return
         focused = row
         liked = false
-        scope.launch { liked = fetchIsLiked(row.appId) ?: false }
+        likeStateJob?.cancel()
+        likeStateJob = scope.launch {
+            val isLiked = fetchIsLiked(row.appId) ?: false
+            if (focused?.appId == row.appId) liked = isLiked
+        }
     }
 
     fun toggleLike() {
         val f = focused ?: return
+        val wasLiked = liked
         scope.launch {
-            if (toggleLikeRemote(f.appId, liked)) {
-                liked = !liked
-                val d = if (liked) 1 else -1
+            if (toggleLikeRemote(f.appId, wasLiked)) {
+                val nowLiked = !wasLiked
+                val d = if (nowLiked) 1 else -1
                 val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
-                focused = updated
+                if (focused?.appId == f.appId) {
+                    liked = nowLiked
+                    focused = updated
+                }
                 rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
             }
         }
