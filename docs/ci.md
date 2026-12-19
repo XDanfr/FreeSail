@@ -8,7 +8,7 @@ CI runs on every pull request and on every push to `main` (`.github/workflows/ci
 
 | Job | Runs | Locally |
 |---|---|---|
-| **TV app** | Unit tests and a debug build, on JDK 25 (`tv-app/gradle/gradle-daemon-jvm.properties` asks for a Java 25 daemon). No signing keys or `local.properties` are present, so the debug build uses its local defaults. | `cd tv-app && ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
+| **TV app** | Unit tests and a debug build, on JDK 25 (`tv-app/gradle/gradle-daemon-jvm.properties` asks for a Java 25 daemon). No signing keys or `local.properties` are present, so the debug build uses its local defaults. Then the two minified release builds (the GitHub APK, unsigned, and the Play bundle), to catch R8 problems. They are thrown away, mapping files included ([why](runbooks/release-mapping.md)). | `cd tv-app && ./gradlew :app:testDebugUnitTest :app:assembleDebug`, then `./gradlew :app:assembleRelease` |
 | **Worker** | `node --test` on Node 24. The end-to-end tests skip (they need `WORKER_URL` and `WORKER_SECRET`). | `cd worker && npm ci && npm test` |
 | **Edge Function** | Deno unit tests in `functions/_shared/` and a type check of `functions/ingest/index.ts`. | `cd backend && deno test supabase/functions/_shared/ && deno check supabase/functions/ingest/index.ts` |
 | **Database** | Starts a throwaway local Supabase stack on the runner, runs every pgTAP test in `backend/supabase/tests/`, then the content-filter test against that local database. | `cd backend && supabase start && supabase test db` |

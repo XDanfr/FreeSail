@@ -82,11 +82,11 @@ android {
             buildConfigField("String", "SHARE_PAGE_URL", "\"$RELEASE_SHARE_PAGE\"")
             buildConfigField("String", "NOTE_PAGE_URL", "\"$RELEASE_NOTE_PAGE\"")
             buildConfigField("String", "UPDATE_APK_PREFIX", if (playBuild) "\"https://updates.invalid/\"" else "\"$RELEASE_UPDATE_PREFIX\"")
-            // R8 only in the Play build, whose bundle carries the mapping file Play
-            // uses to make crash reports readable.
-            optimization {
-                enable = playBuild
-            }
+            // R8: removes unused code and resources and shortens names, in the GitHub APK and the
+            // Play bundle alike. Keep the mapping file of every release: docs/runbooks/release-mapping.md.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
