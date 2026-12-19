@@ -3,7 +3,6 @@ package app.freesail.tv.ui
 import app.freesail.tv.R
 import app.freesail.tv.util.t
 import app.freesail.tv.util.Lang
-import app.freesail.tv.data.AppSummary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +31,17 @@ import app.freesail.tv.ui.components.SurfaceColors
 import app.freesail.tv.ui.theme.FsFocusGroup
 import app.freesail.tv.ui.theme.FsRoles
 import app.freesail.tv.ui.theme.fsReveal
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.freesail.tv.util.Chart
+import app.freesail.tv.util.ChartAction
+import app.freesail.tv.util.chartAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,36 +183,52 @@ private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, on
 // =============================================================== Leaderboard (docs/designs/2-leaderboard.html)
 
 class LeaderboardVm : ViewModel() {
+    /** The chosen period. The rows on screen may still be the last one's: see [Chart.period]. */
     var period by mutableStateOf(Period.Week); private set
     var focused by mutableStateOf<LeaderRow?>(null); private set
     var liked by mutableStateOf(false); private set
+    /** A new period shows its first app, unless a row was chosen while it loaded. */
+    private var startAtTop = false
+
+    /** Package and version of each app, to show Install, Update or Open (see [chartAction]). */
+    val apps = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedApps()?.associateBy { it.id } }) {
+        Services.catalog.allApps().associateBy { it.id }
+    }
     /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
-    val rows = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedLeaderboard(period)?.also(::keepFocus) }) {
-        Services.catalog.leaderboard(period).also(::keepFocus)
+    val chart = Loader(viewModelScope, { OFFLINE }, cached = { period.let { p -> Services.catalog.cachedLeaderboard(p)?.let { show(p, it) } } }) {
+        val p = period
+        val rows = Services.catalog.leaderboard(p)
+        if (apps.state is LoadState.Failed) apps.retry() // the network is back
+        show(p, rows)
     }
 
-    /** Keeps the focused app's panel if it's still listed; otherwise the first app. */
-    private fun keepFocus(list: List<LeaderRow>) {
-        val keep = list.firstOrNull { it.appId == focused?.appId }
-        if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
+    private fun show(p: Period, rows: List<LeaderRow>): Chart {
+        val keep = if (startAtTop) null else rows.firstOrNull { it.appId == focused?.appId }
+        startAtTop = false
+        if (keep != null) focused = keep else { focused = null; focusApp(rows.firstOrNull()) }
+        return Chart(p, rows)
     }
-    /** Package and version of each app, to show Install, Update or Open. */
-    var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
 
     init {
-        rows.load()
-        Services.catalog.cachedApps()?.let { all -> apps = all.associateBy { it.id } }
-        viewModelScope.launch { runCatching { Services.catalog.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
+        chart.load()
+        apps.load()
     }
 
+    /** The rows stay while the new period loads, so nothing flashes and focus keeps its place. */
     fun select(p: Period) {
-        if (p == period && rows.state !is LoadState.Failed) return
+        if (p == period && chart.state !is LoadState.Failed) return
         period = p
-        focused = null
-        rows.reload()
+        startAtTop = true
+        chart.reload(keepContent = true)
     }
 
-    fun focus(row: LeaderRow?) {
+    /** A row took focus on the remote. */
+    fun focus(row: LeaderRow) {
+        startAtTop = false
+        focusApp(row)
+    }
+
+    private fun focusApp(row: LeaderRow?) {
         if (row == null || row.appId == focused?.appId) return
         focused = row
         liked = false
@@ -217,7 +243,7 @@ class LeaderboardVm : ViewModel() {
                 val d = if (liked) 1 else -1
                 val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
                 focused = updated
-                rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
+                chart.update { c -> c.copy(rows = c.rows.map { if (it.appId == f.appId) updated else it }) }
             }
         }
     }
@@ -230,6 +256,8 @@ private fun noneYet(p: Period) = t(when (p) { Period.Week -> R.string.none_week;
 @Composable
 fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) {
     val vm: LeaderboardVm = viewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.apps.refreshIfStale() }
+    val chosenChip = remember { FocusRequester() }
     Column(verticalArrangement = Arrangement.spacedBy(24.px)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.px), verticalAlignment = Alignment.Bottom) {
@@ -240,17 +268,39 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                 Period.entries.forEach { p ->
                     val chosen = p == vm.period
                     // Down from the top bar lands here; by position alone it would go to Settings.
-                    FsChip(periodLabel(p), chosen, { vm.select(p) }, if (chosen) Modifier.topBarDownTarget() else Modifier)
+                    FsChip(periodLabel(p), chosen, { vm.select(p) }, if (chosen) Modifier.topBarDownTarget().focusRequester(chosenChip) else Modifier)
                 }
             }
         }
-        Loaded(vm.rows, { ListSkeleton(rows = 7, modifier = Modifier.fillMaxWidth()) }) { rows ->
-            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.px), contentPadding = PaddingValues(bottom = 24.px)) {
-                    itemsIndexed(rows, key = { _, r -> r.appId }) { i, row -> LeaderRowItem(row, vm.period, { vm.focus(row) }, Modifier.fsReveal(i)) { onOpenApp(row.appId) } }
+        // When what had focus below goes away (a row that isn't in the new chart, Try again), it moves to the chosen period.
+        Box(Modifier.keepFocus(vm.chart.state::class to vm.chart.value?.period, chosenChip)) {
+            Loaded(vm.chart, { ListSkeleton(rows = 7, modifier = Modifier.fillMaxWidth()) }) { chart ->
+                if (chart.rows.isEmpty()) { Message(noneYet(chart.period)); return@Loaded }
+                val list = rememberLazyListState()
+                var listFocused by remember { mutableStateOf(false) }
+                // Another period's rows arrived: back to the top, unless focus is on a row that's still there.
+                var shown by remember { mutableStateOf(chart.period) }
+                LaunchedEffect(chart.period) {
+                    if (chart.period == shown) return@LaunchedEffect
+                    shown = chart.period
+                    if (listFocused) withFrameNanos {} // a row that went away has lost focus by then
+                    if (!listFocused) list.scrollToItem(0)
                 }
-                vm.focused?.let { f -> LeaderPanel(f, vm.apps[f.appId], vm.period, vm.liked, { onInstall(f.appId) }, vm::toggleLike) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
+                    LazyColumn(
+                        // Dimmed while these are still the last period's rows.
+                        Modifier.weight(1f).alpha(if (chart.period == vm.period) 1f else 0.5f).onFocusChanged { listFocused = it.hasFocus },
+                        state = list, verticalArrangement = Arrangement.spacedBy(8.px), contentPadding = PaddingValues(bottom = 24.px),
+                    ) {
+                        itemsIndexed(chart.rows, key = { _, r -> r.appId }) { i, row -> LeaderRowItem(row, chart.period, { vm.focus(row) }, Modifier.fsReveal(i)) { onOpenApp(row.appId) } }
+                    }
+                    vm.focused?.let { f ->
+                        LeaderPanel(
+                            f, chartAction(f.appId, vm.apps.state), chart.period, vm.liked,
+                            onInstall = { onInstall(f.appId) }, onDetails = { onOpenApp(f.appId) }, onRetry = vm.apps::retry, onLike = vm::toggleLike,
+                        )
+                    }
+                }
             }
         }
     }
@@ -281,7 +331,10 @@ private fun LeaderRowItem(row: LeaderRow, period: Period, onFocus: () -> Unit, m
 }
 
 @Composable
-private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: Boolean, onInstall: () -> Unit, onLike: () -> Unit) {
+private fun LeaderPanel(
+    f: LeaderRow, action: ChartAction, period: Period, liked: Boolean,
+    onInstall: () -> Unit, onDetails: () -> Unit, onRetry: () -> Unit, onLike: () -> Unit,
+) {
     Column(
         Modifier.width(380.px).fillMaxHeight().padding(bottom = 24.px).glass(FsShapes.Large).padding(26.px),
         verticalArrangement = Arrangement.spacedBy(16.px),
@@ -319,10 +372,20 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         }
         Spacer(Modifier.weight(1f))
         var sharing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
-            val state = rememberInstallState(app?.packageName.orEmpty(), app?.latest?.versionCode ?: 0, app?.certSha256.orEmpty())
-            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), sizePx = 15, padH = 0)
-            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), sizePx = 15, padH = 0)
+        val app = (action as? ChartAction.Known)?.app
+        val state = rememberInstallState(app?.packageName.orEmpty(), (action as? ChartAction.Known)?.versionCode ?: 0, app?.certSha256.orEmpty())
+        val main = remember { FocusRequester() }
+        Row(Modifier.keepFocus(action::class to state, main), horizontalArrangement = Arrangement.spacedBy(10.px)) {
+            val button = Modifier.weight(1f).focusRequester(main)
+            when (action) {
+                is ChartAction.Known -> {
+                    MainActionButton(action.app.packageName, state, onInstall, button, sizePx = 15, padH = 0)
+                    UninstallButton(action.app.packageName, state, Modifier.weight(1f), sizePx = 15, padH = 0)
+                }
+                ChartAction.Checking -> FsButton(t(R.string.upd_checking), {}, button, enabled = false, sizePx = 15, padH = 0)
+                ChartAction.Retry -> FsButton(t(R.string.try_again), onRetry, button, sizePx = 15, padH = 0)
+                ChartAction.Details -> FsButton(t(R.string.details), onDetails, button, kind = ButtonKind.Primary, sizePx = 15, padH = 0)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             FsButton(if (liked) t(R.string.liked) else t(R.string.like), onLike, Modifier.weight(1f), sizePx = 15, padH = 0)

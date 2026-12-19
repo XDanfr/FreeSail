@@ -1,7 +1,6 @@
 package app.freesail.tv.ui
 
 import android.app.Application
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,7 @@ class BrowseVm(app: Application) : AndroidViewModel(app) {
  * Browse (plan §3.11): a row of category chips, a row of sort chips, and the apps,
  * loaded a page at a time.
  * - Down from the top bar lands on the chosen category.
- * - Back from a category goes to All first, then leaves as on the other tabs.
+ * - Back works as on the other tabs (util/BackRules.kt) and keeps the chosen category.
  *
  * [start] is a category picked on Search; [onStarted] tells the caller it's shown.
  */
@@ -76,7 +75,6 @@ fun BrowseScreen(onOpenApp: (String) -> Unit, start: Category? = null, onStarted
         focusChosen++
         onStarted()
     }
-    BackHandler(enabled = m.category != null) { vm.select(category = null); focusChosen++ }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
         ChipRow {

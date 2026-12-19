@@ -265,9 +265,18 @@ All ids are UUIDs unless noted. Timestamps are `timestamptz`.
 - Background `#0B0D11`. Glass cards `rgba(255,255,255,0.04–0.07)` with a 1px
   `rgba(255,255,255,0.08)` border; corners 20–28dp.
 - Accent electric blue `#3D9BFF` (likes, focus ring, primary buttons).
-- Working green `#2BD67B`, broken red `#F2555A`. **Used only for working/broken.**
+- Working green `#2BD67B`, broken red `#F2555A`. **Used only for working/broken**,
+  that is, for what people report.
+- The trust check is not a report, so it has its own colours, each with its own icon: clean
+  `#8FD3FF` (shield with a tick), objections or another signer `#F5C04A` ("!" triangle), flagged
+  `#FF9447` (shield with a cross). Pending and not scanned are grey (empty shield).
 - Fonts: Space Grotesk (headings, numbers), Inter (body).
 - Focus: 2dp accent border + scale 1.05. Everything works with a D-pad only.
+  When the app page's main button changes (Install, Downloading, Open), focus stays on it only if
+  it was there.
+- Back: from a page to the screen under it; from a screen's content to its tab in the top bar;
+  from another tab to Home; from Home out of the app. Search first closes the keyboard, then
+  clears the query.
 - Floating pill top nav: Search, Home, Leaderboard, Browse, Enter code, My apps.
 
 ## 8. Roadmap

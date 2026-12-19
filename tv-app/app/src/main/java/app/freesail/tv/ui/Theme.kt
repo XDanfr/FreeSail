@@ -66,6 +66,10 @@ object FsColors {
     val OnAccent = Color(0xFF04172E)
     val Working = Color(0xFF2BD67B)
     val Broken = Color(0xFFF2555A)
+    // The trust check, which isn't a report: no green or red.
+    val TrustClean = Color(0xFF8FD3FF)
+    val TrustWarn = Color(0xFFF5C04A)
+    val TrustFlagged = Color(0xFFFF9447)
 
     val Text = Color(0xFFE8EAED)
     val TextDim = Color(0xFF9AA3AE)     // body copy

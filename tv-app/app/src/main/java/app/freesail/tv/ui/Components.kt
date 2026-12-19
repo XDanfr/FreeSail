@@ -153,6 +153,7 @@ fun TopBar(
     current: Tab?, onSelect: (Tab) -> Unit,
     onPost: () -> Unit, postSelected: Boolean,
     onSettings: () -> Unit, settingsSelected: Boolean, updateReady: Boolean,
+    tabFocus: androidx.compose.ui.focus.FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val downTarget = LocalDownTarget.current
@@ -171,7 +172,7 @@ fun TopBar(
                 Text("Sail", style = grotesk(18, 600, FsColors.Accent))
             }
         }
-        TabPill(current, onSelect, Modifier.align(Alignment.Center))
+        TabPill(current, onSelect, tabFocus, Modifier.align(Alignment.Center))
         Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
             // Settings: a quiet pill that turns accent-outlined when FreeSail has an update.
             FsSurface(
@@ -217,7 +218,7 @@ fun TopBar(
  * slides between tabs (spatialDefault) and fades out when no tab is current.
  */
 @Composable
-private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, tabFocus: androidx.compose.ui.focus.FocusRequester, modifier: Modifier = Modifier) {
     val motion = LocalFsMotion.current
     val bounds = remember { mutableStateMapOf<Tab, Rect>() }
     val x = remember { Animatable(0f) }
@@ -239,8 +240,7 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
     // At launch focus starts on the selected tab, as when Home was the first tab
     // (Search now comes before it). Screens that place focus themselves compose
     // after the bar, so their request still wins.
-    val startFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { startFocus.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { tabFocus.requestFocus() } }
     FsFocusGroup {
         val states = Tab.entries.associateWith { rememberFsInteraction() }
         Row(
@@ -267,7 +267,7 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
                 FsSurface(
                     onClick = { onSelect(tab) }, pill = true, interaction = states.getValue(tab),
                     modifier = Modifier.onPlaced { bounds[tab] = it.boundsInParent() }
-                        .then(if (selected) Modifier.focusRequester(startFocus) else Modifier),
+                        .then(if (selected) Modifier.focusRequester(tabFocus) else Modifier),
                     // The indicator is the selected fill, so the tab itself stays clear.
                     colors = SurfaceColors(Color.Transparent, if (selected) Color.Transparent else FsColors.GlassFocused, Color.Transparent),
                 ) {

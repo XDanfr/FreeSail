@@ -71,6 +71,43 @@ class LoaderTest {
         assertEquals(LoadState.Loaded("v2"), loader.state)
     }
 
+    @Test fun anotherQuestionKeepsTheOldDataUntilItsAnswer() {
+        loader.load(); answer("week")
+        loader.reload(keepContent = true)
+        assertEquals(LoadState.Loaded("week"), loader.state)
+        answer("month")
+        assertEquals(LoadState.Loaded("month"), loader.state)
+    }
+
+    @Test fun anotherQuestionsFailureReplacesTheOldData() {
+        loader.load(); answer("week")
+        loader.reload(keepContent = true); fail()
+        assertEquals(LoadState.Failed("offline: no network"), loader.state)
+        loader.retry()
+        assertEquals(LoadState.Loading, loader.state)
+        answer("month")
+        loader.refresh(); fail()
+        assertEquals(LoadState.Loaded("month"), loader.state) // a plain refresh again
+    }
+
+    @Test fun onlyTheLastQuestionIsAnswered() {
+        loader.load(); answer("week")
+        loader.reload(keepContent = true)
+        val month = answers.last()
+        loader.reload(keepContent = true)
+        month.complete("month")
+        assertEquals(LoadState.Loaded("week"), loader.state)
+        answer("all")
+        assertEquals(LoadState.Loaded("all"), loader.state)
+        assertEquals(3, answers.size)
+    }
+
+    @Test fun reloadWithoutKeepingStartsFromTheSkeleton() {
+        loader.load(); answer("week")
+        loader.reload()
+        assertEquals(LoadState.Loading, loader.state)
+    }
+
     @Test fun backOnTheScreenAfterAFailureTriesAgain() {
         loader.load(); fail()
         loader.refreshIfStale()

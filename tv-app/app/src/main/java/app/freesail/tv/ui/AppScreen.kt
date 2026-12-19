@@ -220,8 +220,8 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
         }
     }
     val primaryFocus = remember { FocusRequester() }
-    // The main button changes (Install -> Downloading -> Open); keep focus on it so it never jumps to the nav.
-    LaunchedEffect(d.id, vm.state, vm.progress::class) { runCatching { primaryFocus.requestFocus() } }
+    // The page opens on its main button. After that InstallButtons keeps focus in place, and only if it was there.
+    LaunchedEffect(d.id) { runCatching { primaryFocus.requestFocus() } }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
@@ -262,7 +262,10 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 modifier = Modifier.widthIn(max = 680.px),
             )
             Row(Modifier.padding(top = 8.px), horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
-                InstallButtons(vm, d, focus, onInstall)
+                Row(
+                    Modifier.keepFocus(vm.state to vm.progress::class, focus),
+                    horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically,
+                ) { InstallButtons(vm, d, focus, onInstall) }
                 FsButton("${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}", vm::toggleLike)
                 // Share needs a code (every live app has one).
                 var sharing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -440,13 +443,16 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     // The middle lines fill the card and give way first, whole lines only (see FitColumn),
     // so the version line always shows at the bottom.
     FitColumn(Modifier.weight(1f), gap = 8.px) {
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
-            withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextFaint)) { append(" · " + signer.str()) }
-        },
-        style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.px)) {
+        TrustIcon(scan.tone, 18.px, Modifier.padding(top = 1.px))
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = trustColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+                withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) trustColor(Tone.Warn) else FsColors.TextFaint)) { append(" · " + signer.str()) }
+            },
+            style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
     Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
     Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -476,14 +482,6 @@ private fun FitColumn(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, cont
     }
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
-
-// Green only for a clean scan, as in the design; a few objections in the accent, flagged in red.
-private fun toneColor(tone: Tone) = when (tone) {
-    Tone.Good -> FsColors.Working
-    Tone.Warn -> FsColors.Accent
-    Tone.Bad -> FsColors.Broken
-    Tone.Neutral -> FsColors.TextDim
-}
 
 /**
  * "Uses the internet. No access to your files, microphone, camera or location.", or, when the

@@ -71,6 +71,10 @@ object FsRoles {
     val focusOnPrimary: Color = Color.White
     val working: Color = FsColors.Working
     val broken: Color = FsColors.Broken
+    /** The trust check's scan and signer: their own colours, always with an icon or words. */
+    val trustClean: Color = FsColors.TrustClean
+    val trustWarn: Color = FsColors.TrustWarn
+    val trustFlagged: Color = FsColors.TrustFlagged
 }
 
 /**
