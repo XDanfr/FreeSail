@@ -134,7 +134,7 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
         }
         when (val s = m.state) {
             SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
-            SearchState.Loading -> TileGridSkeleton(rows = 2)
+            SearchState.Loading -> FsLoadingGrid(4, 8)
             is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
             is SearchState.Failed -> Column(
                 Modifier.fillMaxWidth().padding(top = 64.px),
@@ -366,9 +366,31 @@ private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: 
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= s.apps.size - 6) onEnd() }
     }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
-        horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
-        items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        state = grid,
+        modifier = Modifier.focusRestorer(),
+        contentPadding = PaddingValues(
+            start = FsSpacing.FocusSafePadding,
+            top = FsSpacing.FocusSafePadding,
+            end = FsSpacing.FocusSafePadding,
+            bottom = FsSpacing.Xl,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(22.px),
+        verticalArrangement = Arrangement.spacedBy(22.px),
+    ) {
+        items(s.apps, key = { it.id }) { a ->
+            AppBannerCard(
+                name = a.name,
+                developer = a.developerName,
+                icon = a.iconUrl,
+                cover = a.coverUrl,
+                likes = a.likeCount,
+                pct = a.workingPct,
+                modifier = Modifier.returnFocusTarget(a.id),
+                onClick = { onOpenApp(a.id) },
+            )
+        }
     }
 }
 

@@ -316,8 +316,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .focusRestorer()
                         .focusProperties { up = heroActionFocus },
-                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                    horizontalArrangement = Arrangement.spacedBy(18.px),
+                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = FsSpacing.FocusSafePadding),
+                    horizontalArrangement = Arrangement.spacedBy(22.px),
                 ) {
                     items(vm.rows.take(6), key = { it.appId }) { r ->
                         AppBannerCard(
@@ -379,8 +379,8 @@ fun HomeScreen(
                     }
                     LazyRow(
                         modifier = Modifier.focusRestorer(),
-                        contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                        horizontalArrangement = Arrangement.spacedBy(18.px),
+                        contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = FsSpacing.FocusSafePadding),
+                        horizontalArrangement = Arrangement.spacedBy(22.px),
                     ) {
                         items(vm.rows.drop(6), key = { it.appId }) { r ->
                             AppBannerCard(

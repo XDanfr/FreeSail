@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -145,6 +150,13 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
         val displayed = activeGroup?.second ?: appsList
         val chipRowFocus = remember { FocusRequester() }
         val firstAppFocus = remember { FocusRequester() }
+        val chipRowState = rememberLazyListState()
+        val canScrollChipsForward by remember { derivedStateOf { chipRowState.canScrollForward } }
+        val chipFadeAlpha by animateFloatAsState(
+            targetValue = if (canScrollChipsForward) 1f else 0f,
+            animationSpec = FsMotion.fastEffects(),
+            label = "chipFadeAlpha",
+        )
         LaunchedEffect(chosen) {
             if (chosen != null) {
                 runCatching { firstAppFocus.requestFocus() }
@@ -152,27 +164,49 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
         }
 
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            LazyRow(
-                modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
-                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
-                horizontalArrangement = Arrangement.spacedBy(10.px),
-            ) {
-                item(key = "all") {
-                    CategoryFilterChip(
-                        label = t(R.string.filter_all),
-                        icon = Icons.Rounded.Apps,
-                        selected = activeGroup == null,
-                        onClick = { onChoose(null) },
-                    )
+            Box(Modifier.fillMaxWidth()) {
+                LazyRow(
+                    state = chipRowState,
+                    modifier = Modifier.fillMaxWidth().focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
+                    contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                    horizontalArrangement = Arrangement.spacedBy(10.px),
+                ) {
+                    item(key = "all") {
+                        CategoryFilterChip(
+                            label = t(R.string.filter_all),
+                            icon = Icons.Rounded.Apps,
+                            selected = activeGroup == null,
+                            onClick = { onChoose(null) },
+                        )
+                    }
+                    items(groups, key = { it.first.name }) { (cat, apps) ->
+                        val selected = activeGroup?.first == cat
+                        CategoryFilterChip(
+                            label = "${t(cat.label)} · ${apps.size}",
+                            icon = categoryIcon(cat),
+                            selected = selected,
+                            onClick = { onChoose(if (selected) null else cat.name) },
+                        )
+                    }
                 }
-                items(groups, key = { it.first.name }) { (cat, apps) ->
-                    val selected = activeGroup?.first == cat
-                    CategoryFilterChip(
-                        label = "${t(cat.label)} · ${apps.size}",
-                        icon = categoryIcon(cat),
-                        selected = selected,
-                        onClick = { onChoose(if (selected) null else cat.name) },
-                    )
+                if (chipFadeAlpha > 0.01f) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer { alpha = chipFadeAlpha },
+                    ) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(72.px)
+                                .fillMaxHeight()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, FsColors.Background),
+                                    ),
+                                ),
+                        )
+                    }
                 }
             }
 
@@ -184,8 +218,13 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier.focusRestorer(),
-                    contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
-                    horizontalArrangement = Arrangement.spacedBy(18.px),
+                    contentPadding = PaddingValues(
+                        start = FsSpacing.FocusSafePadding,
+                        top = FsSpacing.FocusSafePadding,
+                        end = FsSpacing.FocusSafePadding,
+                        bottom = FsSpacing.Xl,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(22.px),
                     verticalArrangement = Arrangement.spacedBy(22.px),
                 ) {
                     items(displayed.size, key = { displayed[it].id }) { index ->

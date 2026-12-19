@@ -186,7 +186,7 @@ class FsSpacingTokens {
     val screenHorizontal: Dp get() = 56.px
     val screenTop: Dp get() = 32.px
     val topBarGap: Dp get() = 24.px
-    val focusSafePadding: Dp get() = 8.px
+    val focusSafePadding: Dp get() = 20.px
 }
 
 object FsSpacing {
@@ -200,7 +200,7 @@ object FsSpacing {
     val ScreenHorizontal: Dp get() = 56.px
     val ScreenTop: Dp get() = 32.px
     val TopBarGap: Dp get() = 24.px
-    val FocusSafePadding: Dp get() = 8.px
+    val FocusSafePadding: Dp get() = 20.px
 }
 
 @Immutable

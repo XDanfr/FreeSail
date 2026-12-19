@@ -110,7 +110,7 @@ fun SettingsScreen() {
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = FsSpacing.FocusSafePadding, end = FsSpacing.FocusSafePadding, top = FsSpacing.Xxs, bottom = 40.px),
+                .padding(start = FsSpacing.Xs, end = FsSpacing.Xs, top = FsSpacing.Xxs, bottom = 40.px),
             verticalArrangement = Arrangement.spacedBy(18.px),
         ) {
             // ---- Updates (with native M3 Switch)
