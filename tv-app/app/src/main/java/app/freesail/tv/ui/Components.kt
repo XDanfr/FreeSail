@@ -841,6 +841,29 @@ enum class Tab(@StringRes val label: Int) {
     MyApps(R.string.tab_myapps),
 }
 
+internal enum class TopBarFocusTarget {
+    Tab,
+    Search,
+    Code,
+    Settings,
+    Post,
+}
+
+internal fun resolveTopBarFocusTarget(
+    current: Tab?,
+    searchSelected: Boolean,
+    codeSelected: Boolean,
+    settingsSelected: Boolean,
+    postSelected: Boolean,
+): TopBarFocusTarget = when {
+    current != null -> TopBarFocusTarget.Tab
+    searchSelected -> TopBarFocusTarget.Search
+    codeSelected -> TopBarFocusTarget.Code
+    settingsSelected -> TopBarFocusTarget.Settings
+    postSelected -> TopBarFocusTarget.Post
+    else -> TopBarFocusTarget.Tab
+}
+
 /**
  * Play Store inspired TopBar built on native [TabRow] + [Tab] + animated [FsPillIndicator].
  * Focus moves seamlessly between text tabs and switches active pages immediately.
@@ -866,6 +889,13 @@ fun TopBar(
     val activeScreenKey = LocalScreenKey.current
     val downTarget = downTargets[activeScreenKey]
     val upTarget = LocalTopBarFocus.current
+    val upTargetOwner = resolveTopBarFocusTarget(
+        current = current,
+        searchSelected = searchSelected,
+        codeSelected = codeSelected,
+        settingsSelected = settingsSelected,
+        postSelected = postSelected,
+    )
     val trackFill = if (overlay) FsColors.Background.copy(alpha = 0.64f) else FsColors.SurfaceContainer
     val inactiveTabFill = if (overlay) FsColors.PrimaryContainer.copy(alpha = 0.90f) else FsColors.PrimaryContainer
     Box(
@@ -877,12 +907,13 @@ fun TopBar(
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
 
         val selectedIdx = current?.ordinal ?: 0
+        val tabRowFocus = remember { FocusRequester() }
         var focusedTabIndex by remember { mutableIntStateOf(0) }
         var tabRowHasFocus by remember { mutableStateOf(false) }
         LaunchedEffect(current) {
             if (tabRowHasFocus && current != null) {
                 yield()
-                runCatching { upTarget?.requestFocus() }
+                runCatching { tabRowFocus.requestFocus() }
             }
         }
         Box(
@@ -907,7 +938,7 @@ fun TopBar(
                         }
                         false
                     }
-                    .let { m -> if (upTarget != null) m.focusRestorer(upTarget) else m.focusRestorer() },
+                    .focusRestorer(tabRowFocus),
                 separator = { Spacer(Modifier.width(4.px)) },
                 indicator = { tabPositions, doesTabRowHaveFocus ->
                     val indicatorIdx = if (current != null) selectedIdx else if (doesTabRowHaveFocus) focusedTabIndex else -1
@@ -925,6 +956,8 @@ fun TopBar(
             ) {
                 Tab.entries.forEach { tab ->
                     val selected = tab == current
+                    val isFallbackTab = tab.ordinal == selectedIdx
+                    val attachUpTarget = upTarget != null && upTargetOwner == TopBarFocusTarget.Tab && isFallbackTab
                     Tab(
                         selected = selected,
                         onFocus = {
@@ -933,7 +966,8 @@ fun TopBar(
                         },
                         onClick = { onSelect(tab) },
                         modifier = Modifier
-                            .then(if (selected && upTarget != null) Modifier.focusRequester(upTarget) else Modifier)
+                            .then(if (isFallbackTab) Modifier.focusRequester(tabRowFocus) else Modifier)
+                            .then(if (attachUpTarget) Modifier.focusRequester(upTarget) else Modifier)
                             .focusProperties { downTarget?.let { down = it } },
                         colors = TabDefaults.pillIndicatorTabColors(
                             contentColor = FsColors.TextNav,
@@ -962,7 +996,10 @@ fun TopBar(
         ) {
             IconButton(
                 onClick = onSearch,
-                modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .size(44.px)
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Search) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 shape = IconButtonDefaults.shape(CircleShape),
                 colors = IconButtonDefaults.colors(
                     containerColor = if (searchSelected) FsColors.PrimaryContainer else trackFill,
@@ -982,7 +1019,9 @@ fun TopBar(
             FsButton(
                 text = t(R.string.tab_code),
                 onClick = onCode,
-                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Code) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Secondary,
                 selected = codeSelected,
                 compact = true,
@@ -994,7 +1033,10 @@ fun TopBar(
             Box {
                 IconButton(
                     onClick = onSettings,
-                    modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
+                    modifier = Modifier
+                        .size(44.px)
+                        .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Settings) Modifier.focusRequester(upTarget) else Modifier)
+                        .focusProperties { downTarget?.let { down = it } },
                     shape = IconButtonDefaults.shape(CircleShape),
                     colors = IconButtonDefaults.colors(
                         containerColor = if (settingsSelected) FsColors.PrimaryContainer else trackFill,
@@ -1025,7 +1067,9 @@ fun TopBar(
             FsButton(
                 text = t(R.string.nav_post),
                 onClick = onPost,
-                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Post) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Primary,
                 selected = postSelected,
                 compact = true,

@@ -175,7 +175,10 @@ fun SettingsScreen() {
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                Row(
+                    Modifier.topBarDownTarget(existing = first),
+                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                ) {
                     if (u != null) {
                         // While downloading, the same button cancels: press once to arm, again to confirm.
                         val downloading = up.progress != null
