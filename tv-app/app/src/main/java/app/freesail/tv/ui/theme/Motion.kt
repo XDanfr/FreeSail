@@ -103,7 +103,8 @@ val LocalFsMotion = staticCompositionLocalOf { FsMotion.Standard }
 @Composable
 fun rememberFsMotion(): FsMotion {
     val context = LocalContext.current
-    remember(context) { SystemMotion.refresh(context) }
+    // While composing, not in an effect: the first frame already has to know.
+    remember(context) { SystemMotion.apply { refresh(context) } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { SystemMotion.refresh(context) }
     return if (SystemMotion.reduced) FsMotion.Reduced else FsMotion.Standard
 }
