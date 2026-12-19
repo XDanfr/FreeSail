@@ -1,5 +1,6 @@
 package app.freesail.tv.ui
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.tv.material3.Text
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -115,6 +117,7 @@ fun LaunchOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("launch-logo")
             .graphicsLayer { alpha = curtainAlpha.value }
             .background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -184,7 +187,7 @@ private fun rememberSailSway(): Float {
 /**
  * Around the app while [LaunchOverlay] covers it: any key skips the logo, and only that.
  * The whole press is used up, with its repeats and its release, so nothing under the logo is
- * moved to or opened by it.
+ * moved to or opened by it. Back needs [LaunchScreenBack] too.
  */
 @Composable
 internal fun Modifier.launchScreenKeys(showing: Boolean, onDismiss: () -> Unit): Modifier {
@@ -200,6 +203,28 @@ internal fun Modifier.launchScreenKeys(showing: Boolean, onDismiss: () -> Unit):
             event.type == KeyEventType.KeyUp -> { pressed.value = null; true }
             event.nativeKeyEvent.repeatCount > 0 -> true
             else -> { pressed.value = null; false } // a new press: the release of the last one never came
+        }
+    }
+}
+
+/**
+ * Back while [LaunchOverlay] shows: it skips the logo too, instead of leaving the app. From
+ * Android 13 the system can hand Back straight to the activity, so [launchScreenKeys] never sees it.
+ *
+ * Call it after the app's own content: the last handler that is enabled gets Back. It keeps the
+ * press until the button is let go, even when the logo ends by itself meanwhile; otherwise letting
+ * go would count as a Back for the screen underneath. The next press is an ordinary Back.
+ */
+@Composable
+internal fun LaunchScreenBack(showing: Boolean, onDismiss: () -> Unit) {
+    var held by remember { mutableStateOf(false) }
+    PredictiveBackHandler(enabled = showing || held) { press ->
+        held = true
+        try {
+            onDismiss()
+            press.collect { }
+        } finally {
+            held = false
         }
     }
 }

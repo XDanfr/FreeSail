@@ -66,6 +66,7 @@ import app.freesail.tv.ui.FsMotion
 import app.freesail.tv.ui.FsSpacing
 import app.freesail.tv.ui.HomeScreen
 import app.freesail.tv.ui.LaunchOverlay
+import app.freesail.tv.ui.LaunchScreenBack
 import app.freesail.tv.ui.LeaderboardScreen
 import app.freesail.tv.ui.LocalDownTargets
 import app.freesail.tv.ui.LocalReturnFocus
@@ -177,7 +178,8 @@ internal fun screenInsets(route: Route?, activeTab: Tab, topBarHeight: Dp = 60.p
 
 class MainActivity : ComponentActivity() {
     companion object {
-        private var hasPlayedLaunchReveal = false
+        /** The logo shows once per process; tests set it back. */
+        internal var hasPlayedLaunchReveal = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,6 +206,7 @@ class MainActivity : ComponentActivity() {
                         .launchScreenKeys(showing = showLaunch, onDismiss = dismissLaunch),
                 ) {
                     MainContent(onHomeReady = { homeReady = true })
+                    LaunchScreenBack(showing = showLaunch, onDismiss = dismissLaunch) // after the content, so it goes first
                     if (showLaunch) {
                         LaunchOverlay(ready = homeReady, onFinished = dismissLaunch)
                     }

@@ -151,6 +151,7 @@ Screen designs are in [`docs/designs`](docs/designs) and brand assets in [`docs/
 3. Only then write the update file and publish the website:
    `python3 tv-app/scripts/make_version_json.py <FreeSail.apk> "<one-line notes>"`, commit
    `landing/version.json`, and `git subtree push --prefix landing origin gh-pages`.
+   The script refuses an APK that Android 6 can't install: FreeSail 0.8.4 and older would offer it there anyway.
    TVs check it once a day and offer the update in Settings. The app installs it only if the
    SHA-256 matches and it's signed with the same key.
 
