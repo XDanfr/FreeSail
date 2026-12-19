@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Security
@@ -56,7 +55,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
@@ -231,18 +229,22 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 /** App page, M3 Expressive tonal layout. */
 @Composable
 fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
-    val vm: AppVm = viewModel(key = "app-$appId")
+    val vm: AppVm = pageViewModel("app-$appId")
     LaunchedEffect(appId) { vm.load(appId) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
     // The installed-app index was rebuilt (an app was installed, updated or removed).
     LaunchedEffect(Services.installed.index) { vm.refreshInstalled() }
     LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
-    Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }) { d -> AppPage(vm, d, autoInstall, onBack, needsSetup) }
+    val primaryFocus = remember { FocusRequester() }
+    // The skeleton's Back button has focus while the page loads; without this it would fall to the top bar.
+    Box(Modifier.fillMaxSize().keepFocus(vm.page.state::class, primaryFocus)) {
+        Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }) { d -> AppPage(vm, d, primaryFocus, autoInstall, onBack, needsSetup) }
+    }
 }
 
 @Composable
-private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
+private fun AppPage(vm: AppVm, d: AppDetail, primaryFocus: FocusRequester, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
     val context = LocalContext.current
     val startInstall = { if (!UnknownSources.allowed(context)) needsSetup() else vm.install() }
 
@@ -253,7 +255,6 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
         }
     }
     val topBarHasFocus = LocalTopBarHasFocus.current
-    val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(d.id) {
         if (!topBarHasFocus.value) {
             withFrameNanos { }

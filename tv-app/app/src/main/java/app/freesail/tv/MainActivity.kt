@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.freesail.tv.data.FreeSailApi
 import app.freesail.tv.data.repo.AccountRepository
@@ -79,7 +78,7 @@ import app.freesail.tv.ui.LocalTopBarHasFocus
 import app.freesail.tv.ui.MyAppsScreen
 import app.freesail.tv.ui.PostScreen
 import app.freesail.tv.ui.RouteStack
-import app.freesail.tv.ui.RouteViewModelOwner
+import app.freesail.tv.ui.RouteOwner
 import app.freesail.tv.ui.SearchScreen
 import app.freesail.tv.ui.SettingsScreen
 import app.freesail.tv.ui.SetupGuideScreen
@@ -335,13 +334,7 @@ class MainActivity : ComponentActivity() {
                                 key(entry.key) {
                                     when (val top = entry.route) {
                                         is Route.App -> {
-                                            val store = nav.storeOf(entry)
-                                            if (store != null) {
-                                                val owner = remember(entry.key) { RouteViewModelOwner(store, application) }
-                                                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                                                    AppScreen(top.id, top.install, onBack = back, needsSetup = { nav.push(Route.Setup) })
-                                                }
-                                            } else {
+                                            RouteOwner(nav, entry, application) {
                                                 AppScreen(top.id, top.install, onBack = back, needsSetup = { nav.push(Route.Setup) })
                                             }
                                         }

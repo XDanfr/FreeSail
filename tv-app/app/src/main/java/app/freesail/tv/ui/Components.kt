@@ -72,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -1607,9 +1608,10 @@ fun FsDialogShell(
     }
 }
 
-val LocalReturnFocus = staticCompositionLocalOf { mutableStateOf<String?>(null) }
+// Not static: these change on every page change, and a static one would rebuild the page that is fading out.
+val LocalReturnFocus = compositionLocalOf { mutableStateOf<String?>(null) }
 val LocalDownTargets = staticCompositionLocalOf<MutableMap<String, FocusRequester>> { mutableStateMapOf() }
-val LocalScreenKey = staticCompositionLocalOf { "root" }
+val LocalScreenKey = compositionLocalOf { "root" }
 val LocalTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
 val LocalTopBarHasFocus = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(false) }
 
@@ -1649,7 +1651,7 @@ internal class FocusSlotState(initialKey: Any?) {
 /**
  * Tracks whether focus sits inside a dynamic action container via [onFocusChanged].
  * When [stateKey] changes while this container holds focus, restores focus to [target]
- * on the next frame; never steals focus from [TopBar] or other regions.
+ * as soon as it is on screen; never steals focus from [TopBar] or other regions.
  */
 @Composable
 fun Modifier.focusSlot(stateKey: Any?, target: FocusRequester): Modifier {
@@ -1662,11 +1664,9 @@ fun Modifier.focusSlot(stateKey: Any?, target: FocusRequester): Modifier {
     }
 
     LaunchedEffect(stateKey) {
-        if (!state.pendingRestore) return@LaunchedEffect
-        withFrameNanos { }
+        // The new control may not be on screen yet, and a refused request is not an error: ask until it has focus.
         if (!state.pendingRestore || topBarHasFocus.value) return@LaunchedEffect
-        val restored = runCatching { target.requestFocus() }.isSuccess
-        state.consumeRestore(restored)
+        state.consumeRestore(target.requestWhenReady())
     }
 
     return this.onFocusChanged { state.onFocusChanged(it.hasFocus) }

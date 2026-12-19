@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -27,6 +27,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.ViewModel
+import androidx.test.core.app.ApplicationProvider
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.data.Pairing
 import app.freesail.tv.ui.AppsContent
@@ -34,11 +36,17 @@ import app.freesail.tv.ui.FreeSailTheme
 import app.freesail.tv.ui.FsButton
 import app.freesail.tv.ui.FsSpacing
 import app.freesail.tv.ui.LoadFailed
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import app.freesail.tv.ui.LocalTopBarHasFocus
 import app.freesail.tv.ui.PostCard
 import app.freesail.tv.ui.ResetActions
 import app.freesail.tv.ui.ReturnFocusScope
+import app.freesail.tv.ui.RouteOwner
+import app.freesail.tv.ui.RouteStack
 import app.freesail.tv.ui.TrustFacts
 import app.freesail.tv.ui.homeRecoveryInsets
+import app.freesail.tv.ui.pageViewModel
 import app.freesail.tv.ui.px
 import app.freesail.tv.ui.returnFocusTarget
 import app.freesail.tv.util.BrowseSort
@@ -108,6 +116,36 @@ class RestoredFocusTest {
         assertEquals(false, tabFocused)
     }
 
+    /** The server often answers within a frame or two, while the old card is still fading out. */
+    @Test fun aQuickNewCodeKeepsFocusToo() {
+        var pairing by mutableStateOf<Pairing?>(Pairing("t0", "123456", "2030-01-01T00:00:00Z"))
+        var tabFocused = false
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val topBarHasFocus = remember { mutableStateOf(false) }
+            CompositionLocalProvider(LocalTopBarHasFocus provides topBarHasFocus) {
+                FreeSailTheme {
+                    Column {
+                        Box(Modifier.onFocusChanged { topBarHasFocus.value = it.hasFocus; if (it.hasFocus) tabFocused = true }) { FsButton("Tab", {}) }
+                        PostCard(pairing, null, null) { pairing = null }
+                    }
+                }
+            }
+        }
+        fun settle() { rule.mainClock.advanceTimeBy(600); rule.runOnIdle {} }
+        settle()
+        button(t(R.string.new_code)).requestFocus(); settle()
+        tabFocused = false
+        for (frames in listOf(0, 1, 2, 3, 5, 8, 12)) {
+            button(t(R.string.new_code)).performKeyInput { pressKey(Key.DirectionCenter) }
+            repeat(frames) { rule.mainClock.advanceTimeByFrame(); rule.runOnIdle {} }
+            rule.runOnIdle { pairing = Pairing("t$frames-new", "654321", "2030-01-01T00:00:00Z") }
+            settle()
+            assertEquals("after $frames frames", false, tabFocused)
+            button(t(R.string.new_code)).assertIsFocused()
+        }
+    }
+
     // ---- Back to the app you came from
 
     @Test fun backReturnsToTheCardThatWasOpened() {
@@ -132,6 +170,29 @@ class RestoredFocusTest {
         rule.waitForIdle()
         button("b").assertIsFocused()
         assertEquals(null, returnFocus.value)
+    }
+
+    class PageVm : ViewModel() { init { made++ } companion object { var made = 0 } }
+
+    @Test fun aPageFadingOutAfterBackIsNotStartedAgain() {
+        PageVm.made = 0
+        val nav = RouteStack<String> { true }.apply { push("app") }
+        var tick by mutableStateOf(0)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            AnimatedContent(nav.top, label = "pages") { entry ->
+                if (entry != null) RouteOwner(nav, entry, ApplicationProvider.getApplicationContext()) {
+                    pageViewModel<PageVm>("app")
+                    BasicText("page $tick")
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.runOnIdle { nav.pop() }
+        repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.runOnIdle { tick++ } } // composed again on its way out
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithText("page", substring = true).assertExists()
+        assertEquals(1, PageVm.made)
     }
 
     // ---- Apps
