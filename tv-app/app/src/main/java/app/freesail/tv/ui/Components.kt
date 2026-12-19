@@ -569,13 +569,8 @@ fun GlassSurface(
     content = content,
 )
 
-private val TILE_COLORS = listOf(
-    Color(0xFFE5484D) to Color.White, Color(0xFF3B82F6) to Color.White, Color(0xFF8B5CF6) to Color.White,
-    Color(0xFFF59E0B) to Color(0xFF2A1700), Color(0xFF14B8A6) to Color(0xFF03211D),
-    Color(0xFF64748B) to Color.White, Color(0xFF0EA5E9) to Color(0xFF031A26),
-)
-
-fun tileColors(name: String): Pair<Color, Color> = TILE_COLORS[abs(name.lowercase().hashCode() % TILE_COLORS.size)]
+fun tileColors(name: String): Pair<Color, Color> =
+    FsColors.TilePalette[abs(name.lowercase().hashCode() % FsColors.TilePalette.size)]
 
 /** App icon, or a colored letter tile. [radius] defaults to the designs' ~0.29 ratio. */
 @Composable

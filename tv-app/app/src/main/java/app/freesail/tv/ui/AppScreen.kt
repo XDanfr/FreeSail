@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
@@ -48,6 +49,8 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -629,16 +632,31 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     }
     val scan = scanLine(v.scanStatus)
     val signer = signerLine(vm.state, d.certSha256)
+    val scanColor = toneColor(scan.tone)
+    val scanIcon = toneIcon(scan.tone)
     // The middle lines fill the card and give way first, whole lines only (see FitColumn),
     // so the version line always shows at the bottom.
     FitColumn(Modifier.weight(1f), gap = 8.px) {
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
-            withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextFaint)) { append(" · " + signer.str()) }
-        },
-        style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.px),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (scanIcon != null) {
+            Icon(
+                scanIcon,
+                contentDescription = null,
+                tint = scanColor,
+                modifier = Modifier.padding(top = 2.px).size(15.px),
+            )
+        }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = scanColor, fontWeight = FontWeight.Bold)) { append(scan.str()) }
+                withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextFaint)) { append(" · " + signer.str()) }
+            },
+            style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
     Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
     Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -669,12 +687,19 @@ private fun FitColumn(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, cont
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
 
-// Green only for a clean scan, as in the design; a few objections in the accent, flagged in red.
-private fun toneColor(tone: Tone) = when (tone) {
-    Tone.Good -> FsColors.Working
-    Tone.Warn -> FsColors.Accent
-    Tone.Bad -> FsColors.Broken
+// Dedicated trust palette (SPEC §7), keeping report Working/Broken strictly isolated.
+internal fun toneColor(tone: Tone) = when (tone) {
+    Tone.Good -> FsColors.TrustClean
+    Tone.Warn -> FsColors.TrustWarn
+    Tone.Bad -> FsColors.TrustFlagged
     Tone.Neutral -> FsColors.TextDim
+}
+
+internal fun toneIcon(tone: Tone): ImageVector? = when (tone) {
+    Tone.Good -> Icons.Rounded.VerifiedUser
+    Tone.Warn -> Icons.Rounded.WarningAmber
+    Tone.Bad -> Icons.Rounded.GppBad
+    Tone.Neutral -> null
 }
 
 /**

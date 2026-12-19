@@ -4,7 +4,12 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freesail.tv.ui.FsColors
@@ -29,9 +34,15 @@ import app.freesail.tv.ui.theme.FsSpace
 import app.freesail.tv.ui.theme.FsTypeScale
 import app.freesail.tv.ui.theme.PressAction
 import app.freesail.tv.ui.theme.PressTracker
+import app.freesail.tv.ui.tileColors
+import app.freesail.tv.ui.toneColor
+import app.freesail.tv.ui.toneIcon
+import app.freesail.tv.util.Tone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,6 +78,71 @@ class DesignTokensTest {
         // Green and red only for working / broken (SPEC §7).
         assertEquals(FsColors.Working, FsRoles.working)
         assertEquals(FsColors.Broken, FsRoles.broken)
+        // Trust roles mirror FsColors and stay isolated from report green/red.
+        assertEquals(FsColors.TrustClean, FsRoles.trustClean)
+        assertEquals(FsColors.TrustWarn, FsRoles.trustWarn)
+        assertEquals(FsColors.TrustFlagged, FsRoles.trustFlagged)
+    }
+
+    @Test fun trustTokensAreIsolatedFromReportColoursAndMeetContrast() {
+        val trustTokens = listOf(FsColors.TrustClean, FsColors.TrustWarn, FsColors.TrustFlagged)
+        assertEquals(3, trustTokens.toSet().size)
+        for (token in trustTokens) {
+            assertNotEquals(FsColors.Working, token)
+            assertNotEquals(FsColors.Broken, token)
+            assertNotEquals(FsColors.Accent, token)
+            assertTrue("Contrast against SurfaceContainer must be >= 4.5:1", contrastRatio(token, FsColors.SurfaceContainer) >= 4.5)
+        }
+
+        assertEquals(FsColors.TrustClean, toneColor(Tone.Good))
+        assertEquals(FsColors.TrustWarn, toneColor(Tone.Warn))
+        assertEquals(FsColors.TrustFlagged, toneColor(Tone.Bad))
+        assertEquals(FsColors.TextDim, toneColor(Tone.Neutral))
+        for (tone in Tone.entries) {
+            assertNotEquals(FsColors.Working, toneColor(tone))
+            assertNotEquals(FsColors.Broken, toneColor(tone))
+            assertNotEquals(FsColors.Accent, toneColor(tone))
+        }
+
+        assertEquals(Icons.Rounded.VerifiedUser, toneIcon(Tone.Good))
+        assertEquals(Icons.Rounded.WarningAmber, toneIcon(Tone.Warn))
+        assertEquals(Icons.Rounded.GppBad, toneIcon(Tone.Bad))
+        assertNull(toneIcon(Tone.Neutral))
+    }
+
+    @Test fun tilePaletteExcludesReportColoursAndRedGreenHues() {
+        assertTrue(FsColors.TilePalette.isNotEmpty())
+        for ((bg, fg) in FsColors.TilePalette) {
+            assertNotEquals(FsColors.Working, bg)
+            assertNotEquals(FsColors.Broken, bg)
+            assertNotEquals(FsColors.Working, fg)
+            assertNotEquals(FsColors.Broken, fg)
+            val hue = hueDegrees(bg)
+            assertFalse("Tile swatch should not use red hue ($hue°)", hue <= 30f || hue >= 330f)
+            assertFalse("Tile swatch should not use green/teal hue ($hue°)", hue in 80f..175f)
+        }
+        for (name in listOf("FreeSail", "Kodi", "SmartTube", "VLC", "Jellyfin", "Stremio")) {
+            assertTrue(tileColors(name) in FsColors.TilePalette)
+        }
+    }
+
+    private fun contrastRatio(a: Color, b: Color): Double {
+        val la = a.luminance().toDouble()
+        val lb = b.luminance().toDouble()
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+    }
+
+    private fun hueDegrees(c: Color): Float {
+        val max = maxOf(c.red, c.green, c.blue)
+        val min = minOf(c.red, c.green, c.blue)
+        val delta = max - min
+        if (delta == 0f) return 0f
+        val h = when (max) {
+            c.red -> ((c.green - c.blue) / delta) % 6f
+            c.green -> ((c.blue - c.red) / delta) + 2f
+            else -> ((c.red - c.green) / delta) + 4f
+        } * 60f
+        return if (h < 0f) h + 360f else h
     }
 
     @Test fun darkSurfaceRampSeparatesCleanlyForTenFootViewing() {
