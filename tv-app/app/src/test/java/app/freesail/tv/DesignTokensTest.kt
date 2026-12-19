@@ -5,9 +5,16 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.freesail.tv.ui.FsColors
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Sizing
+import app.freesail.tv.ui.m3ColorScheme
+import app.freesail.tv.ui.m3Shapes
+import app.freesail.tv.ui.m3Typography
+import app.freesail.tv.ui.tvColorScheme
+import app.freesail.tv.ui.tvShapes
+import app.freesail.tv.ui.tvTypography
 import app.freesail.tv.ui.components.ButtonKind
 import app.freesail.tv.ui.components.buttonStyle
 import app.freesail.tv.ui.theme.FsMotion
@@ -146,5 +153,97 @@ class DesignTokensTest {
     @Test fun aToggleLooksPrimaryWhenOn() {
         assertEquals(buttonStyle(ButtonKind.Primary), buttonStyle(ButtonKind.Toggle, selected = true))
         assertEquals(buttonStyle(ButtonKind.Tonal), buttonStyle(ButtonKind.Toggle, selected = false))
+    }
+
+    // ------------------------------------------------------------ M3 / TV theme parity
+
+    @Test fun m3AndTvColorSchemesMatchAcrossSharedRoles() {
+        val m3 = m3ColorScheme()
+        val tv = tvColorScheme()
+
+        assertEquals(FsColors.SecondaryContainer, m3.secondaryContainer)
+        assertEquals(FsColors.OnSecondaryContainer, m3.onSecondaryContainer)
+        assertEquals(FsColors.Text, m3.inverseSurface)
+        assertEquals(FsColors.Background, m3.inverseOnSurface)
+
+        assertEquals(tv.primary, m3.primary)
+        assertEquals(tv.onPrimary, m3.onPrimary)
+        assertEquals(tv.primaryContainer, m3.primaryContainer)
+        assertEquals(tv.onPrimaryContainer, m3.onPrimaryContainer)
+        assertEquals(tv.secondary, m3.secondary)
+        assertEquals(tv.onSecondary, m3.onSecondary)
+        assertEquals(tv.secondaryContainer, m3.secondaryContainer)
+        assertEquals(tv.onSecondaryContainer, m3.onSecondaryContainer)
+        assertEquals(tv.tertiary, m3.tertiary)
+        assertEquals(tv.onTertiary, m3.onTertiary)
+        assertEquals(tv.tertiaryContainer, m3.tertiaryContainer)
+        assertEquals(tv.onTertiaryContainer, m3.onTertiaryContainer)
+        assertEquals(tv.background, m3.background)
+        assertEquals(tv.onBackground, m3.onBackground)
+        assertEquals(tv.surface, m3.surface)
+        assertEquals(tv.onSurface, m3.onSurface)
+        assertEquals(tv.surfaceVariant, m3.surfaceVariant)
+        assertEquals(tv.onSurfaceVariant, m3.onSurfaceVariant)
+        assertEquals(tv.inverseSurface, m3.inverseSurface)
+        assertEquals(tv.inverseOnSurface, m3.inverseOnSurface)
+        assertEquals(tv.error, m3.error)
+        assertEquals(tv.onError, m3.onError)
+        assertEquals(tv.errorContainer, m3.errorContainer)
+        assertEquals(tv.onErrorContainer, m3.onErrorContainer)
+        assertEquals(tv.border, m3.outline)
+        assertEquals(tv.borderVariant, m3.outlineVariant)
+        assertEquals(tv.scrim, m3.scrim)
+    }
+
+    @Test fun m3AndTvShapesMatchAcrossScreenScales() {
+        fun assertShapesMatch() {
+            val m3 = m3Shapes()
+            val tv = tvShapes()
+            assertEquals(tv.extraSmall, m3.extraSmall)
+            assertEquals(tv.small, m3.small)
+            assertEquals(tv.medium, m3.medium)
+            assertEquals(tv.large, m3.large)
+            assertEquals(tv.extraLarge, m3.extraLarge)
+        }
+
+        Sizing.update(960, 540)
+        assertShapesMatch()
+        val shapes960 = m3Shapes()
+
+        Sizing.update(1280, 720)
+        assertShapesMatch()
+        val shapes1280 = m3Shapes()
+
+        assertNotEquals(shapes960.large, shapes1280.large)
+    }
+
+    @Test fun m3AndTvTypographyMatchAcrossScreenScales() {
+        fun assertTypographyMatch() {
+            val m3 = m3Typography()
+            val tv = tvTypography()
+            assertEquals(tv.displayLarge, m3.displayLarge)
+            assertEquals(tv.displayMedium, m3.displayMedium)
+            assertEquals(tv.displaySmall, m3.displaySmall)
+            assertEquals(tv.headlineLarge, m3.headlineLarge)
+            assertEquals(tv.headlineMedium, m3.headlineMedium)
+            assertEquals(tv.headlineSmall, m3.headlineSmall)
+            assertEquals(tv.titleLarge, m3.titleLarge)
+            assertEquals(tv.titleMedium, m3.titleMedium)
+            assertEquals(tv.titleSmall, m3.titleSmall)
+            assertEquals(tv.bodyLarge, m3.bodyLarge)
+            assertEquals(tv.bodyMedium, m3.bodyMedium)
+            assertEquals(tv.bodySmall, m3.bodySmall)
+            assertEquals(tv.labelLarge, m3.labelLarge)
+            assertEquals(tv.labelMedium, m3.labelMedium)
+            assertEquals(tv.labelSmall, m3.labelSmall)
+        }
+
+        Sizing.update(960, 540)
+        assertTypographyMatch()
+        assertEquals(48.sp, m3Typography().displayLarge.fontSize)
+
+        Sizing.update(1280, 720)
+        assertTypographyMatch()
+        assertEquals(64.sp, m3Typography().displayLarge.fontSize)
     }
 }
