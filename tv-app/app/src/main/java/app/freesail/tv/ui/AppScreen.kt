@@ -361,8 +361,31 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     Text(t(R.string.back_link), style = FsType.Button.copy(color = FsColors.TextNav))
                 }
             }
-            val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
-            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val modifiedLabel = d.modifiedOf?.let { t(R.string.modified_version, it.name) }
+            val tagLabels = d.tags.take(2).map { raw ->
+                raw.trim().lowercase(Lang.locale).replaceFirstChar { ch -> ch.titlecase(Lang.locale) }
+            }.filter { it.isNotEmpty() }
+            if (modifiedLabel != null || tagLabels.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+                    verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+                ) {
+                    modifiedLabel?.let { label ->
+                        FsStatusBadge(
+                            text = label,
+                            containerColor = FsColors.PrimaryContainer,
+                            contentColor = FsColors.OnPrimaryContainer,
+                        )
+                    }
+                    tagLabels.forEach { label ->
+                        FsStatusBadge(
+                            text = label,
+                            containerColor = FsColors.SurfaceContainerHigh,
+                            contentColor = FsColors.TextNav,
+                        )
+                    }
+                }
+            }
             val titlePx = when {
                 d.name.length > 30 -> 36
                 d.name.length > 20 -> 44
