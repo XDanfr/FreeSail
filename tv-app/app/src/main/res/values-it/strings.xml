@@ -258,6 +258,8 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">aggiornata %1$s fa</string>
     <string name="trust_updated_now">aggiornata proprio ora</string>
+    <string name="read_more">Leggi di più</string>
+    <string name="trust_more_details">+%1$d altri · Dettagli</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s mi piace</item>
         <item quantity="other">%1$s mi piace</item>
