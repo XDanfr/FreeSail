@@ -68,18 +68,38 @@ fun LaunchOverlay(
     val exitScale = remember { Animatable(1f) }
     var sailsSettled by remember { mutableStateOf(false) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "splashSway")
-    val swayPhase by infiniteTransition.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "sailSway",
-    )
+    val reduced = app.freesail.tv.ui.theme.LocalFsMotion.current.reduced
+    val swayPhase = if (reduced) {
+        0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "splashSway")
+        infiniteTransition.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sailSway",
+        ).value
+    }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reduced) {
+        if (reduced) {
+            mainProgress.snapTo(1f)
+            accentProgress.snapTo(1f)
+            jibProgress.snapTo(1f)
+            wordmarkAlpha.snapTo(1f)
+            wordmarkShift.snapTo(0f)
+            sailsSettled = true
+            if (!isReady.value) {
+                withTimeoutOrNull(3500L) {
+                    snapshotFlow { isReady.value }.first { it }
+                }
+            }
+            finished.value()
+            return@LaunchedEffect
+        }
         coroutineScope {
             launch { mainProgress.animateTo(1f, FsMotion.spatial()) }
             launch {

@@ -121,10 +121,10 @@ object FsColors {
     val Broken = Color(0xFFF2555A)
     val BrokenContainer = Color(0xFF3C1619)
 
-    // Trust check status (isolated from report green/red, SPEC §7)
+    // Trust check status (isolated from report green/red and destructive error, SPEC §7)
     val TrustClean = Color(0xFF7DD3FC)
     val TrustWarn = Color(0xFFF5A623)
-    val TrustFlagged = Color(0xFFF28B82)
+    val TrustFlagged = Color(0xFFFF9447)
 
     // Fallback app tile and hero ambient swatches (cool & neutral only; excludes red/green hues, SPEC §7)
     val TilePalette: List<Pair<Color, Color>> = listOf(
@@ -226,58 +226,44 @@ object FsSpacing {
 }
 
 @Immutable
-class FsMotionTokens {
+class FsMotionTokens(val reduced: Boolean = false) {
     val emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val emphasizedAccelerate: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
-    fun <T> focusSpatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 450f,
-    )
+    fun <T> focusSpatial(): FiniteAnimationSpec<T> =
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.78f, stiffness = 450f)
 
-    fun <T> spatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 360f,
-    )
+    fun <T> spatial(): FiniteAnimationSpec<T> =
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.82f, stiffness = 360f)
 
-    fun <T> effects(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 500f,
-    )
+    fun <T> effects(): FiniteAnimationSpec<T> =
+        if (reduced) tween(durationMillis = 120) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
 
-    fun <T> fastEffects(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 160,
-        easing = emphasized,
-    )
+    fun <T> fastEffects(): FiniteAnimationSpec<T> =
+        if (reduced) tween(durationMillis = 90) else tween(durationMillis = 160, easing = emphasized)
 
-    fun <T> screenEnter(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
-    )
+    fun <T> screenEnter(): FiniteAnimationSpec<T> =
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.82f, stiffness = 460f)
 
-    fun <T> screenExit(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
-    )
+    fun <T> screenExit(): FiniteAnimationSpec<T> =
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.82f, stiffness = 460f)
 
-    fun pillSpring(): FiniteAnimationSpec<Dp> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
-    )
+    fun pillSpring(): FiniteAnimationSpec<Dp> =
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.82f, stiffness = 460f)
 
-    fun focusGlowEnter(): FiniteAnimationSpec<Float> = tween(
-        durationMillis = 180,
-        easing = emphasized,
-    )
+    fun focusGlowEnter(): FiniteAnimationSpec<Float> =
+        if (reduced) androidx.compose.animation.core.snap() else tween(durationMillis = 180, easing = emphasized)
 
-    fun focusGlowExit(): FiniteAnimationSpec<Float> = tween(
-        durationMillis = 260,
-        easing = emphasized,
-    )
+    fun focusGlowExit(): FiniteAnimationSpec<Float> =
+        if (reduced) androidx.compose.animation.core.snap() else tween(durationMillis = 260, easing = emphasized)
 }
 
 object FsMotion {
-    private val tokens = FsMotionTokens()
+    private val standard = FsMotionTokens(reduced = false)
+    private val reducedTokens = FsMotionTokens(reduced = true)
+    @Volatile var reduced: Boolean = false
+    private val tokens: FsMotionTokens get() = if (reduced) reducedTokens else standard
+
     val Emphasized: Easing get() = tokens.emphasized
     val EmphasizedAccelerate: Easing get() = tokens.emphasizedAccelerate
     fun <T> focusSpatial(): FiniteAnimationSpec<T> = tokens.focusSpatial()
@@ -290,9 +276,11 @@ object FsMotion {
     fun focusGlowEnter(): FiniteAnimationSpec<Float> = tokens.focusGlowEnter()
     fun focusGlowExit(): FiniteAnimationSpec<Float> = tokens.focusGlowExit()
     fun carouselEnter(): EnterTransition =
-        fadeIn(tween(420, easing = Emphasized)) + scaleIn(animationSpec = tween(480, easing = Emphasized), initialScale = 1.03f)
+        if (reduced) fadeIn(tween(120))
+        else fadeIn(tween(420, easing = Emphasized)) + scaleIn(animationSpec = tween(480, easing = Emphasized), initialScale = 1.03f)
     fun carouselExit(): ExitTransition =
-        fadeOut(tween(240, easing = EmphasizedAccelerate))
+        if (reduced) fadeOut(tween(120))
+        else fadeOut(tween(240, easing = EmphasizedAccelerate))
 }
 
 @OptIn(ExperimentalTextApi::class)
@@ -479,11 +467,13 @@ object FsTheme {
 
 @Composable
 fun FreeSailTheme(content: @Composable () -> Unit) {
+    val themeMotion = app.freesail.tv.ui.theme.rememberFsMotion()
+    FsMotion.reduced = themeMotion.reduced
     CompositionLocalProvider(
         LocalFsShapes provides FsShapeTokens(),
         LocalFsSpacing provides FsSpacingTokens(),
-        LocalFsMotion provides FsMotionTokens(),
-        app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
+        LocalFsMotion provides FsMotionTokens(reduced = themeMotion.reduced),
+        app.freesail.tv.ui.theme.LocalFsMotion provides themeMotion,
     ) {
         M3MaterialTheme(
             colorScheme = m3ColorScheme(),
