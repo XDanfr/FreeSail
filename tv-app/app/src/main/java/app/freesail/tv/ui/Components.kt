@@ -812,7 +812,7 @@ fun AppBannerCard(
                             .align(Alignment.TopEnd)
                             .padding(10.px)
                             .clip(FsShapes.Pill)
-                            .background(if (ok) FsColors.WorkingContainer.copy(alpha = 0.92f) else FsColors.BrokenContainer.copy(alpha = 0.92f))
+                            .background(if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer)
                             .padding(horizontal = 8.px, vertical = 4.px),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.px),

@@ -94,7 +94,7 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                                 Modifier
                                     .size(if (i == index) 8.px else 6.px)
                                     .clip(CircleShape)
-                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint.copy(alpha = 0.5f)),
+                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint),
                             )
                         }
                     }

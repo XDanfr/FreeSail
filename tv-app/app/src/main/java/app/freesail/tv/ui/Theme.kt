@@ -148,7 +148,7 @@ object FsColors {
     val TextNav = Color(0xFFC4CAD4)
     val TextDim = Color(0xFF9AA3AE)
     val TextFaint = Color(0xFF8F99A8)
-    val RankDim = Color(0xFF5A616C)
+    val RankDim = Color(0xFF68717F)
 
     // Outlines & overlays
     val Outline = Color(0xFF475366)
