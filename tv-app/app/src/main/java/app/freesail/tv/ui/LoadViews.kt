@@ -51,11 +51,16 @@ import app.freesail.tv.ui.components.ButtonKind
  * refreshes data older than a minute, or retries after a failure.
  */
 @Composable
-fun <T> Loaded(loader: Loader<T>, skeleton: @Composable () -> Unit, content: @Composable (T) -> Unit) {
+fun <T> Loaded(
+    loader: Loader<T>,
+    skeleton: @Composable () -> Unit,
+    onRetry: () -> Unit = loader::retry,
+    content: @Composable (T) -> Unit,
+) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loader.refreshIfStale() }
     when (val s = loader.state) {
         LoadState.Loading -> skeleton()
-        is LoadState.Failed -> LoadFailed(s.message, loader::retry)
+        is LoadState.Failed -> LoadFailed(s.message, onRetry)
         is LoadState.Loaded -> content(s.value)
     }
 }

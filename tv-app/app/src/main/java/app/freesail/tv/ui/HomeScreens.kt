@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -80,7 +81,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
@@ -105,6 +109,7 @@ import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.Lang
+import app.freesail.tv.util.LeaderboardModel
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
@@ -783,54 +788,31 @@ private fun HomeLoadingSkeleton() {
 // =============================================================== Leaderboard (M3 ListItem + TabRow)
 
 class LeaderboardVm : ViewModel() {
-    var period by mutableStateOf(Period.Week); private set
-    var focused by mutableStateOf<LeaderRow?>(null); private set
-    var liked by mutableStateOf(false); private set
-    /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
-    val rows = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedLeaderboard(period)?.also(::keepFocus) }) {
-        Services.catalog.leaderboard(period).also(::keepFocus)
-    }
+    val model = LeaderboardModel(
+        scope = viewModelScope,
+        describe = { OFFLINE },
+        cachedLeaderboard = { Services.catalog.cachedLeaderboard(it) },
+        fetchLeaderboard = { Services.catalog.leaderboard(it) },
+        cachedApps = { Services.catalog.cachedApps() },
+        fetchApps = { Services.catalog.allApps() },
+        fetchIsLiked = { Services.account.isLiked(it) },
+        toggleLikeRemote = { appId, wasLiked -> toggleLike(appId, wasLiked) },
+    ).also { it.load() }
 
-    /** Keeps the focused app's panel if it's still listed; otherwise the first app. */
-    private fun keepFocus(list: List<LeaderRow>) {
-        val keep = list.firstOrNull { it.appId == focused?.appId }
-        if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
-    }
-    /** Package and version of each app, to show Install, Update or Open. */
-    var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
+    val period get() = model.period
+    val loadedPeriod get() = model.loadedPeriod
+    val focused get() = model.focused
+    val liked get() = model.liked
+    val rows get() = model.rows
+    val apps get() = model.apps
+    val isRefreshingRows get() = model.isRefreshingRows
+    val isLoadingApps get() = model.isLoadingApps
 
-    init {
-        rows.load()
-        Services.catalog.cachedApps()?.let { all -> apps = all.associateBy { it.id } }
-        viewModelScope.launch { runCatching { Services.catalog.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
-    }
-
-    fun select(p: Period) {
-        if (p == period && rows.state !is LoadState.Failed) return
-        period = p
-        focused = null
-        rows.reload()
-    }
-
-    fun focus(row: LeaderRow?) {
-        if (row == null || row.appId == focused?.appId) return
-        focused = row
-        liked = false
-        viewModelScope.launch { liked = Services.account.isLiked(row.appId) ?: false }
-    }
-
-    fun toggleLike() {
-        val f = focused ?: return
-        viewModelScope.launch {
-            if (toggleLike(f.appId, liked)) {
-                liked = !liked
-                val d = if (liked) 1 else -1
-                val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
-                focused = updated
-                rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
-            }
-        }
-    }
+    fun select(p: Period, immediate: Boolean = true) = model.select(p, immediate)
+    fun retry() = model.retry()
+    fun onResume() = model.onResume()
+    fun focus(row: LeaderRow?) = model.focus(row)
+    fun toggleLike() = model.toggleLike()
 }
 
 private fun periodLabel(p: Period) = t(when (p) { Period.Week -> R.string.period_week; Period.Month -> R.string.period_month; Period.All -> R.string.period_all; Period.Rising -> R.string.period_rising })
@@ -840,24 +822,46 @@ private fun noneYet(p: Period) = t(when (p) { Period.Week -> R.string.none_week;
 @Composable
 fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) {
     val vm: LeaderboardVm = viewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Lg)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
                 Text(t(R.string.leaderboard), style = FsType.Title)
             }
-            Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
+            Column(
+                modifier = Modifier.width(IntrinsicSize.Max),
+                verticalArrangement = Arrangement.spacedBy(4.px),
+            ) {
+                Segmented(
+                    options = Period.entries,
+                    selected = vm.period,
+                    label = ::periodLabel,
+                    onSelect = { vm.select(it, immediate = true) },
+                    onFocusSelect = { vm.select(it, immediate = false) },
+                )
+                Box(Modifier.fillMaxWidth().height(2.px)) {
+                    if (vm.isRefreshingRows) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxSize().clip(FsShapes.Pill),
+                            color = FsColors.Accent,
+                            trackColor = FsColors.SurfaceContainerHigh,
+                        )
+                    }
+                }
+            }
         }
         Loaded(
-            vm.rows,
-            {
+            loader = vm.rows,
+            skeleton = {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                     FsLoadingList(6, 76.px, Modifier.weight(1f))
                     FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.Lg), FsShapes.Hero)
                 }
             },
+            onRetry = vm::retry,
         ) { rows ->
-            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
+            if (rows.isEmpty()) { Message(noneYet(vm.loadedPeriod)); return@Loaded }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                 LazyColumn(
                     Modifier.weight(1f).focusRestorer().topBarDownTarget(),
@@ -867,7 +871,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                     items(rows, key = { it.appId }) { row ->
                         LeaderRowItem(
                             row = row,
-                            period = vm.period,
+                            period = vm.loadedPeriod,
                             selected = vm.focused?.appId == row.appId,
                             onFocus = { vm.focus(row) },
                             onClick = { onOpenApp(row.appId) },
@@ -877,7 +881,16 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                 vm.focused?.let { f ->
                     Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
                         val current = rows.firstOrNull { it.appId == id } ?: f
-                        LeaderPanel(current, vm.apps[id], vm.period, vm.liked, { onInstall(id) }, vm::toggleLike)
+                        LeaderPanel(
+                            f = current,
+                            app = vm.apps.value?.get(id),
+                            appsLoading = vm.isLoadingApps,
+                            period = vm.loadedPeriod,
+                            liked = vm.liked,
+                            onOpen = { onOpenApp(id) },
+                            onInstall = { onInstall(id) },
+                            onLike = vm::toggleLike,
+                        )
                     }
                 }
             }
@@ -956,7 +969,16 @@ private fun LeaderRowItem(
 }
 
 @Composable
-private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: Boolean, onInstall: () -> Unit, onLike: () -> Unit) {
+private fun LeaderPanel(
+    f: LeaderRow,
+    app: AppSummary?,
+    appsLoading: Boolean,
+    period: Period,
+    liked: Boolean,
+    onOpen: () -> Unit,
+    onInstall: () -> Unit,
+    onLike: () -> Unit,
+) {
     Column(
         Modifier
             .width(380.px)
@@ -1004,10 +1026,35 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         }
         Spacer(Modifier.weight(1f))
         var sharing by rememberSaveable(f.appId) { mutableStateOf(false) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
-            val state = rememberInstallState(app?.packageName.orEmpty(), app?.latest?.versionCode ?: 0, app?.certSha256.orEmpty())
-            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), sizePx = 14, padH = 12)
-            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), sizePx = 14, padH = 12)
+        if (app != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
+                val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256.orEmpty())
+                MainActionButton(app.packageName, state, onInstall, Modifier.weight(1f), sizePx = 14, padH = 12)
+                UninstallButton(app.packageName, state, Modifier.weight(1f), sizePx = 14, padH = 12)
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.px),
+            ) {
+                FsButton(
+                    text = t(R.string.details),
+                    onClick = onOpen,
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = ButtonKind.Ghost,
+                    icon = Icons.Rounded.Info,
+                    sizePx = 14,
+                    padH = 12,
+                )
+                if (appsLoading) {
+                    Text(
+                        t(R.string.upd_checking),
+                        style = inter(12, color = FsColors.TextDim),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             FsButton(

@@ -40,7 +40,9 @@ class Loader<T>(
     private val fetch: suspend () -> T,
 ) {
     var state by mutableStateOf<LoadState<T>>(LoadState.Loading); private set
+    var isFetching by mutableStateOf(false); private set
     private var job: Job? = null
+    private var fetchToken = 0
     private var loadedAt = 0L
 
     /** The data, once loaded. */
@@ -50,6 +52,8 @@ class Loader<T>(
     fun load() {
         if (job?.isActive == true) return
         if (state !is LoadState.Loaded) state = cached()?.let { LoadState.Loaded(it) } ?: LoadState.Loading
+        val token = ++fetchToken
+        isFetching = true
         job = scope.launch {
             try {
                 val v = fetch()
@@ -59,6 +63,8 @@ class Loader<T>(
                 throw e
             } catch (e: Throwable) {
                 if (state !is LoadState.Loaded) state = LoadState.Failed(describe(e))
+            } finally {
+                if (fetchToken == token) isFetching = false
             }
         }
     }
@@ -69,11 +75,15 @@ class Loader<T>(
     /** Fetches again, keeping what's shown until the new data arrives. */
     fun refresh() = load()
 
-    /** Starts over from the skeleton, dropping what's shown (e.g. a different period was chosen). */
-    fun reload() {
+    /** Starts over, optionally keeping what's shown on screen until the new fetch lands. */
+    fun reload(keepContent: Boolean = false) {
         job?.cancel()
         job = null
-        state = LoadState.Loading
+        if (!keepContent) {
+            state = LoadState.Loading
+        } else if (state is LoadState.Loaded) {
+            cached()?.let { state = LoadState.Loaded(it) }
+        }
         load()
     }
 

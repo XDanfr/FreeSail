@@ -1,6 +1,7 @@
 package app.freesail.tv.ui
 
 import android.app.Application
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,8 +134,24 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
+fun AppsScreen(
+    onOpenApp: (String) -> Unit,
+    chosen: String?,
+    onChoose: (String?) -> Unit,
+    focusFirstCard: Boolean = false,
+    onFocusedFirstCard: () -> Unit = {},
+) {
     val vm: CatalogVm = viewModel()
+    val chipRowFocus = remember { FocusRequester() }
+    var focusChips by remember { mutableIntStateOf(0) }
+    LaunchedEffect(focusChips) {
+        if (focusChips > 0) runCatching { chipRowFocus.requestFocus() }
+    }
+    BackHandler(enabled = chosen != null) {
+        onChoose(null)
+        focusChips++
+    }
+
     Loaded(vm.apps, { FsLoadingGrid(4, 8) }) { appsList ->
         if (appsList.isEmpty()) {
             Message(t(R.string.none_all))
@@ -143,11 +161,13 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
         val groups = remember(appsList) { byCategory(appsList) { it.tags } }
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
-        val chipRowFocus = remember { FocusRequester() }
         val firstAppFocus = remember { FocusRequester() }
-        LaunchedEffect(chosen) {
-            if (chosen != null) {
-                runCatching { firstAppFocus.requestFocus() }
+        LaunchedEffect(focusFirstCard, chosen) {
+            if (focusFirstCard) {
+                if (chosen != null && displayed.isNotEmpty()) {
+                    runCatching { firstAppFocus.requestFocus() }
+                }
+                onFocusedFirstCard()
             }
         }
 
