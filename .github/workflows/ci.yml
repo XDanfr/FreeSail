@@ -49,6 +49,19 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-configuration-cache --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      # What people install is minified by R8, which can fail where a debug build doesn't.
+      # There is no signing key or server address here: these files are only built, never kept.
+      # The mapping files aren't uploaded either (docs/runbooks/release-mapping.md).
+      - name: Minified release builds (GitHub APK, Play bundle)
+        env:
+          FREESAIL_MAPPINGS: ${{ runner.temp }}/mappings
+        run: |
+          set -euo pipefail
+          # keep_mapping.sh fails unless R8 made the file and the mapping belongs to it.
+          ./gradlew --no-configuration-cache --stacktrace :app:assembleRelease
+          scripts/keep_mapping.sh app/build/outputs/apk/release/app-release-unsigned.apk
+          ./gradlew --no-configuration-cache --stacktrace :app:bundleRelease -Pfreesail.play
+          scripts/keep_mapping.sh app/build/outputs/bundle/release/app-release.aab
       - name: Keep test reports
         if: failure()
         uses: actions/upload-artifact@v4
