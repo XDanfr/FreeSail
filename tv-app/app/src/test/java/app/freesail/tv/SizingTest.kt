@@ -67,18 +67,53 @@ class SizingTest {
         assertEquals(16f * 1.5f, FsType.Body.lineHeight.value, 0.001f)
     }
 
-    /** One unit: no raw dp sizes in the UI code, and no sizes kept in a `val` at the top of a file or object. */
+    /** One unit: no raw dp/sp sizes in the UI code, and no sizes kept in a `val` at the top of a file or object. */
     @Test fun noRawDpOrFixedSizes() {
         val src = File("src/main/java/app/freesail/tv")
         assertTrue("run from the app module", src.isDirectory)
-        val rawDp = Regex("""\b\d+(\.\d+)?f?\.dp\b|import androidx\.compose\.ui\.unit\.dp\b""")
         val problems = src.walk().filter { it.extension == "kt" }.flatMap { f ->
             val lines = f.readLines()
-            fixedSizeLines(lines).map { i -> "${f.name}:${i + 1}: size kept in a val: ${lines[i].trim()}" } +
-                lines.withIndex().filter { (_, line) -> f.name != "Theme.kt" && rawDp.containsMatchIn(line) }
-                    .map { (i, line) -> "${f.name}:${i + 1}: raw dp: ${line.trim()}" }
+            val fixed = fixedSizeLines(lines).map { i -> "${f.name}:${i + 1}: size kept in a val: ${lines[i].trim()}" }
+            val rawUnits = if (f.name == "Theme.kt") emptyList() else rawUnitViolations(f.name, lines)
+            fixed + rawUnits
         }.toList()
         assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test fun rawUnitCheckCatchesRawDpAndSp() {
+        val lines = """
+            import androidx.compose.ui.unit.dp
+            import androidx.compose.ui.unit.sp
+            val a = 12.dp
+            val b = (x * 0.5f).dp
+            val c = 14.sp
+            val d = (size.value * 0.45f).sp
+            val okPx = 20.px
+            val okFs = 16.fs
+            val okToSp = with(density) { (size * 0.45f).toSp() }
+        """.trimIndent().lines()
+        assertEquals(
+            listOf(
+                "Sample.kt:1: raw dp: import androidx.compose.ui.unit.dp",
+                "Sample.kt:2: raw sp: import androidx.compose.ui.unit.sp",
+                "Sample.kt:3: raw dp: val a = 12.dp",
+                "Sample.kt:4: raw dp: val b = (x * 0.5f).dp",
+                "Sample.kt:5: raw sp: val c = 14.sp",
+                "Sample.kt:6: raw sp: val d = (size.value * 0.45f).sp",
+            ),
+            rawUnitViolations("Sample.kt", lines),
+        )
+    }
+
+    private fun rawUnitViolations(fileName: String, lines: List<String>): List<String> {
+        val rawDp = Regex("""[\w)]\s*\.dp\b|import androidx\.compose\.ui\.unit\.dp\b""")
+        val rawSp = Regex("""[\w)]\s*\.sp\b|import androidx\.compose\.ui\.unit\.sp\b""")
+        return lines.withIndex().flatMap { (i, line) ->
+            buildList {
+                if (rawDp.containsMatchIn(line)) add("$fileName:${i + 1}: raw dp: ${line.trim()}")
+                if (rawSp.containsMatchIn(line)) add("$fileName:${i + 1}: raw sp: ${line.trim()}")
+            }
+        }
     }
 
     @Test fun fixedSizeCheckSeesObjectsNotFunctions() {

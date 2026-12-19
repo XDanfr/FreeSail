@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -152,7 +151,7 @@ fun FsWavyBar(
     progress: Float? = null,
 ) {
     val density = LocalDensity.current
-    val thickStroke = remember(density) {
+    val thickStroke = remember(density, Sizing.scale) {
         with(density) { Stroke(width = 8.px.toPx(), cap = StrokeCap.Round) }
     }
     if (progress != null) {
@@ -440,8 +439,9 @@ fun tileColors(name: String): Pair<Color, Color> = TILE_COLORS[abs(name.lowercas
 @Composable
 fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier, radius: Dp = size * 0.29f) {
     val (bg, fg) = tileColors(name)
+    val letterSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
     Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(bg), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), style = grotesk(20, color = fg).copy(fontSize = (size.value * 0.45f).sp))
+        Text(name.take(1).uppercase(), style = grotesk(20, color = fg).copy(fontSize = letterSize))
         val src = app.freesail.tv.util.resolveStorageUrl(url, app.freesail.tv.BuildConfig.SUPABASE_URL)
         if (src != null) AsyncImage(model = src, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
     }
@@ -758,7 +758,7 @@ fun TopBar(
     Box(
         modifier
             .fillMaxWidth()
-            .height(60.px)
+            .heightIn(min = 60.px)
             .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)

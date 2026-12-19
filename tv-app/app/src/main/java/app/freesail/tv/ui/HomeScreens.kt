@@ -722,7 +722,7 @@ private fun ImmersiveHeroSlide(
                             .align(Alignment.BottomStart)
                             .offset(y = (-4).px)
                             .size(iconSize + 8.px)
-                            .clip(RoundedCornerShape((iconSize.value * 0.29f + 4f).toInt().px))
+                            .clip(RoundedCornerShape(iconSize * 0.29f + 4.px))
                             .background(FsColors.Background)
                             .padding(4.px),
                     ) {
@@ -730,7 +730,6 @@ private fun ImmersiveHeroSlide(
                             url = app.iconUrl,
                             name = app.name,
                             size = iconSize,
-                            radius = (iconSize.value * 0.29f).toInt().px,
                         )
                     }
                 }
