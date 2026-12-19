@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -241,8 +242,14 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
             if (vm.state == InstallState.NotInstalled || vm.state == InstallState.UpdateAvailable) startInstall()
         }
     }
+    val topBarHasFocus = LocalTopBarHasFocus.current
     val primaryFocus = remember { FocusRequester() }
-    LaunchedEffect(d.id, vm.state, vm.progress::class) { runCatching { primaryFocus.requestFocus() } }
+    LaunchedEffect(d.id) {
+        if (!topBarHasFocus.value) {
+            withFrameNanos { }
+            if (!topBarHasFocus.value) runCatching { primaryFocus.requestFocus() }
+        }
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
@@ -256,8 +263,11 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
 
 @Composable
 private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
+    val topBarHasFocus = LocalTopBarHasFocus.current
     val loadingFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { loadingFocus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        if (!topBarHasFocus.value) runCatching { loadingFocus.requestFocus() }
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Box(
             Modifier
@@ -364,7 +374,16 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                InstallButtons(vm, d, focus, onInstall)
+                val installSlotKey = remember(vm.state, vm.progress::class, d.latest?.id) {
+                    Triple(vm.state, vm.progress::class, d.latest?.id)
+                }
+                Row(
+                    Modifier.focusSlot(stateKey = installSlotKey, target = focus),
+                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    InstallButtons(vm, d, focus, onInstall)
+                }
                 FsButton(
                     text = "${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}",
                     onClick = vm::toggleLike,

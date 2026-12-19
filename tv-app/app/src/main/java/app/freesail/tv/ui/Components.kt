@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -59,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -747,6 +749,7 @@ fun TopBar(
     updateReady: Boolean,
     overlay: Boolean = false,
     onTabRowFocusChanged: (Boolean) -> Unit = {},
+    onTopBarFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val downTargets = LocalDownTargets.current
@@ -759,6 +762,7 @@ fun TopBar(
         modifier
             .fillMaxWidth()
             .height(60.px)
+            .onFocusChanged { onTopBarFocusChanged(it.hasFocus) }
             .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
@@ -1098,6 +1102,66 @@ val LocalReturnFocus = staticCompositionLocalOf { mutableStateOf<String?>(null) 
 val LocalDownTargets = staticCompositionLocalOf<MutableMap<String, FocusRequester>> { mutableStateMapOf() }
 val LocalScreenKey = staticCompositionLocalOf { "root" }
 val LocalTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
+val LocalTopBarHasFocus = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(false) }
+
+/**
+ * Pure state machine for [Modifier.focusSlot]: remembers whether a dynamic action
+ * container held focus before a state key transition so focus is restored to the
+ * replacement control only when the user was already inside that container.
+ */
+internal class FocusSlotState(initialKey: Any?) {
+    var hasFocus: Boolean = false
+        private set
+    var lastKey: Any? = initialKey
+        private set
+    var pendingRestore: Boolean = false
+        private set
+
+    fun onFocusChanged(focused: Boolean) {
+        hasFocus = focused
+        if (focused) pendingRestore = false
+    }
+
+    fun onKeyChanged(newKey: Any?) {
+        if (newKey == lastKey) return
+        if (hasFocus) pendingRestore = true
+        lastKey = newKey
+    }
+
+    fun onTopBarFocusChanged(topBarFocused: Boolean) {
+        if (topBarFocused) pendingRestore = false
+    }
+
+    fun consumeRestore(succeeded: Boolean) {
+        if (succeeded) pendingRestore = false
+    }
+}
+
+/**
+ * Tracks whether focus sits inside a dynamic action container via [onFocusChanged].
+ * When [stateKey] changes while this container holds focus, restores focus to [target]
+ * on the next frame; never steals focus from [TopBar] or other regions.
+ */
+@Composable
+fun Modifier.focusSlot(stateKey: Any?, target: FocusRequester): Modifier {
+    val topBarHasFocus = LocalTopBarHasFocus.current
+    val state = remember { FocusSlotState(stateKey) }
+    state.onKeyChanged(stateKey)
+
+    LaunchedEffect(topBarHasFocus.value) {
+        state.onTopBarFocusChanged(topBarHasFocus.value)
+    }
+
+    LaunchedEffect(stateKey) {
+        if (!state.pendingRestore) return@LaunchedEffect
+        withFrameNanos { }
+        if (!state.pendingRestore || topBarHasFocus.value) return@LaunchedEffect
+        val restored = runCatching { target.requestFocus() }.isSuccess
+        state.consumeRestore(restored)
+    }
+
+    return this.onFocusChanged { state.onFocusChanged(it.hasFocus) }
+}
 
 @Composable
 fun Modifier.upToTopBar(): Modifier {

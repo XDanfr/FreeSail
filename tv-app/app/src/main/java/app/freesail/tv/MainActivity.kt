@@ -69,6 +69,7 @@ import app.freesail.tv.ui.LocalDownTargets
 import app.freesail.tv.ui.LocalReturnFocus
 import app.freesail.tv.ui.LocalScreenKey
 import app.freesail.tv.ui.LocalTopBarFocus
+import app.freesail.tv.ui.LocalTopBarHasFocus
 import app.freesail.tv.ui.MyAppsScreen
 import app.freesail.tv.ui.PostScreen
 import app.freesail.tv.ui.RouteStack
@@ -221,6 +222,7 @@ class MainActivity : ComponentActivity() {
         val topBarFocus = remember { FocusRequester() }
         val downTargets = remember { mutableStateMapOf<String, FocusRequester>() }
         var tabRowHasFocus by remember { mutableStateOf(false) }
+        val topBarHasFocus = remember { mutableStateOf(false) }
         var homeScrolled by remember { mutableStateOf(false) }
 
         val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
@@ -252,6 +254,7 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(
             LocalReturnFocus provides returnFocus,
             LocalTopBarFocus provides topBarFocus,
+            LocalTopBarHasFocus provides topBarHasFocus,
             LocalDownTargets provides downTargets,
             LocalScreenKey provides screenKey,
         ) {
@@ -374,6 +377,7 @@ class MainActivity : ComponentActivity() {
                     updateReady = Services.updates.highlight,
                     overlay = isImmersiveHome && !homeScrolled,
                     onTabRowFocusChanged = { tabRowHasFocus = it },
+                    onTopBarFocusChanged = { topBarHasFocus.value = it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)
