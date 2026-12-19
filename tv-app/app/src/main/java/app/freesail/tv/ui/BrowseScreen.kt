@@ -88,11 +88,11 @@ fun BrowseScreen(onOpenApp: (String) -> Unit, start: Category? = null, onStarted
             Category.entries.forEach { c -> CategoryChip(t(c.label), m.category == c) { vm.select(category = c) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
-            Text(t(R.string.browse_sort), style = inter(13, 600, FsColors.TextDim))
+            Text(t(R.string.browse_sort), style = FsType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600), color = FsColors.TextDim))
             ChipRow { BrowseSort.entries.forEach { s -> FsChip(t(s.label), m.sort == s, { vm.select(sort = s) }) } }
         }
         when (val s = m.state) {
-            BrowseState.Loading -> TileGridSkeleton(rows = 3)
+            BrowseState.Loading -> FsLoadingGrid(columns = 4, count = 8)
             is BrowseState.Failed -> LoadFailed(s.message, onRetry = { m.load(); focusChosen++ })
             is BrowseState.Loaded ->
                 if (s.apps.isEmpty()) Message(t(R.string.browse_empty)) else Apps(s, vm.grid, onOpenApp, onEnd = m::loadMore)
@@ -111,7 +111,7 @@ private fun Apps(s: BrowseState.Loaded, grid: LazyGridState, onOpenApp: (String)
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= s.apps.size - 6) onEnd() }
     }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
+    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(top = 16.px, bottom = FsSpacing.ScreenBottom),
         horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
         items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
     }
