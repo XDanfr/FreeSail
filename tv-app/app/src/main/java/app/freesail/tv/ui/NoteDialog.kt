@@ -81,7 +81,10 @@ fun NoteDialog(
                         QrCodeImage(pairingLink(BuildConfig.NOTE_PAGE_URL, token), Modifier.fillMaxSize())
                     }
                 } else {
-                    FsSkeletonBox(Modifier.size(300.px), FsShapes.Card)
+                    Box(Modifier.size(300.px), contentAlignment = Alignment.Center) {
+                        FsSkeletonBox(Modifier.fillMaxSize(), FsShapes.Card)
+                        if (error == null) FsContainedLoadingIndicator(size = 56.px)
+                    }
                 }
             }
         }
@@ -107,8 +110,9 @@ fun NoteDialog(
                     Text(t(R.string.note_text), style = FsType.Body)
                     Text(
                         t(R.string.note_no_camera, typeableAddress(BuildConfig.NOTE_PAGE_URL)),
-                        style = inter(15, 400, FsColors.TextDim),
+                        style = FsType.Small.copy(color = FsColors.TextDim),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(spacedCode(p.code), style = FsType.Code)
                 }

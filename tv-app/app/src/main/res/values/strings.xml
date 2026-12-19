@@ -6,6 +6,7 @@
     <string name="language">Language</string>
     <string name="language_system">Same as TV</string>
     <string name="offline">Can\'t reach FreeSail. Check your connection.</string>
+    <string name="offline_installed_subtitle">Showing apps installed on this TV</string>
     <string name="install">Install</string>
     <string name="like">Like</string>
     <string name="liked">Liked</string>
@@ -65,6 +66,7 @@
     <string name="code_stack">That\'s a stack. Stacks are coming soon.</string>
     <string name="enter_code_title">Enter code</string>
     <string name="code_length">5–7 digits</string>
+    <string name="code_clear">Clear</string>
     <string name="go">Go</string>
     <string name="setup_title">Allow FreeSail to install apps</string>
     <string name="setup_text">Android TV only installs apps from the Play Store unless you allow another app to do it. You only need to do this once.</string>
@@ -259,6 +261,16 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">updated %1$s ago</string>
     <string name="trust_updated_now">updated just now</string>
+    <string name="read_more">Read more</string>
+    <string name="trust_more_details">+%1$d more · Details</string>
+    <string name="recovery_offline_title">Can\'t reach FreeSail</string>
+    <string name="recovery_try_instead">Try instead</string>
+    <string name="recovery_clear_search">Clear search</string>
+    <string name="recovery_search_empty_body">Try a shorter name or pick a popular search.</string>
+    <string name="recovery_browse_all">Browse all apps</string>
+    <string name="recovery_home_empty_body">Check back soon or explore your installed apps and short codes.</string>
+    <string name="recovery_apps_empty_body">No apps are listed right now. Try refreshing or enter a short code.</string>
+    <string name="recovery_charts_empty_body">Try a wider time window or browse all apps.</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s like</item>
         <item quantity="other">%1$s likes</item>

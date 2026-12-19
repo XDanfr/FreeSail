@@ -77,7 +77,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
             }
             Text(
                 t(R.string.no_hosting),
-                style = inter(15, 400, FsColors.TextFaint, lineHeight = 1.5f),
+                style = FsType.Small,
             )
         }
 

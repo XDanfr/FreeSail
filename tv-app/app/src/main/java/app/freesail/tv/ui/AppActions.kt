@@ -30,7 +30,7 @@ fun rememberInstallState(packageName: String, versionCode: Long, cert: String): 
 @Composable
 fun MainActionButton(
     packageName: String, state: InstallState, onInstall: () -> Unit,
-    modifier: Modifier = Modifier, sizePx: Int = 15, padH: Int = 24,
+    modifier: Modifier = Modifier, sizePx: Int = 16, padH: Int = 24,
 ) {
     val context = LocalContext.current
     when (state) {
@@ -50,7 +50,7 @@ fun MainActionButton(
 
 /** Shown only for installed apps that can be removed. */
 @Composable
-fun UninstallButton(packageName: String, state: InstallState, modifier: Modifier = Modifier, sizePx: Int = 15, padH: Int = 20) {
+fun UninstallButton(packageName: String, state: InstallState, modifier: Modifier = Modifier, sizePx: Int = 16, padH: Int = 20) {
     val context = LocalContext.current
     if (state == InstallState.NotInstalled || !Uninstall.possible(context, packageName)) return
     FsButton(t(R.string.uninstall), { Uninstall.start(context, packageName) }, modifier, kind = ButtonKind.Ghost, icon = Icons.Rounded.DeleteOutline, sizePx = sizePx, padH = padH)
