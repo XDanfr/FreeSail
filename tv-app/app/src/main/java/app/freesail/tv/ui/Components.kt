@@ -761,7 +761,14 @@ fun TopBar(
             .height(60.px)
             .focusProperties { downTarget?.let { down = it } },
     ) {
-        FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .tonalCard(FsShapes.Pill, trackFill)
+                .padding(start = 12.px, end = 16.px, top = 6.px, bottom = 6.px),
+        ) {
+            FreeSailBrandMark(iconSize = 36.px, textSizePx = 19)
+        }
 
         val selectedIdx = current?.ordinal ?: 0
         var focusedTabIndex by remember { mutableIntStateOf(0) }

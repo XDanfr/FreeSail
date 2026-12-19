@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -344,16 +345,18 @@ class MainActivity : ComponentActivity() {
                     label = "topBarScrim",
                 )
                 if (scrimAlpha > 0.01f) {
+                    val scrim = homeTopBarScrimSpec()
                     Box(
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(116.px)
+                            .height(scrim.totalHeight)
                             .alpha(scrimAlpha)
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to FsColors.Background,
-                                    0.68f to FsColors.Background.copy(alpha = 0.88f),
+                                    scrim.solidStop to FsColors.Background,
+                                    scrim.midFadeStop to FsColors.Background.copy(alpha = 0.45f),
                                     1.0f to Color.Transparent,
                                 ),
                             )
@@ -383,3 +386,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+internal data class HomeTopBarScrimSpec(
+    val solidHeight: Dp,
+    val fadeHeight: Dp,
+) {
+    val totalHeight: Dp get() = solidHeight + fadeHeight
+    val solidStop: Float get() = solidHeight / totalHeight
+    val midFadeStop: Float get() = solidStop + (1f - solidStop) * 0.5f
+}
+
+internal fun homeTopBarScrimSpec(): HomeTopBarScrimSpec = HomeTopBarScrimSpec(
+    solidHeight = FsSpacing.ScreenTop + 60.px + FsSpacing.Sm,
+    fadeHeight = 44.px,
+)
