@@ -13,6 +13,7 @@ class HomeFocusLogicTest {
     @Test
     fun heroReturnFocusKeyUsesHeroPrefix() {
         assertEquals("hero-app-42", heroReturnFocusKey("app-42"))
+        assertEquals("hero-details:app-42", heroReturnFocusKey("app-42", details = true))
     }
 
     @Test
@@ -22,6 +23,7 @@ class HomeFocusLogicTest {
         assertEquals(0, heroReturnSlideIndex("app-2", featured))
         assertEquals(1, heroReturnSlideIndex("hero-app-2", featured))
         assertEquals(2, heroReturnSlideIndex("hero-app-3", featured))
+        assertEquals(2, heroReturnSlideIndex(heroReturnFocusKey("app-3", details = true), featured))
         assertEquals(0, heroReturnSlideIndex("hero-missing", featured))
         assertEquals(0, heroReturnSlideIndex("hero-app-1", emptyList()))
     }

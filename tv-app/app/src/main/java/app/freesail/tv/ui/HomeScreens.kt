@@ -79,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -307,11 +308,15 @@ internal fun isHomeScrolled(firstVisibleItemIndex: Int, firstVisibleItemScrollOf
 internal fun homeRecoveryInsets(): Modifier =
     Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal)
 
-internal fun heroReturnFocusKey(appId: String): String = "hero-$appId"
+private const val HERO_KEY = "hero-"
+private const val HERO_DETAILS_KEY = "hero-details:"
+
+/** Where Back goes after an app was opened from a banner: its main button, or Details. */
+internal fun heroReturnFocusKey(appId: String, details: Boolean = false): String = (if (details) HERO_DETAILS_KEY else HERO_KEY) + appId
 
 internal fun heroReturnSlideIndex(returnKey: String?, featuredIds: List<String>): Int {
-    if (returnKey == null || !returnKey.startsWith("hero-")) return 0
-    val appId = returnKey.removePrefix("hero-")
+    if (returnKey == null || !returnKey.startsWith(HERO_KEY)) return 0
+    val appId = if (returnKey.startsWith(HERO_DETAILS_KEY)) returnKey.removePrefix(HERO_DETAILS_KEY) else returnKey.removePrefix(HERO_KEY)
     val index = featuredIds.indexOf(appId)
     return if (index >= 0) index else 0
 }
@@ -420,12 +425,21 @@ internal fun HomeContent(
     val slideFocusRequesters = remember(featured.map { it.id }) {
         List(featured.size) { FocusRequester() }
     }
+    val slideDetailsRequesters = remember(featured.map { it.id }) {
+        List(featured.size) { FocusRequester() }
+    }
+    // The button a banner's focus enters on: its main button, or Details when coming back from an app opened there.
+    fun heroEntry(index: Int): FocusRequester? {
+        val id = featured.getOrNull(index)?.id ?: return null
+        val toDetails = returnFocus.value == heroReturnFocusKey(id, details = true)
+        return (if (toDetails) slideDetailsRequesters else slideFocusRequesters).getOrNull(index)
+    }
     val activeHeroFocus = slideFocusRequesters.getOrNull(carouselState.activeItemIndex) ?: remember { FocusRequester() }
     // Back from a banner's app: focus goes to the banner, not the first card below it.
     LaunchedEffect(returnFocus, returnFocus.value) {
-        if (returnFocus.value?.startsWith("hero-") != true) return@LaunchedEffect
+        if (returnFocus.value?.startsWith(HERO_KEY) != true) return@LaunchedEffect
         withFrameNanos { }
-        if (slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.requestWhenReady() == true) returnFocus.value = null
+        if (heroEntry(carouselState.activeItemIndex)?.requestWhenReady() == true) returnFocus.value = null
     }
     var carouselBoxFocused by remember { mutableStateOf(false) }
     var carouselHasFocus by remember { mutableStateOf(false) }
@@ -436,7 +450,7 @@ internal fun HomeContent(
     LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
     LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex, slideFocusRequesters) {
         if (carouselBoxFocused || carouselHasFocus) {
-            slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.let {
+            heroEntry(carouselState.activeItemIndex)?.let {
                 runCatching { it.requestFocus() }
             }
         }
@@ -502,7 +516,7 @@ internal fun HomeContent(
                         .upToTopBar()
                         .focusProperties {
                             onEnter = {
-                                slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.let {
+                                heroEntry(carouselState.activeItemIndex)?.let {
                                     runCatching { it.requestFocus() }
                                 }
                                 FocusRequester.Default
@@ -542,6 +556,8 @@ internal fun HomeContent(
                         liked = isLiked,
                         expanded = carouselHasFocus,
                         actionFocus = slideFocus,
+                        detailsFocus = slideDetailsRequesters[index],
+                        entryFocus = heroEntry(index) ?: slideFocus,
                         onInstall = {
                             onInstall(app.id)
                             returnFocus.value = heroReturnFocusKey(app.id)
@@ -549,7 +565,7 @@ internal fun HomeContent(
                         onToggleLike = { onToggleLike(app.id) },
                         onDetails = {
                             onOpenApp(app.id)
-                            returnFocus.value = heroReturnFocusKey(app.id)
+                            returnFocus.value = heroReturnFocusKey(app.id, details = true)
                         },
                     )
                 }
@@ -849,6 +865,9 @@ private fun ImmersiveHeroSlide(
     liked: Boolean,
     expanded: Boolean,
     actionFocus: FocusRequester,
+    detailsFocus: FocusRequester,
+    /** Which of the two gets focus when it comes into the row of buttons. */
+    entryFocus: FocusRequester,
     onInstall: () -> Unit,
     onToggleLike: () -> Unit,
     onDetails: () -> Unit,
@@ -961,7 +980,7 @@ private fun ImmersiveHeroSlide(
                     WorkingDot(app.workingPct)
                 }
                 Row(
-                    Modifier.padding(top = 6.px).focusRestorer(actionFocus).upToTopBar(),
+                    Modifier.padding(top = 6.px).focusRestorer(entryFocus).upToTopBar(),
                     horizontalArrangement = Arrangement.spacedBy(12.px),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -971,7 +990,7 @@ private fun ImmersiveHeroSlide(
                     FsButton(
                         text = t(R.string.details),
                         onClick = onDetails,
-                        modifier = Modifier.testTag("hero-details-${app.id}").upToTopBar(),
+                        modifier = Modifier.testTag("hero-details-${app.id}").focusRequester(detailsFocus).upToTopBar(),
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.Info,
                     )
@@ -1355,6 +1374,7 @@ fun LeaderboardScreen(
                 RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
             ),
             upToTopBar = false,
+            autoFocusPrimary = false, // each period tab loads as it is passed: the tabs keep focus
             onRetry = vm::retry,
         ) { rows ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
@@ -1464,7 +1484,7 @@ private fun LeaderRowItem(
 }
 
 @Composable
-private fun LeaderPanel(
+internal fun LeaderPanel(
     f: LeaderRow,
     app: AppSummary?,
     appsLoading: Boolean,
@@ -1481,45 +1501,47 @@ private fun LeaderPanel(
             .padding(bottom = FsSpacing.ScreenBottom)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(26.px),
-        verticalArrangement = Arrangement.spacedBy(FsSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.px), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(f.iconUrl, f.name, 56.px, radius = 16.px)
-            Column {
-                Text(f.name, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t(R.string.rank_phrase, f.rank, periodPhrase(period)), style = FsType.Small)
-            }
-        }
-        Column {
-            Text(formatCount(f.likeCount), style = grotesk(76, tracking = -0.03f, lineHeight = 0.95f))
-            Row(Modifier.padding(top = 6.px), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
-                Spacer(Modifier.width(6.px))
-                Text(t(R.string.likes_word), style = FsType.Small.copy(color = FsColors.TextDim))
-                if (period == Period.Week || period == Period.Month) {
-                    Text(" · ", style = FsType.Small.copy(color = FsColors.TextDim))
-                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent))
+        // The buttons below take their height first; with long words or large text this part gives way, not they.
+        Column(Modifier.weight(1f).clipToBounds(), verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.px), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(f.iconUrl, f.name, 56.px, radius = 16.px)
+                Column {
+                    Text(f.name, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t(R.string.rank_phrase, f.rank, periodPhrase(period)), style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
-            val pct = f.workingPct
-            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = FsType.Small)
-            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t(R.string.pct_working_label, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Working))
-                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Broken))
+            Column {
+                Text(formatCount(f.likeCount), style = grotesk(56, tracking = -0.03f, lineHeight = 0.95f))
+                Row(Modifier.padding(top = 4.px), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
+                    Spacer(Modifier.width(6.px))
+                    Text(t(R.string.likes_word), style = FsType.Small.copy(color = FsColors.TextDim))
+                    if (period == Period.Week || period == Period.Month) {
+                        Text(" · ", style = FsType.Small.copy(color = FsColors.TextDim))
+                        Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            SplitBar(pct, 8)
-        }
-        Box(Modifier.fillMaxWidth().height(1.px).background(FsColors.OutlineVariant))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
-                Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(16.px))
-                Text(t(R.string.short_code), style = FsType.Small.copy(color = FsColors.TextDim))
+            Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
+                val pct = f.workingPct
+                if (pct == null) Text(t(R.string.not_enough_reports_yet), style = FsType.Small)
+                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(t(R.string.pct_working_label, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Working))
+                    Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Broken))
+                }
+                SplitBar(pct, 8)
             }
-            Text(f.shortCode ?: "—", style = grotesk(26, tracking = 0.08f))
+            Box(Modifier.fillMaxWidth().height(1.px).background(FsColors.OutlineVariant))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
+                    Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(16.px))
+                    Text(t(R.string.short_code), style = FsType.Small.copy(color = FsColors.TextDim))
+                }
+                Text(f.shortCode ?: "—", style = grotesk(26, tracking = 0.08f))
+            }
         }
-        Spacer(Modifier.weight(1f))
         var sharing by rememberSaveable(f.appId) { mutableStateOf(false) }
         if (app != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {

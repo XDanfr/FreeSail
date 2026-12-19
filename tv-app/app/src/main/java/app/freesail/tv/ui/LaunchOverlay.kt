@@ -31,6 +31,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.tv.material3.Text
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -174,4 +179,27 @@ private fun rememberSailSway(): Float {
         label = "sailSway",
     )
     return sway
+}
+
+/**
+ * Around the app while [LaunchOverlay] covers it: any key skips the logo, and only that.
+ * The whole press is used up, with its repeats and its release, so nothing under the logo is
+ * moved to or opened by it.
+ */
+@Composable
+internal fun Modifier.launchScreenKeys(showing: Boolean, onDismiss: () -> Unit): Modifier {
+    val pressed = remember { mutableStateOf<Key?>(null) }
+    return onPreviewKeyEvent { event ->
+        when {
+            event.type == KeyEventType.KeyDown && showing -> {
+                pressed.value = event.key
+                onDismiss()
+                true
+            }
+            event.key != pressed.value -> false
+            event.type == KeyEventType.KeyUp -> { pressed.value = null; true }
+            event.nativeKeyEvent.repeatCount > 0 -> true
+            else -> { pressed.value = null; false } // a new press: the release of the last one never came
+        }
+    }
 }

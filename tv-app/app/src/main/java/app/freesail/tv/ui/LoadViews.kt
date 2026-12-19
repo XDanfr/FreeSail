@@ -1,6 +1,8 @@
 package app.freesail.tv.ui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,8 +19,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -47,31 +60,92 @@ fun <T> Loaded(
     errorChips: List<RecoveryAction> = emptyList(),
     errorAlternativesTitle: String? = null,
     upToTopBar: Boolean = true,
+    /** Whether the error and empty screens may take focus when they appear. Focus that was in the page stays in it either way. */
+    autoFocusPrimary: Boolean = true,
+    /** What gets focus when the page had it while loading; by default what Down from the top bar goes to. */
+    contentFocus: FocusRequester? = null,
     /** For the error and empty screens, on a page that draws under the top bar. */
     recoveryModifier: Modifier = Modifier,
     onRetry: () -> Unit = loader::retry,
     content: @Composable (T) -> Unit,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loader.refreshIfStale() }
-    FsReveal(loading = loader.state is LoadState.Loading) {
-        when (val s = loader.state) {
-            LoadState.Loading -> Shimmer(skeleton)
-            is LoadState.Failed -> LoadFailed(
-                message = s.message,
-                onRetry = onRetry,
-                shortcuts = errorShortcuts,
-                chips = errorChips,
-                alternativesTitle = errorAlternativesTitle,
-                upToTopBar = upToTopBar,
-                modifier = recoveryModifier,
-            )
-            is LoadState.Loaded -> {
-                if (emptyRecovery != null && isEmpty(s.value)) {
-                    FsRecoverySurface(emptyRecovery(s.value), recoveryModifier)
-                } else {
-                    content(s.value)
+    val state = loader.state
+    val phase = when {
+        state is LoadState.Loading -> PagePhase.Loading
+        state is LoadState.Failed -> PagePhase.Failed
+        emptyRecovery != null && state is LoadState.Loaded && isEmpty(state.value) -> PagePhase.Empty
+        else -> PagePhase.Content
+    }
+    KeepPageFocus(phase, contentFocus) {
+        FsReveal(loading = state is LoadState.Loading) {
+            when (state) {
+                LoadState.Loading -> Shimmer(skeleton)
+                is LoadState.Failed -> LoadFailed(
+                    message = state.message,
+                    onRetry = onRetry,
+                    shortcuts = errorShortcuts,
+                    chips = errorChips,
+                    alternativesTitle = errorAlternativesTitle,
+                    autoFocusPrimary = autoFocusPrimary,
+                    registerTopBarDownTarget = true,
+                    upToTopBar = upToTopBar,
+                    modifier = recoveryModifier,
+                )
+                is LoadState.Loaded -> {
+                    if (emptyRecovery != null && isEmpty(state.value)) {
+                        val config = emptyRecovery(state.value)
+                        FsRecoverySurface(config.copy(autoFocusPrimary = config.autoFocusPrimary && autoFocusPrimary), recoveryModifier)
+                    } else {
+                        content(state.value)
+                    }
                 }
             }
+        }
+    }
+}
+
+internal enum class PagePhase { Loading, Failed, Empty, Content }
+
+/**
+ * Focus that is in the page stays in the page when what it shows is replaced: from Try again
+ * to the loading screen, and on to what comes after it. Focus elsewhere (the top bar, the
+ * tabs above a chart) is left alone.
+ */
+@Composable
+internal fun KeepPageFocus(phase: PagePhase, contentFocus: FocusRequester? = null, content: @Composable () -> Unit) {
+    val keeper = remember { FocusKeeper() }
+    val waiting = remember { FocusRequester() }
+    var holding by remember { mutableStateOf(false) }
+    val downTargets = LocalDownTargets.current
+    val screenKey = LocalScreenKey.current
+    remember(phase) { keeper.onChanging() } // while composing, before the focused button is removed
+    LaunchedEffect(phase) {
+        withFrameNanos {}
+        if (!keeper.takeRestore()) return@LaunchedEffect
+        if (phase == PagePhase.Loading) {
+            holding = true
+            waiting.requestWhenReady()
+        } else {
+            repeat(10) {
+                val target = contentFocus?.takeIf { phase == PagePhase.Content } ?: downTargets[screenKey]
+                if (target?.requestWhenReady(frames = 1) == true) return@LaunchedEffect
+                if (target == null) withFrameNanos {}
+            }
+        }
+    }
+    Box(Modifier.onFocusChanged { keeper.onFocusChanged(it.hasFocus) }) {
+        content()
+        if (phase == PagePhase.Loading) {
+            // Nothing in a loading screen takes focus, so this does, until the page is there or the user moves away.
+            Box(
+                Modifier
+                    .focusRequester(waiting)
+                    .focusProperties { canFocus = holding }
+                    .focusable()
+                    .size(1.px)
+                    .testTag("page-loading"),
+            )
         }
     }
 }
@@ -88,8 +162,10 @@ fun LoadFailed(
     autoFocusPrimary: Boolean = true,
     registerTopBarDownTarget: Boolean = autoFocusPrimary,
     upToTopBar: Boolean = true,
+    primaryFocus: FocusRequester = remember { FocusRequester() },
 ) {
     FsRecoverySurface(
+        primaryFocus = primaryFocus,
         config = RecoveryConfig(
             icon = Icons.Rounded.WifiOff,
             title = t(R.string.recovery_offline_title),

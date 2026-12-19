@@ -1263,13 +1263,15 @@ data class RecoveryConfig(
 fun FsRecoverySurface(
     config: RecoveryConfig,
     modifier: Modifier = Modifier,
+    primaryFocus: FocusRequester = remember { FocusRequester() },
 ) {
-    val primaryFocus = remember { FocusRequester() }
+    val topBarHasFocus = LocalTopBarHasFocus.current
     val firstRightFocus = remember { FocusRequester() }
     val hasAlternatives = config.chips.isNotEmpty() || config.shortcuts.isNotEmpty()
 
     LaunchedEffect(config.title, config.autoFocusPrimary) {
-        if (config.autoFocusPrimary) {
+        // Never out of the top bar: someone may be moving along it, past this page.
+        if (config.autoFocusPrimary && !topBarHasFocus.value) {
             runCatching { primaryFocus.requestFocus() }
         }
     }

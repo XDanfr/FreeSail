@@ -143,11 +143,15 @@ internal fun AppsContent(
 ) {
     val firstCard = remember { FocusRequester() }
     val chosenChip = remember { FocusRequester() }
+    val tryAgain = remember { FocusRequester() }
+    // The error may take focus only after its own Try again, never from the category and sort rows.
+    var retried by remember(category, sort) { mutableStateOf(false) }
+    val retry = { retried = true; onRetry() }
     LaunchedEffect(focusFirstCard, state) {
         if (!focusFirstCard || state == BrowseState.Loading) return@LaunchedEffect
         val apps = (state as? BrowseState.Loaded)?.apps
-        // Nothing to land on in an empty category: its chip. An error's Try again takes focus itself.
-        if (apps != null) (if (apps.isEmpty()) chosenChip else firstCard).requestWhenReady()
+        // Nothing to land on in an empty category: its chip.
+        (if (apps == null) tryAgain else if (apps.isEmpty()) chosenChip else firstCard).requestWhenReady()
         onFocusedFirstCard()
     }
 
@@ -172,13 +176,15 @@ internal fun AppsContent(
                     BrowseState.Loading -> Shimmer { FsLoadingGrid(4, 8) }
                     is BrowseState.Failed -> LoadFailed(
                         message = state.message,
-                        onRetry = onRetry,
+                        onRetry = retry,
                         shortcuts = listOf(
                             RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
                             RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
                         ),
+                        autoFocusPrimary = retried,
                         registerTopBarDownTarget = false,
                         upToTopBar = false,
+                        primaryFocus = tryAgain,
                     )
                     is BrowseState.Loaded -> when {
                         state.apps.isNotEmpty() -> AppsGrid(state, grid, firstCard, onOpenApp, onEnd)
@@ -188,13 +194,14 @@ internal fun AppsContent(
                                 icon = Icons.Rounded.Apps,
                                 title = t(R.string.none_all),
                                 body = t(R.string.recovery_apps_empty_body),
-                                primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, onRetry),
+                                primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, retry),
                                 alternativesTitle = t(R.string.recovery_try_instead),
                                 shortcuts = listOf(
                                     RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
                                     RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
                                     RecoveryAction(t(R.string.tab_search), Icons.Rounded.Search, onSearch),
                                 ),
+                                autoFocusPrimary = retried,
                                 registerTopBarDownTarget = false,
                                 upToTopBar = false,
                             ),

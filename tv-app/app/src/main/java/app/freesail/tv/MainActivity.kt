@@ -38,9 +38,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -87,6 +84,7 @@ import app.freesail.tv.ui.Tab
 import app.freesail.tv.ui.TopBar
 import app.freesail.tv.ui.Welcome
 import app.freesail.tv.ui.WelcomeScreen
+import app.freesail.tv.ui.launchScreenKeys
 import app.freesail.tv.ui.px
 import app.freesail.tv.update.SelfUpdater
 import app.freesail.tv.util.Category
@@ -203,12 +201,7 @@ class MainActivity : ComponentActivity() {
                     Modifier
                         .fillMaxSize()
                         .background(FsColors.Background)
-                        .onPreviewKeyEvent { event ->
-                            if (showLaunch && event.type == KeyEventType.KeyDown) {
-                                dismissLaunch()
-                            }
-                            false
-                        },
+                        .launchScreenKeys(showing = showLaunch, onDismiss = dismissLaunch),
                 ) {
                     MainContent(onHomeReady = { homeReady = true })
                     if (showLaunch) {

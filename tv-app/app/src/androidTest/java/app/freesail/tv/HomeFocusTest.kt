@@ -269,7 +269,12 @@ class HomeFocusTest {
     }
 
     @Test
-    fun backFromHeroAppReturnsFocusToHero() {
+    fun backFromAnAppOpenedWithTheBannersDetailsReturnsToDetails() = backFromBanner("hero-details-app-1", heroReturnFocusKey("app-1", details = true))
+
+    @Test
+    fun backFromAnAppOpenedWithTheBannersMainButtonReturnsToIt() = backFromBanner("hero-action-app-1", heroReturnFocusKey("app-1"))
+
+    private fun backFromBanner(pressed: String, key: String) {
         var showHome by mutableStateOf(true)
         val returnFocus = mutableStateOf<String?>(null)
         val open: (String) -> Unit = { id ->
@@ -309,19 +314,23 @@ class HomeFocusTest {
             }
         }
 
-        composeRule.onNodeWithTag("hero-details-app-1").requestFocus()
+        // By the remote, from the main button: focus asked for directly is sent on to that button.
+        composeRule.onNodeWithTag("hero-action-app-1").requestFocus()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("hero-details-app-1").performKeyInput { pressKey(Key.DirectionCenter) }
+        if (pressed != "hero-action-app-1") composeRule.onNodeWithTag("hero-action-app-1").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(pressed).assertIsFocused()
+        composeRule.onNodeWithTag(pressed).performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
-        assertEquals(heroReturnFocusKey("app-1"), returnFocus.value)
+        assertEquals(key, returnFocus.value)
         assertEquals(false, showHome)
 
         // Simulate pressing Back from AppScreen back to HomeScreen.
         composeRule.runOnUiThread { showHome = true }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("hero-action-app-1").assertIsFocused()
+        composeRule.onNodeWithTag(pressed).assertIsFocused()
         card("app-1").assertIsNotFocused()
     }
 }

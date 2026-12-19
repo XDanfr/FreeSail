@@ -237,9 +237,9 @@ fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetu
     LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
     val primaryFocus = remember { FocusRequester() }
-    // The skeleton's Back button has focus while the page loads; without this it would fall to the top bar.
-    Box(Modifier.fillMaxSize().keepFocus(vm.page.state::class, primaryFocus)) {
-        Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }) { d -> AppPage(vm, d, primaryFocus, autoInstall, onBack, needsSetup) }
+    // The skeleton's Back button has focus while the page loads; it moves on to Install.
+    Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }, contentFocus = primaryFocus) { d ->
+        AppPage(vm, d, primaryFocus, autoInstall, onBack, needsSetup)
     }
 }
 
@@ -265,9 +265,9 @@ private fun AppPage(vm: AppVm, d: AppDetail, primaryFocus: FocusRequester, autoI
     Column(Modifier.fillMaxSize().topBarDownTarget(existing = primaryFocus), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
         Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.ScreenBottom), horizontalArrangement = Arrangement.spacedBy(18.px)) {
-            Card(weight = 1.5f) { Screenshots(d) }
+            Card(weight = 1.2f) { Screenshots(d) }
             Card(weight = 1f) { Working(vm, d) }
-            Card(weight = 1f) { Trust(vm, d) }
+            Card(weight = 1.3f) { TrustCard(d, vm.state, vm.source) }
         }
     }
 }
@@ -753,7 +753,7 @@ private fun ReportFilterChip(
  * signer, what the app can access, where the file comes from, and the version.
  */
 @Composable
-private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
+internal fun ColumnScope.TrustCard(d: AppDetail, state: InstallState, posted: SourceInfo?) {
     val v = d.latest
     if (v == null) {
         CardTitle(t(R.string.trust_check), Icons.Rounded.Security)
@@ -761,8 +761,8 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
         return
     }
     val scan = scanLine(v.scanStatus)
-    val signer = signerLine(vm.state, d.certSha256)
-    val source = sourceLine(vm.source, d.sourceType, v.apkUrl)
+    val signer = signerLine(state, d.certSha256)
+    val source = sourceLine(posted, d.sourceType, v.apkUrl)
     val version = versionFooter(v)
     var cut by remember(d.id, v.id) { mutableStateOf(false) }
     var viewingDetails by rememberSaveable(d.id) { mutableStateOf(false) }
@@ -776,7 +776,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) { CardTitle(t(R.string.trust_check), Icons.Rounded.Security) }
-        if (cut || permissionFacts(v.permissions).sensitive.size > 3) {
+        if (cut || permissionFacts(v.permissions).sensitive.size > 2) {
             TonalSurface(
                 onClick = { viewingDetails = true },
                 modifier = Modifier.focusRequester(detailsFocus),
@@ -836,10 +836,7 @@ private fun TrustDetailsDialog(
                 verticalArrangement = Arrangement.spacedBy(12.px),
             ) {
                 Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
-                        withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextNav)) { append(" · " + signer.str()) }
-                    },
+                    scanAndSigner(scan, signer, FsColors.TextNav),
                     style = inter(16, lineHeight = 1.45f),
                 )
                 Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav))
@@ -857,10 +854,14 @@ private fun TrustDetailsDialog(
 /** How the trust card's lines share its height: the most lines each may take, and whether the version shows. */
 internal data class TrustLayout(val scan: Int, val permissions: Int, val source: Int, val gap: Int = 6, val version: Boolean = true)
 
-/** Roomiest first. Permissions and source are in every one; the version is the first to go. */
+/**
+ * Roomiest first. The version goes first and the spacing next, so the scan, the signer, the
+ * permissions and the source keep their full lines as long as they can ("Details" has the rest).
+ */
 internal val trustLayouts = listOf(
-    TrustLayout(2, 3, 2), TrustLayout(2, 2, 2), TrustLayout(2, 2, 1), TrustLayout(1, 2, 1), TrustLayout(1, 1, 1),
-    TrustLayout(1, 1, 1, gap = 3), TrustLayout(1, 1, 1, gap = 3, version = false),
+    TrustLayout(2, 3, 2), TrustLayout(2, 3, 2, version = false), TrustLayout(2, 3, 2, gap = 3, version = false),
+    TrustLayout(2, 2, 2, gap = 3, version = false), TrustLayout(1, 2, 2, gap = 3, version = false),
+    TrustLayout(1, 2, 1, gap = 3, version = false), TrustLayout(1, 1, 1, gap = 3, version = false),
 )
 
 /** The first of [trustLayouts] that [fits]; the smallest if none does. */
@@ -885,10 +886,7 @@ internal fun TrustFacts(
     val density = LocalDensity.current
     val scanColor = toneColor(scan.tone)
     val scanIcon = toneIcon(scan.tone)
-    val scanText = buildAnnotatedString {
-        withStyle(SpanStyle(color = scanColor, fontWeight = FontWeight.Bold)) { append(scan.str()) }
-        withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextFaint)) { append(" · " + signer.str()) }
-    }
+    val scanText = scanAndSigner(scan, signer, FsColors.TextFaint)
     val width = constraints.maxWidth
     val room = constraints.maxHeight
     val iconSpace = with(density) { if (scanIcon != null) 21.px.roundToPx() else 0 }
@@ -917,6 +915,12 @@ internal fun TrustFacts(
             Text(version, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** The scan, then the signer: each in its warning color when it is one, the signer otherwise in [quiet]. */
+private fun scanAndSigner(scan: TrustLine, signer: TrustLine, quiet: Color) = buildAnnotatedString {
+    withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+    withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else quiet)) { append(" · " + signer.str()) }
 }
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
