@@ -1,6 +1,8 @@
 package app.freesail.tv.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,6 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
@@ -98,15 +101,19 @@ import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.install.InstallState
+import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.CodeEntry
+import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // =============================================================== My apps
 
@@ -284,11 +291,160 @@ private fun CategoryFilterChip(
     }
 }
 
+internal data class OfflineInstalledCandidate(
+    val packageName: String,
+    val label: String,
+    val isSystemApp: Boolean,
+    val isLaunchable: Boolean,
+)
+
+internal data class OfflineInstalledApp(
+    val packageName: String,
+    val label: String,
+)
+
+internal fun filterOfflineInstalledApps(
+    candidates: Iterable<OfflineInstalledCandidate>,
+    ownPackageName: String,
+): List<OfflineInstalledApp> = candidates
+    .asSequence()
+    .filter { !it.isSystemApp && it.isLaunchable && it.packageName != ownPackageName }
+    .map { OfflineInstalledApp(it.packageName, it.label.ifBlank { it.packageName }) }
+    .sortedBy { it.label.lowercase() }
+    .toList()
+
+private fun resolveOfflineInstalledApps(context: Context, packageNames: Set<String>): List<OfflineInstalledApp> {
+    val pm = context.packageManager
+    val ownPackage = context.packageName
+    val candidates = packageNames.mapNotNull { pkg ->
+        if (pkg == ownPackage) return@mapNotNull null
+        val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
+        val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (isSystem) return@mapNotNull null
+        if (Installed.launchIntent(context, pkg) == null) return@mapNotNull null
+        val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrNull().orEmpty()
+        OfflineInstalledCandidate(
+            packageName = pkg,
+            label = label,
+            isSystemApp = false,
+            isLaunchable = true,
+        )
+    }
+    return filterOfflineInstalledApps(candidates, ownPackage)
+}
+
 @Composable
 fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
     val vm: CatalogVm = viewModel(key = "myapps")
-    Loaded(vm.apps, { FsLoadingList(5, 84.px) }) { apps ->
-        MyApps(vm, apps, onOpenApp, onPopular, onEnterCode)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.apps.refreshIfStale() }
+    when (val s = vm.apps.state) {
+        LoadState.Loading -> FsLoadingList(5, 84.px)
+        is LoadState.Failed -> OfflineMyApps(s.message, vm.apps::retry)
+        is LoadState.Loaded -> MyApps(vm, s.value, onOpenApp, onPopular, onEnterCode)
+    }
+}
+
+@Composable
+private fun OfflineMyApps(message: String, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    val installedIndex = Services.installed.index
+    var offlineApps by remember { mutableStateOf<List<OfflineInstalledApp>>(emptyList()) }
+
+    LaunchedEffect(installedIndex) {
+        val packages = installedIndex?.keys ?: emptySet()
+        offlineApps = if (packages.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { resolveOfflineInstalledApps(context, packages) }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(top = 8.px),
+        verticalArrangement = Arrangement.spacedBy(FsSpacing.Md),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .tonalCard(FsShapes.Card, FsColors.SurfaceContainer)
+                .padding(horizontal = 24.px, vertical = 18.px),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FsSpacing.Md),
+        ) {
+            Box(
+                Modifier.size(48.px).clip(CircleShape).background(FsColors.SurfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = FsColors.Warning,
+                    modifier = Modifier.size(26.px),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.px)) {
+                Text(message, style = FsType.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    t(R.string.offline_installed_subtitle),
+                    style = FsType.Body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FsButton(
+                text = t(R.string.try_again),
+                onClick = onRetry,
+                modifier = Modifier.topBarDownTarget(),
+                kind = ButtonKind.Primary,
+                icon = Icons.Rounded.Refresh,
+            )
+        }
+
+        if (offlineApps.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).focusRestorer(),
+                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+            ) {
+                items(offlineApps, key = { it.packageName }) { app ->
+                    ListItem(
+                        selected = false,
+                        onClick = {
+                            Installed.launchIntent(context, app.packageName)?.let { intent ->
+                                runCatching { context.startActivity(intent) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ListItemDefaults.shape(FsShapes.Tile),
+                        colors = ListItemDefaults.colors(
+                            containerColor = FsColors.SurfaceContainerLow,
+                            contentColor = FsColors.Text,
+                            focusedContainerColor = FsColors.SurfaceContainerHigh,
+                            focusedContentColor = FsColors.Text,
+                        ),
+                        border = ListItemDefaults.border(
+                            border = Border.None,
+                            focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Tile),
+                        ),
+                        scale = ListItemDefaults.scale(focusedScale = 1f),
+                        leadingContent = { AppIcon(null, app.label, 52.px) },
+                        headlineContent = { Text(app.label, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(app.packageName, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
+                                FsStatusBadge(t(R.string.open), FsColors.SurfaceContainerHigh, FsColors.TextNav)
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = FsColors.TextDim,
+                                    modifier = Modifier.size(22.px),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -60,12 +61,32 @@ import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.install.UnknownSources
+import app.freesail.tv.update.UpdateInfo
 import app.freesail.tv.util.Lang
 import app.freesail.tv.util.t
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // =============================================================== Settings (M3 Expressive)
+
+internal enum class UpdateMessageTone { Error, Neutral }
+
+internal data class UpdateMessagePresentation(
+    val text: String,
+    val tone: UpdateMessageTone,
+)
+
+internal fun updateMessagePresentation(
+    available: UpdateInfo?,
+    message: String?,
+    failed: Boolean,
+): UpdateMessagePresentation? {
+    val text = message?.takeIf { it.isNotBlank() } ?: return null
+    return UpdateMessagePresentation(
+        text = text,
+        tone = if (failed) UpdateMessageTone.Error else UpdateMessageTone.Neutral,
+    )
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -121,14 +142,38 @@ fun SettingsScreen() {
                     up.progress != null -> t(R.string.upd_downloading, u?.versionName.orEmpty(), ((up.progress ?: 0f) * 100).toInt())
                     up.checking -> t(R.string.upd_checking)
                     u != null -> t(R.string.upd_available, u.versionName) + (if (u.notes.isNotBlank()) " ${u.notes}" else "")
-                    else -> up.message ?: t(R.string.upd_have, up.installedName)
+                    else -> t(R.string.upd_have, up.installedName)
                 }
                 Text(status, style = inter(16, 400, if (u != null) FsColors.Text else FsColors.TextDim, lineHeight = 1.45f))
                 if (up.checking || up.progress != null) {
                     FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
                 }
-                up.message?.takeIf { u != null }?.let {
-                    Text(it, style = inter(15, 400, if (up.failed) FsColors.Destructive else FsColors.TextNav, lineHeight = 1.4f))
+                updateMessagePresentation(u, up.message, up.failed)?.let { presentation ->
+                    when (presentation.tone) {
+                        UpdateMessageTone.Error -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tonalCard(FsShapes.Small, FsColors.DestructiveContainer)
+                                .padding(horizontal = 14.px, vertical = 10.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.px),
+                        ) {
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = FsColors.OnDestructiveContainer,
+                                modifier = Modifier.size(18.px),
+                            )
+                            Text(
+                                text = presentation.text,
+                                style = inter(15, 500, FsColors.OnDestructiveContainer, lineHeight = 1.4f),
+                            )
+                        }
+                        UpdateMessageTone.Neutral -> Text(
+                            text = presentation.text,
+                            style = inter(15, 400, FsColors.TextNav, lineHeight = 1.4f),
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                     if (u != null) {

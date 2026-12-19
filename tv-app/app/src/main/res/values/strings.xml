@@ -6,6 +6,7 @@
     <string name="language">Language</string>
     <string name="language_system">Same as TV</string>
     <string name="offline">Can\'t reach FreeSail. Check your connection.</string>
+    <string name="offline_installed_subtitle">Showing apps installed on this TV</string>
     <string name="install">Install</string>
     <string name="like">Like</string>
     <string name="liked">Liked</string>
