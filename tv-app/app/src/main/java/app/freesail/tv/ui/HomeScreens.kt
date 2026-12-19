@@ -78,8 +78,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -93,6 +95,7 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberCarouselState
@@ -309,7 +312,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.px),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                    Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
+                    Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = MaterialTheme.typography.titleLarge)
                 }
 
                 LazyRow(
@@ -351,7 +354,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.px),
                     ) {
                         Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                        Text(t(R.string.tab_categories), style = FsType.Heading)
+                        Text(t(R.string.tab_categories), style = MaterialTheme.typography.titleLarge)
                     }
                     LazyRow(
                         modifier = Modifier.focusRestorer(),
@@ -375,7 +378,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.px),
                     ) {
                         Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                        Text(t(R.string.most_liked), style = FsType.Heading)
+                        Text(t(R.string.most_liked), style = MaterialTheme.typography.titleLarge)
                     }
                     LazyRow(
                         modifier = Modifier.focusRestorer(),
@@ -437,8 +440,8 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(10.px))
-                Text(title, style = inter(15, 600), maxLines = 1)
-                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(subtitle, color = FsColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
         }
     }
@@ -465,8 +468,8 @@ private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit
                 Icon(categoryIcon(category), contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(18.px))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.px)) {
-                Text(t(category.label), style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tn(R.plurals.count_apps, count), style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(t(category.label), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tn(R.plurals.count_apps, count), color = FsColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
         }
     }
@@ -593,24 +596,26 @@ private fun ImmersiveHeroSlide(
                     Icon(Icons.Rounded.Star, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
                     Text(
                         t(R.string.rank_phrase, rank, t(if (weekly) R.string.phrase_week else R.string.phrase_all)),
-                        style = FsType.Eyebrow,
+                        style = FsTheme.typography.eyebrow,
                     )
                 }
 
-                val titlePx = when {
-                    app.name.length > 30 -> 38
-                    app.name.length > 18 -> 46
-                    else -> if (expanded) 60 else 54
+                val titleStyle = when {
+                    app.name.length > 30 -> MaterialTheme.typography.headlineLarge
+                    app.name.length > 18 -> MaterialTheme.typography.displaySmall
+                    expanded -> MaterialTheme.typography.displayLarge
+                    else -> MaterialTheme.typography.displayMedium
                 }
                 Text(
                     app.name,
-                    style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
+                    style = titleStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     app.description,
-                    style = inter(if (expanded) 17 else 16, color = FsColors.TextNav, lineHeight = 1.45f),
+                    color = FsColors.TextNav,
+                    style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                     maxLines = if (expanded) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 520.px),
@@ -676,7 +681,7 @@ private fun ImmersiveHeroSlide(
                             ) { count ->
                                 Text(
                                     formatCount(count),
-                                    style = inter(15, 600),
+                                    style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -844,7 +849,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
-                Text(t(R.string.leaderboard), style = FsType.Title)
+                Text(t(R.string.leaderboard), style = MaterialTheme.typography.headlineLarge)
             }
             Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
         }
@@ -924,15 +929,15 @@ private fun LeaderRowItem(
         scale = ListItemDefaults.scale(focusedScale = 1f),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
-                Text("%02d".format(row.rank), style = grotesk(36, lineHeight = 1f, color = rankColor), modifier = Modifier.width(50.px))
+                Text("%02d".format(row.rank), color = rankColor, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.width(50.px))
                 AppIcon(row.iconUrl, row.name, 46.px, radius = 14.px)
             }
         },
         headlineContent = {
-            Text(row.name, style = inter(17, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            Text(row.developerName, style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.developerName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
@@ -946,7 +951,8 @@ private fun LeaderRowItem(
                     Spacer(Modifier.width(5.px))
                     Text(
                         formatCount(if (period == Period.All) row.likeCount else row.periodLikes.toInt()),
-                        style = grotesk(22, color = countColor),
+                        color = countColor,
+                        style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.End,
                     )
                 }
@@ -969,28 +975,28 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Row(horizontalArrangement = Arrangement.spacedBy(14.px), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(f.iconUrl, f.name, 56.px, radius = 16.px)
             Column {
-                Text(f.name, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t(R.string.rank_phrase, f.rank, periodPhrase(period)), style = FsType.Small)
+                Text(f.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t(R.string.rank_phrase, f.rank, periodPhrase(period)), style = MaterialTheme.typography.bodySmall)
             }
         }
         Column {
-            Text(formatCount(f.likeCount), style = grotesk(76, tracking = -0.03f, lineHeight = 0.95f))
+            Text(formatCount(f.likeCount), style = FsTheme.typography.leaderboardStat)
             Row(Modifier.padding(top = 6.px), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
                 Spacer(Modifier.width(6.px))
-                Text(t(R.string.likes_word), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.likes_word), color = FsColors.TextDim, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal))
                 if (period == Period.Week || period == Period.Month) {
-                    Text(" · ", style = inter(14, color = FsColors.TextDim))
-                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = inter(14, 600, FsColors.Accent))
+                    Text(" · ", color = FsColors.TextDim, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal))
+                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", color = FsColors.Accent, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
             val pct = f.workingPct
-            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = inter(14, color = FsColors.TextFaint))
+            if (pct == null) Text(t(R.string.not_enough_reports_yet), color = FsColors.TextFaint, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal))
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t(R.string.pct_working_label, pct.toInt()), style = inter(14, 600, FsColors.Working))
-                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = inter(14, 600, FsColors.Broken))
+                Text(t(R.string.pct_working_label, pct.toInt()), color = FsColors.Working, style = MaterialTheme.typography.labelMedium)
+                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), color = FsColors.Broken, style = MaterialTheme.typography.labelMedium)
             }
             SplitBar(pct, 8)
         }
@@ -998,16 +1004,16 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                 Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(16.px))
-                Text(t(R.string.short_code), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.short_code), color = FsColors.TextDim, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal))
             }
-            Text(f.shortCode ?: "—", style = grotesk(26, tracking = 0.08f))
+            Text(f.shortCode ?: "—", style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 0.08.em))
         }
         Spacer(Modifier.weight(1f))
         var sharing by rememberSaveable(f.appId) { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             val state = rememberInstallState(app?.packageName.orEmpty(), app?.latest?.versionCode ?: 0, app?.certSha256.orEmpty())
-            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), sizePx = 14, padH = 12)
-            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), sizePx = 14, padH = 12)
+            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), textStyle = MaterialTheme.typography.labelMedium, padH = 12)
+            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), textStyle = MaterialTheme.typography.labelMedium, padH = 12)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             FsButton(
@@ -1016,7 +1022,7 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                 modifier = Modifier.weight(1f),
                 selected = liked,
                 icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                sizePx = 14,
+                textStyle = MaterialTheme.typography.labelMedium,
                 padH = 12,
             )
             f.shortCode?.let {
@@ -1026,7 +1032,7 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.Ghost,
                     icon = Icons.Rounded.Share,
-                    sizePx = 14,
+                    textStyle = MaterialTheme.typography.labelMedium,
                     padH = 12,
                 )
             }

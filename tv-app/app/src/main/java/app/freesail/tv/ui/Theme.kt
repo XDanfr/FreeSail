@@ -46,7 +46,7 @@ import app.freesail.tv.R
  * turns design px into dp for the TV's real screen (docs/decisions/0007-sizing.md).
  *
  * Never keep a size in a top-level or object `val`: it would be worked out once,
- * with whatever scale was current. Use `get()` (see CardShape, FsType).
+ * with whatever scale was current. Use `get()` (see CardShape, FsTypography).
  */
 object Sizing {
     const val DESIGN_WIDTH = 1280f
@@ -280,7 +280,7 @@ private fun variable(res: Int, weight: Int) =
 val SpaceGrotesk = FontFamily(listOf(500, 600, 700).map { variable(R.font.space_grotesk, it) })
 val Inter = FontFamily(listOf(400, 500, 600, 700).map { variable(R.font.inter, it) })
 
-fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracking: Float = 0f, lineHeight: Float? = null) =
+private fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracking: Float = 0f, lineHeight: Float? = null) =
     TextStyle(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight(weight),
@@ -292,7 +292,7 @@ fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracki
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
 
-fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeight: Float? = null) =
+private fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeight: Float? = null) =
     TextStyle(
         fontFamily = Inter,
         fontWeight = FontWeight(weight),
@@ -301,21 +301,7 @@ fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeig
         lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
     )
 
-object FsType {
-    val Display get() = grotesk(52, tracking = -0.02f, lineHeight = 1.05f)
-    val Title get() = grotesk(34, tracking = -0.02f)
-    val SectionTitle get() = grotesk(24, 700)
-    val Heading get() = inter(19, 600)
-    val CardTitle get() = inter(16, 600)
-    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label get() = inter(15, 600)
-    val Button get() = inter(15, 600)
-    val Small get() = inter(13, color = FsColors.TextFaint)
-    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
-    val Code get() = grotesk(34, 700, tracking = 0.18f)
-}
-
-private val FsTypography
+internal val FsTypography: Typography
     get() = Typography(
         displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
         displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
@@ -334,9 +320,29 @@ private val FsTypography
         labelSmall = inter(13, 600),
     )
 
+/**
+ * Specialized TV typography roles not represented by standard Material 3 slots.
+ * All sizes are computed via getters so dynamic [Sizing.scale] updates apply immediately.
+ */
+@Immutable
+class FsExtendedTypography {
+    /** Uppercase accent eyebrow above hero and dialog titles ("#1 THIS WEEK · MEDIA"). */
+    val eyebrow: TextStyle get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+
+    /** Wide-tracked pairing code for 10-foot legibility (e.g. "A7K 92M"). */
+    val pairingCode: TextStyle get() = grotesk(34, 700, tracking = 0.18f)
+
+    /** Oversized 76px hero stat on the leaderboard side panel. */
+    val leaderboardStat: TextStyle get() = grotesk(76, 700, tracking = -0.03f, lineHeight = 0.95f)
+
+    /** Fixed-width tabular digits for progress percentages and live counters. */
+    fun tabular(style: TextStyle): TextStyle = style.copy(fontFeatureSettings = "tnum")
+}
+
 val LocalFsShapes = staticCompositionLocalOf { FsShapeTokens() }
 val LocalFsSpacing = staticCompositionLocalOf { FsSpacingTokens() }
 val LocalFsMotion = staticCompositionLocalOf { FsMotionTokens() }
+val LocalFsTypography = staticCompositionLocalOf { FsExtendedTypography() }
 
 object FsTheme {
     val shapes: FsShapeTokens
@@ -345,6 +351,8 @@ object FsTheme {
         @Composable @ReadOnlyComposable get() = LocalFsSpacing.current
     val motion: FsMotionTokens
         @Composable @ReadOnlyComposable get() = LocalFsMotion.current
+    val typography: FsExtendedTypography
+        @Composable @ReadOnlyComposable get() = LocalFsTypography.current
 }
 
 @Composable
@@ -353,6 +361,7 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
         LocalFsShapes provides FsShapeTokens(),
         LocalFsSpacing provides FsSpacingTokens(),
         LocalFsMotion provides FsMotionTokens(),
+        LocalFsTypography provides FsExtendedTypography(),
         app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
     ) {
         val m3Colors = m3DarkColorScheme(

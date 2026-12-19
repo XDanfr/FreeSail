@@ -1,10 +1,7 @@
 package app.freesail.tv.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.em
 import app.freesail.tv.ui.FsColors
-import app.freesail.tv.ui.grotesk
-import app.freesail.tv.ui.inter
 import app.freesail.tv.ui.px
 
 /*
@@ -71,22 +68,4 @@ object FsRoles {
     val focusOnPrimary: Color = Color.White
     val working: Color = FsColors.Working
     val broken: Color = FsColors.Broken
-}
-
-/**
- * Type scale. Space Grotesk for display sizes, Inter for the rest. The sizes
- * are the ones screens already use (Settings and Post titles are Display,
- * dialog and category titles Headline, page titles Title).
- */
-object FsTypeScale {
-    val Display get() = grotesk(52, 700, tracking = -0.02f)
-    val Headline get() = grotesk(40, 700, tracking = -0.02f)
-    val Title get() = grotesk(34, tracking = -0.02f)
-    val TitleSmall get() = grotesk(26, 700, tracking = -0.01f)
-    val Heading get() = inter(19, 600)
-    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label get() = inter(15, 600)
-    val LabelSmall get() = inter(13, color = FsColors.TextFaint)
-    /** Uppercase accent line above big titles ("#1 THIS WEEK · MEDIA"). */
-    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
 }

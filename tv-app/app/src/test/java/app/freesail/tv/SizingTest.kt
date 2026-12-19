@@ -2,7 +2,7 @@ package app.freesail.tv
 
 import app.freesail.tv.ui.CardShape
 import app.freesail.tv.ui.FocusBorder
-import app.freesail.tv.ui.FsType
+import app.freesail.tv.ui.FsTypography
 import app.freesail.tv.ui.Hairline
 import app.freesail.tv.ui.Sizing
 import app.freesail.tv.ui.fs
@@ -59,12 +59,12 @@ class SizingTest {
         Sizing.update(960, 540)
         val density = Density(1f)
         val small = CardShape.topStart.toPx(Size(1000f, 1000f), density)
-        assertEquals(34f * 0.75f, FsType.Title.fontSize.value, 0.001f)
+        assertEquals(34f * 0.75f, FsTypography.headlineLarge.fontSize.value, 0.001f)
         Sizing.update(1280, 720)
         assertEquals(24f, CardShape.topStart.toPx(Size(1000f, 1000f), density), 0.001f)
         assertEquals(18f, small, 0.001f)
-        assertEquals(34f, FsType.Title.fontSize.value, 0.001f)
-        assertEquals(16f * 1.5f, FsType.Body.lineHeight.value, 0.001f)
+        assertEquals(34f, FsTypography.headlineLarge.fontSize.value, 0.001f)
+        assertEquals(16f * 1.5f, FsTypography.bodyLarge.lineHeight.value, 0.001f)
     }
 
     /** One unit: no raw dp sizes in the UI code, and no sizes kept in a `val` at the top of a file or object. */
@@ -105,7 +105,7 @@ class SizingTest {
      * file, or directly in an object or class body. Locals inside functions are fine.
      */
     private fun fixedSizeLines(lines: List<String>): List<Int> {
-        val sized = Regex("""^(\s*)(private |internal )?val \w+(\s*:\s*[\w.]+)?\s*=\s*.*(\.px\b|\.fs\b|grotesk\(|inter\(|FsType\.)""")
+        val sized = Regex("""^(\s*)(private |internal )?val \w+(\s*:\s*[\w.]+)?\s*=\s*.*(\.px\b|\.fs\b|grotesk\(|inter\(|FsType\.|FsTypography\.)""")
         val typeStart = Regex("""^(private |internal )?(data |enum )?(object|class) """)
         var inType = false
         return lines.withIndex().filter { (_, line) ->

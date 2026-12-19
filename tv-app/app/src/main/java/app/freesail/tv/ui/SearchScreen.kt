@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +83,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
@@ -141,7 +143,7 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
             ) {
                 // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
-                Text(s.message, style = FsType.Body, maxLines = 3)
+                Text(s.message, color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge, maxLines = 3)
                 FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
             }
             is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
@@ -215,12 +217,18 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
     ) {
         Icon(Icons.Rounded.Search, contentDescription = null, tint = if (active) FsColors.Accent else FsColors.TextDim, modifier = Modifier.size(22.px))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text(t(R.string.search_hint), style = inter(18, 400, FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (query.isEmpty()) Text(
+                t(R.string.search_hint),
+                color = FsColors.TextFaint,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             BasicTextField(
                 value = value,
                 onValueChange = { value = it; if (it.text != query) onChange(it.text) },
                 singleLine = true,
-                textStyle = inter(18, 500),
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(if (editing) FsColors.Accent else Color.Transparent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch(); stopEditing(thenDown = true) }),
@@ -274,7 +282,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
         Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
                 Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(20.px))
-                Text(t(R.string.search_popular), style = inter(16, 600, FsColors.Text))
+                Text(t(R.string.search_popular), style = MaterialTheme.typography.titleMedium)
             }
             LazyRow(
                 modifier = Modifier.focusRestorer(),
@@ -301,7 +309,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
                                 tint = FsColors.Accent,
                                 modifier = Modifier.size(18.px),
                             )
-                            Text(term, style = inter(15, 600, FsColors.Text), maxLines = 1)
+                            Text(term, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         }
                     }
                 }
@@ -311,7 +319,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
         Column(verticalArrangement = Arrangement.spacedBy(12.px), modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
                 Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(20.px))
-                Text(t(R.string.tab_categories), style = inter(16, 600, FsColors.Text))
+                Text(t(R.string.tab_categories), style = MaterialTheme.typography.titleMedium)
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
@@ -346,7 +354,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
                             }
                             Text(
                                 t(c.label),
-                                style = inter(16, 600, FsColors.Text),
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

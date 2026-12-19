@@ -27,8 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.R
@@ -88,29 +90,33 @@ fun NoteDialog(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
                 Icon(Icons.Rounded.EditNote, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
-                Text(t(R.string.add_note), style = FsType.Eyebrow)
+                Text(t(R.string.add_note), style = FsTheme.typography.eyebrow)
             }
-            Text(appName, style = grotesk(40, 700, tracking = -0.02f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(appName, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 done -> {
-                    Text(if (saved != null) t(R.string.note_up) else t(R.string.note_removed), style = inter(20, 700))
+                    Text(
+                        if (saved != null) t(R.string.note_up) else t(R.string.note_removed),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    )
                     saved?.let {
-                        Text("“$it”", style = FsType.Body, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        Text("“$it”", color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 error != null -> {
-                    Text(error!!, style = inter(16, 400, FsColors.Warning, lineHeight = 1.5f))
+                    Text(error!!, color = FsColors.Warning, style = MaterialTheme.typography.bodyLarge)
                     FsButton(t(R.string.try_again), { attempt++ }, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                 }
-                p == null -> Text(t(R.string.getting_code), style = FsType.Body)
+                p == null -> Text(t(R.string.getting_code), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
                 else -> {
-                    Text(t(R.string.note_text), style = FsType.Body)
+                    Text(t(R.string.note_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         t(R.string.note_no_camera, typeableAddress(BuildConfig.NOTE_PAGE_URL)),
-                        style = inter(15, 400, FsColors.TextDim),
+                        color = FsColors.TextDim,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                     )
-                    Text(spacedCode(p.code), style = FsType.Code)
+                    Text(spacedCode(p.code), style = FsTheme.typography.pairingCode)
                 }
             }
             FsButton(

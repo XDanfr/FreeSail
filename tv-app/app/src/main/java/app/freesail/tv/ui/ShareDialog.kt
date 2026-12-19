@@ -26,7 +26,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.em
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.R
@@ -59,19 +61,19 @@ fun ShareDialog(code: String, appName: String, onClose: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
                 Icon(Icons.Rounded.Share, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
-                Text(t(R.string.share), style = FsType.Eyebrow)
+                Text(t(R.string.share), style = FsTheme.typography.eyebrow)
             }
-            Text(appName, style = grotesk(40, 700, tracking = -0.02f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(t(R.string.share_text), style = FsType.Body)
+            Text(appName, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t(R.string.share_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
-                Text(t(R.string.tell_code), style = inter(15, 400, FsColors.TextDim))
+                Text(t(R.string.tell_code), color = FsColors.TextDim, style = MaterialTheme.typography.bodyMedium)
                 Row(
                     Modifier.clip(FsShapes.Pill).background(FsColors.SurfaceContainerHigh).padding(horizontal = 14.px, vertical = 6.px),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.px),
                 ) {
                     Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(20.px))
-                    Text(code, style = grotesk(28, 700, tracking = 0.08f))
+                    Text(code, style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 0.08.em))
                 }
             }
             FsButton(t(R.string.close), onClose, Modifier.padding(top = 6.px).focusRequester(close), icon = Icons.Rounded.Close)

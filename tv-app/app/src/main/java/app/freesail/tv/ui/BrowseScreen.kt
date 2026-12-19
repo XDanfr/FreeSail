@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.Services
@@ -88,7 +89,7 @@ fun BrowseScreen(onOpenApp: (String) -> Unit, start: Category? = null, onStarted
             Category.entries.forEach { c -> CategoryChip(t(c.label), m.category == c) { vm.select(category = c) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
-            Text(t(R.string.browse_sort), style = inter(13, 600, FsColors.TextDim))
+            Text(t(R.string.browse_sort), color = FsColors.TextDim, style = MaterialTheme.typography.labelSmall)
             ChipRow { BrowseSort.entries.forEach { s -> FsChip(t(s.label), m.sort == s, { vm.select(sort = s) }) } }
         }
         when (val s = m.state) {

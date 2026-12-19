@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.util.t
@@ -132,13 +133,15 @@ fun FreeSailWaveProgress(
     } else {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
             bar(Modifier.weight(1f))
-            Text(if (indeterminate) "" else "${(target * 100).toInt()}%", style = tabular(inter(14, 600, FsColors.TextNav)), maxLines = 1)
+            Text(
+                if (indeterminate) "" else "${(target * 100).toInt()}%",
+                color = FsColors.TextNav,
+                style = FsTheme.typography.tabular(MaterialTheme.typography.labelMedium),
+                maxLines = 1,
+            )
         }
     }
 }
-
-/** Fixed-width digits, so "5%" -> "54%" -> "100%" doesn't make the text shuffle sideways. */
-private fun tabular(style: androidx.compose.ui.text.TextStyle) = style.copy(fontFeatureSettings = "tnum")
 
 private fun DrawScope.drawWaveProgress(progress: Float, amplitude: Float, time: Float, glide: Float) {
     val h = size.height
@@ -227,7 +230,9 @@ fun DownloadProgressButton(
         ) {
             Text(
                 if (armed) t(R.string.press_again_cancel) else text,
-                style = tabular(inter(16, 600, if (armed) FsColors.Accent else FsColors.Text)), maxLines = 1,
+                color = if (armed) FsColors.Accent else FsColors.Text,
+                style = FsTheme.typography.tabular(MaterialTheme.typography.labelLarge),
+                maxLines = 1,
             )
             FreeSailWaveProgress(fraction ?: 0f, Modifier.width(200.px), isActive = isActive, indeterminate = fraction == null)
         }

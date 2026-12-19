@@ -73,6 +73,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -87,6 +88,7 @@ import androidx.tv.material3.FilterChipDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.Services
@@ -240,7 +242,14 @@ private fun CategoryFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
-        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = Color.Unspecified,
+            ),
+            maxLines = 1,
+        )
     }
 }
 
@@ -271,8 +280,8 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
                 ) {
                     Icon(Icons.Rounded.Apps, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(28.px))
                 }
-                Text(t(R.string.nothing_here), style = grotesk(36, 700, tracking = -0.02f))
-                Text(t(R.string.nothing_here_text), style = FsType.Body)
+                Text(t(R.string.nothing_here), style = MaterialTheme.typography.headlineLarge)
+                Text(t(R.string.nothing_here_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), modifier = Modifier.padding(top = FsSpacing.Xs)) {
                     FsButton(t(R.string.see_popular), onPopular, Modifier.topBarDownTarget(), kind = ButtonKind.Primary, icon = Icons.Rounded.Leaderboard)
                     FsButton(t(R.string.enter_a_code), onEnterCode, icon = Icons.Rounded.Dialpad)
@@ -304,8 +313,8 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
                 ),
                 scale = ListItemDefaults.scale(focusedScale = 1f),
                 leadingContent = { AppIcon(a.iconUrl, a.name, 52.px) },
-                headlineContent = { Text(a.name, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text(a.developerName, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                headlineContent = { Text(a.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(a.developerName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
                         when (state) {
@@ -369,7 +378,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
             Icon(Icons.Rounded.Dialpad, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
-            Text(t(R.string.enter_code_title), style = FsType.Title)
+            Text(t(R.string.enter_code_title), style = MaterialTheme.typography.headlineLarge)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.px)) {
             repeat(CodeEntry.MAX) { i ->
@@ -394,13 +403,18 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                         .then(if (isCurrent) Modifier.border(FocusBorder, FsColors.Accent, FsShapes.Small) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(ch ?: "", style = FsType.Title.copy(color = if (ch != null) FsColors.OnPrimaryContainer else FsColors.TextFaint))
+                    Text(
+                        ch ?: "",
+                        color = if (ch != null) FsColors.OnPrimaryContainer else FsColors.TextFaint,
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
                 }
             }
         }
         Text(
             message ?: t(R.string.code_length),
-            style = inter(14, if (message != null) 500 else 400, if (message != null) FsColors.Warning else FsColors.TextFaint),
+            color = if (message != null) FsColors.Warning else FsColors.TextFaint,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (message != null) FontWeight.Medium else FontWeight.Normal),
         )
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", GO)
         keys.chunked(3).forEachIndexed { r, rowKeys ->
@@ -450,16 +464,16 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                                 tint = FsColors.TextNav,
                                 modifier = Modifier.align(Alignment.Center).size(24.px),
                             )
-                            primary && busy -> Text("…", style = grotesk(26, 700, labelColor), modifier = Modifier.align(Alignment.Center))
+                            primary && busy -> Text("…", color = labelColor, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.align(Alignment.Center))
                             primary -> Row(
                                 Modifier.align(Alignment.Center),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.px),
                             ) {
-                                Text(t(R.string.go), style = grotesk(22, 700, labelColor))
+                                Text(t(R.string.go), color = labelColor, style = MaterialTheme.typography.headlineSmall)
                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = labelColor, modifier = Modifier.size(20.px))
                             }
-                            else -> Text(k, style = grotesk(26, 700, labelColor), modifier = Modifier.align(Alignment.Center))
+                            else -> Text(k, color = labelColor, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.align(Alignment.Center))
                         }
                     }
                 }
@@ -492,15 +506,15 @@ fun SetupGuideScreen(onDone: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
             Icon(Icons.Rounded.Security, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(30.px))
-            Text(t(R.string.setup_title), style = FsType.Title)
+            Text(t(R.string.setup_title), style = MaterialTheme.typography.headlineLarge)
         }
-        Text(t(R.string.setup_text), style = FsType.Body, modifier = Modifier.widthIn(max = 760.px))
+        Text(t(R.string.setup_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.widthIn(max = 760.px))
         Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
             listOf(
                 t(R.string.setup_1),
                 t(R.string.setup_2),
                 t(R.string.setup_3),
-            ).forEach { Text(it, style = FsType.Label) }
+            ).forEach { Text(it, style = MaterialTheme.typography.labelLarge) }
         }
         Spacer(Modifier.height(6.px))
         FsStatusBadge(

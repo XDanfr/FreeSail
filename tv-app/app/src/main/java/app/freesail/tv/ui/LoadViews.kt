@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.util.LoadState
@@ -69,7 +70,7 @@ fun LoadFailed(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
         modifier.fillMaxWidth().padding(top = 96.px),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
     ) {
-        Text(message, style = FsType.Body, textAlign = TextAlign.Center, maxLines = 3)
+        Text(message, color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, maxLines = 3)
         FsButton(t(R.string.try_again), onRetry, Modifier.focusRequester(focus), kind = ButtonKind.Primary)
     }
 }

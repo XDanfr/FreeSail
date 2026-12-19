@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import kotlinx.coroutines.coroutineScope
@@ -86,8 +87,8 @@ fun LaunchOverlay(
                     .background(Color.Black),
             )
             Row(modifier = Modifier.graphicsLayer { alpha = wordmarkAlpha.value }) {
-                Text("Free", style = grotesk(40, 700, tracking = -0.02f))
-                Text("Sail", style = grotesk(40, 700, FsColors.Accent, tracking = -0.02f))
+                Text("Free", style = MaterialTheme.typography.displaySmall)
+                Text("Sail", color = FsColors.Accent, style = MaterialTheme.typography.displaySmall)
             }
         }
     }

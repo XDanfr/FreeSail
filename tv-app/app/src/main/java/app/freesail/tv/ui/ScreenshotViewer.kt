@@ -31,9 +31,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.R
@@ -98,9 +100,13 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                             )
                         }
                     }
-                    Text("${index + 1} / ${urls.size}", style = inter(14, 700))
+                    Text("${index + 1} / ${urls.size}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
                 }
-                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = inter(14, color = FsColors.TextDim))
+                Text(
+                    if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close),
+                    color = FsColors.TextDim,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                )
             }
         }
     }

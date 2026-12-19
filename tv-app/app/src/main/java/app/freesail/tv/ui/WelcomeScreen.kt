@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.install.UnknownSources
@@ -68,8 +69,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FsSpacing.Lg)) {
-            FreeSailBrandMark(iconSize = 48.px, iconRadius = 12.px, textSizePx = 26, textWeight = 700, gap = 14.px)
-            Text(t(R.string.tagline), style = grotesk(44, 700, tracking = -0.02f, lineHeight = 1.08f))
+            FreeSailBrandMark(iconSize = 48.px, iconRadius = 12.px, textStyle = MaterialTheme.typography.headlineMedium, gap = 14.px)
+            Text(t(R.string.tagline), style = MaterialTheme.typography.displaySmall)
             Column(verticalArrangement = Arrangement.spacedBy(18.px), modifier = Modifier.widthIn(max = 760.px)) {
                 Point(Icons.Rounded.Explore, t(R.string.point1_title), t(R.string.point1_text))
                 Point(Icons.Rounded.Verified, t(R.string.point2_title), t(R.string.point2_text))
@@ -77,7 +78,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
             }
             Text(
                 t(R.string.no_hosting),
-                style = inter(15, 400, FsColors.TextFaint, lineHeight = 1.5f),
+                color = FsColors.TextFaint,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
 
@@ -87,14 +89,14 @@ fun WelcomeScreen(onDone: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
                 Icon(Icons.Rounded.Security, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
-                Text(t(R.string.one_setting), style = FsType.Eyebrow)
+                Text(t(R.string.one_setting), style = FsTheme.typography.eyebrow)
             }
-            Text(t(R.string.let_install), style = grotesk(32, 700, tracking = -0.01f))
-            Text(t(R.string.let_install_text), style = FsType.Body)
+            Text(t(R.string.let_install), style = MaterialTheme.typography.headlineLarge)
+            Text(t(R.string.let_install_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
             if (allowed) {
                 FsStatusBadge(t(R.string.can_install), FsColors.PrimaryContainer, FsColors.OnPrimaryContainer, icon = Icons.Rounded.CheckCircle)
             } else {
-                Text(t(R.string.do_later), style = FsType.Small)
+                Text(t(R.string.do_later), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), modifier = Modifier.padding(top = 6.px)) {
                 FsButton(
@@ -120,8 +122,8 @@ private fun Point(icon: ImageVector, title: String, text: String) {
             Icon(icon, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(18.px))
         }
         Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xxs)) {
-            Text(title, style = FsType.Heading.copy(fontWeight = FontWeight(700)))
-            Text(text, style = inter(16, 400, FsColors.TextDim, lineHeight = 1.4f))
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text(text, color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

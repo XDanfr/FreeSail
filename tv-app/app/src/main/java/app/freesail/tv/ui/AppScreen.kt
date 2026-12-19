@@ -83,6 +83,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.FilterChip
 import androidx.tv.material3.FilterChipDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.R
@@ -281,7 +282,7 @@ private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(6.px),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                        Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                        Text(t(R.string.back_link), color = FsColors.TextNav, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 FsSkeletonBox(Modifier.size(160.px, 16.px), FsShapes.Pill)
@@ -334,19 +335,19 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     horizontalArrangement = Arrangement.spacedBy(6.px),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                    Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                    Text(t(R.string.back_link), color = FsColors.TextNav, style = MaterialTheme.typography.labelSmall)
                 }
             }
             val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
-            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1)
-            val titlePx = when {
-                d.name.length > 30 -> 36
-                d.name.length > 20 -> 44
-                else -> 52
+            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsTheme.typography.eyebrow, maxLines = 1)
+            val titleStyle = when {
+                d.name.length > 30 -> MaterialTheme.typography.headlineLarge
+                d.name.length > 20 -> MaterialTheme.typography.displaySmall
+                else -> MaterialTheme.typography.displayMedium
             }
             Text(
                 d.name,
-                style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
+                style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 680.px),
@@ -354,7 +355,8 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             Text(
                 listOf(d.description.trim().ifBlank { t(R.string.no_description) }, d.developerName.takeIf { it.isNotBlank() }?.let { t(R.string.by_developer, it) })
                     .filterNotNull().joinToString(" "),
-                style = FsType.Body,
+                color = FsColors.TextDim,
+                style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 680.px),
@@ -381,7 +383,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             // Under the buttons (the hero grows to fit), clear of the big icon: some messages,
             // like a changed file's, take two or three lines.
             (vm.progress as? Progress.Failed)?.let {
-                Text(it.message, style = inter(14, 600, FsColors.Warning, lineHeight = 1.4f), maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
+                Text(it.message, color = FsColors.Warning, style = MaterialTheme.typography.labelMedium, maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
             }
             val prog = vm.progress
             if (prog is Progress.Downloading || prog is Progress.Installing) {
@@ -391,7 +393,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 )
             }
             if (vm.state == InstallState.SignedDifferently) {
-                Text(t(R.string.other_source), style = FsType.Small)
+                Text(t(R.string.other_source), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -447,7 +449,7 @@ private fun RowScope.Card(content: @Composable ColumnScope.() -> Unit) {
 private fun CardTitle(text: String, icon: ImageVector) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
         Icon(icon, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
-        Text(text, style = FsType.CardTitle)
+        Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -458,11 +460,11 @@ private fun ColumnScope.Screenshots(d: AppDetail) {
     var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         CardTitle(t(R.string.screenshots), Icons.Rounded.PhotoLibrary)
-        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = FsType.Small)
+        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = MaterialTheme.typography.bodySmall)
     }
     if (shots.isEmpty()) {
         Box(Modifier.fillMaxWidth().weight(1f).clip(FsShapes.Media).background(FsColors.SurfaceContainerLowest), contentAlignment = Alignment.Center) {
-            Text(t(R.string.no_screenshots), style = FsType.Small)
+            Text(t(R.string.no_screenshots), style = MaterialTheme.typography.bodySmall)
         }
         return
     }
@@ -501,14 +503,22 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     val pct = d.workingPct
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         CardTitle(t(R.string.is_it_working), Icons.Rounded.Verified)
-        if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = inter(14, 700, workingColor(pct)))
-        else Text(t(R.string.not_enough_reports), style = FsType.Small)
+        if (pct != null) Text(
+            t(R.string.pct_working, pct.toInt()),
+            color = workingColor(pct),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        )
+        else Text(t(R.string.not_enough_reports), style = MaterialTheme.typography.bodySmall)
     }
     SplitBar(pct, 6)
     val canReport = vm.state == InstallState.UpToDate || vm.state == InstallState.UpdateAvailable
     var noting by rememberSaveable { mutableStateOf(false) }
     val shown = vm.reports.take(if (canReport) 2 else 3)
-    if (shown.isEmpty()) Text(t(R.string.no_reports), style = inter(14, color = FsColors.TextFaint))
+    if (shown.isEmpty()) Text(
+        t(R.string.no_reports),
+        color = FsColors.TextFaint,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
         shown.forEach { r ->
             val ok = r.kind == "working"
@@ -521,17 +531,18 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
                 )
                 Text(
                     t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)),
-                    style = inter(14),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text(ageLabel(r.createdAt), style = FsType.Small)
+                Text(ageLabel(r.createdAt), style = MaterialTheme.typography.bodySmall)
             }
             r.note?.let {
                 Text(
                     "\u201C$it\u201D",
-                    style = inter(13, 400, FsColors.TextDim, lineHeight = 1.4f),
+                    color = FsColors.TextDim,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 24.px),
@@ -564,18 +575,18 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
                     text = if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note),
                     onClick = { noting = true },
                     icon = Icons.Rounded.EditNote,
-                    sizePx = 13,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     padH = 14,
                 )
             }
-            vm.reported?.let { Text(it, style = inter(13, color = FsColors.Warning)) }
+            vm.reported?.let { Text(it, color = FsColors.Warning, style = MaterialTheme.typography.bodySmall) }
         }
         val mine = vm.mine
         val v = d.latest
         if (noting && mine != null && v != null) {
             NoteDialog(d.name, v.id, mine.id, mine.note, onSaved = vm::noteSaved, onClose = { noting = false })
         }
-    } else Text(t(R.string.install_to_report), style = FsType.Small)
+    } else Text(t(R.string.install_to_report), style = MaterialTheme.typography.bodySmall)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -611,7 +622,13 @@ private fun ReportFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.04f),
     ) {
-        Text(text, style = inter(13, if (selected) 700 else 600, Color.Unspecified))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = Color.Unspecified,
+            ),
+        )
     }
 }
 
@@ -624,7 +641,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     CardTitle(t(R.string.trust_check), Icons.Rounded.Verified)
     val v = d.latest
     if (v == null) {
-        Text(t(R.string.trust_scan_none), style = inter(14, color = FsColors.TextFaint))
+        Text(t(R.string.trust_scan_none), color = FsColors.TextFaint, style = MaterialTheme.typography.bodyMedium)
         return
     }
     val scan = scanLine(v.scanStatus)
@@ -637,12 +654,12 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
             withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
             withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextFaint)) { append(" · " + signer.str()) }
         },
-        style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
     )
-    Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(permissionText(v.permissions), color = FsColors.TextNav, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), color = FsColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    Text(versionFooter(v), style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(versionFooter(v), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**

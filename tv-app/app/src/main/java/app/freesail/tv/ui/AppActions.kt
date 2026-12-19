@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.tv.material3.MaterialTheme
 import app.freesail.tv.R
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.Installed
@@ -30,19 +32,19 @@ fun rememberInstallState(packageName: String, versionCode: Long, cert: String): 
 @Composable
 fun MainActionButton(
     packageName: String, state: InstallState, onInstall: () -> Unit,
-    modifier: Modifier = Modifier, sizePx: Int = 15, padH: Int = 24,
+    modifier: Modifier = Modifier, textStyle: TextStyle = MaterialTheme.typography.labelLarge, padH: Int = 24,
 ) {
     val context = LocalContext.current
     when (state) {
-        InstallState.NotInstalled -> FsButton(t(R.string.install), onInstall, modifier, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, sizePx = sizePx, padH = padH)
-        InstallState.UpdateAvailable -> FsButton(t(R.string.update), onInstall, modifier, kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdate, sizePx = sizePx, padH = padH)
+        InstallState.NotInstalled -> FsButton(t(R.string.install), onInstall, modifier, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, textStyle = textStyle, padH = padH)
+        InstallState.UpdateAvailable -> FsButton(t(R.string.update), onInstall, modifier, kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdate, textStyle = textStyle, padH = padH)
         InstallState.UpToDate, InstallState.SignedDifferently -> FsButton(
             t(R.string.open),
             { Installed.launchIntent(context, packageName)?.let { runCatching { context.startActivity(it) } } },
             modifier,
             kind = ButtonKind.Primary,
             icon = Icons.AutoMirrored.Rounded.OpenInNew,
-            sizePx = sizePx,
+            textStyle = textStyle,
             padH = padH,
         )
     }
@@ -50,8 +52,8 @@ fun MainActionButton(
 
 /** Shown only for installed apps that can be removed. */
 @Composable
-fun UninstallButton(packageName: String, state: InstallState, modifier: Modifier = Modifier, sizePx: Int = 15, padH: Int = 20) {
+fun UninstallButton(packageName: String, state: InstallState, modifier: Modifier = Modifier, textStyle: TextStyle = MaterialTheme.typography.labelLarge, padH: Int = 20) {
     val context = LocalContext.current
     if (state == InstallState.NotInstalled || !Uninstall.possible(context, packageName)) return
-    FsButton(t(R.string.uninstall), { Uninstall.start(context, packageName) }, modifier, kind = ButtonKind.Ghost, icon = Icons.Rounded.DeleteOutline, sizePx = sizePx, padH = padH)
+    FsButton(t(R.string.uninstall), { Uninstall.start(context, packageName) }, modifier, kind = ButtonKind.Ghost, icon = Icons.Rounded.DeleteOutline, textStyle = textStyle, padH = padH)
 }

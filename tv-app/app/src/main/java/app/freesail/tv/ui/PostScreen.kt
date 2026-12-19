@@ -37,11 +37,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
 import app.freesail.tv.R
@@ -102,12 +105,13 @@ fun PostScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.px)) {
                     Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(24.px))
-                    Text(t(R.string.post_eyebrow), style = FsType.Eyebrow)
+                    Text(t(R.string.post_eyebrow), style = FsTheme.typography.eyebrow)
                 }
-                Text(t(R.string.post_title), style = FsType.Display)
+                Text(t(R.string.post_title), style = MaterialTheme.typography.displayMedium)
                 Text(
                     t(R.string.post_text),
-                    style = inter(17, 400, FsColors.TextDim, lineHeight = 1.5f),
+                    color = FsColors.TextDim,
+                    style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.widthIn(max = 560.px),
                 )
             }
@@ -167,8 +171,8 @@ fun PostScreen() {
                             if (s.postStatus == "review") CardText(t(R.string.review_text, s.appName ?: t(R.string.your_app)))
                             if (s.postStatus == "rejected") CardText(t(R.string.phone_shows_why))
                             if (s.shortCode != null && (live || s.postStatus == "review")) {
-                                Text(t(R.string.its_code), style = inter(15, 400, FsColors.TextDim))
-                                Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
+                                Text(t(R.string.its_code), color = FsColors.TextDim, style = MaterialTheme.typography.bodyMedium)
+                                Text(s.shortCode, style = MaterialTheme.typography.displaySmall.copy(letterSpacing = 0.06.em))
                             }
                             FsButton(t(R.string.post_another), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
                         }
@@ -190,16 +194,16 @@ fun PostScreen() {
                                 QrCodeImage(pairingLink(BuildConfig.POST_PAGE_URL, p.token), Modifier.fillMaxSize())
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.px)) {
-                                Text(t(R.string.no_camera), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
+                                Text(t(R.string.no_camera), color = FsColors.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                                     Icon(Icons.Rounded.Link, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
-                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1)
+                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1)
                                 }
-                                Text(t(R.string.and_enter), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
-                                Text(spacedCode(p.code), style = FsType.Code)
+                                Text(t(R.string.and_enter), color = FsColors.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                                Text(spacedCode(p.code), style = FsTheme.typography.pairingCode)
                             }
-                            Text(t(R.string.code_15), style = FsType.Small, textAlign = TextAlign.Center)
-                            FsButton(t(R.string.new_code), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, sizePx = 14, padH = 18)
+                            Text(t(R.string.code_15), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                            FsButton(t(R.string.new_code), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, textStyle = MaterialTheme.typography.labelMedium, padH = 18)
                         }
                     }
                 }
@@ -215,17 +219,17 @@ fun PostScreen() {
 private fun Step(n: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(38.px).clip(CircleShape).background(FsColors.SurfaceContainerHigh), contentAlignment = Alignment.Center) {
-            Text("$n", style = inter(15, 700, FsColors.Accent))
+            Text("$n", color = FsColors.Accent, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
         }
-        Text(text, style = inter(17, 400))
+        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable private fun CardTitle(text: String) =
-    Text(text, style = grotesk(28, 700), textAlign = TextAlign.Center)
+    Text(text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
 
 @Composable private fun CardText(text: String) =
-    Text(text, style = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f), textAlign = TextAlign.Center)
+    Text(text, color = FsColors.TextDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
 
 @Composable
 fun QrCodeImage(text: String, modifier: Modifier = Modifier) {
