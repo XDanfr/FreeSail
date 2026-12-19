@@ -97,10 +97,6 @@ fun SettingsScreen() {
     val up = Services.updates
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    var confirmReset by remember { mutableStateOf(false) }
-    var focusResetCancel by remember { mutableStateOf(false) }
-    var focusResetButton by remember { mutableStateOf(false) }
-    val resetButton = remember { FocusRequester() }
 
     var allowed by remember { mutableStateOf(UnknownSources.allowed(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -153,8 +149,11 @@ fun SettingsScreen() {
                     else -> t(R.string.upd_have, up.installedName)
                 }
                 Text(status, style = inter(16, 400, if (u != null) FsColors.Text else FsColors.TextDim, lineHeight = 1.45f))
-                if (up.checking || up.progress != null) {
-                    FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
+                val progress = up.progress
+                if (progress != null) {
+                    FreeSailWaveProgress(progress, Modifier.widthIn(max = 520.px).fillMaxWidth())
+                } else if (up.checking) {
+                    FsWavyBar(Modifier.fillMaxWidth(), progress = null)
                 }
                 updateMessagePresentation(u, up.message, up.failed)?.let { presentation ->
                     when (presentation.tone) {
@@ -298,49 +297,41 @@ fun SettingsScreen() {
             // ---- This TV / reset
             Section(t(R.string.this_tv), Icons.Rounded.Tv) {
                 Text(t(R.string.this_tv_text), style = FsType.Body)
-                if (!confirmReset) {
-                    FsButton(
-                        text = t(R.string.reset_data),
-                        onClick = {
-                            confirmReset = true
-                            focusResetCancel = true
-                        },
-                        modifier = Modifier.focusRequester(resetButton),
-                        kind = ButtonKind.Ghost,
-                        icon = Icons.Rounded.DeleteOutline,
-                    )
-                    LaunchedEffect(focusResetButton) {
-                        if (!focusResetButton) return@LaunchedEffect
-                        focusResetButton = false
-                        withFrameNanos { }
-                        runCatching { resetButton.requestFocus() }
-                    }
-                } else {
-                    val cancel = remember { FocusRequester() }
-                    Text(
-                        t(R.string.reset_confirm),
-                        style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.Destructive),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
-                        FsButton(
-                            t(R.string.cancel),
-                            {
-                                confirmReset = false
-                                focusResetCancel = false
-                                focusResetButton = true
-                            },
-                            Modifier.focusRequester(cancel),
-                            icon = Icons.Rounded.Close,
-                        )
-                        FsButton(t(R.string.erase_close), { resetAppData(context) }, destructive = true, icon = Icons.Rounded.DeleteOutline)
-                    }
-                    LaunchedEffect(focusResetCancel) {
-                        if (!focusResetCancel) return@LaunchedEffect
-                        focusResetCancel = false
-                        withFrameNanos { }
-                        runCatching { cancel.requestFocus() }
-                    }
-                }
+                ResetActions(onErase = { resetAppData(context) })
+            }
+        }
+    }
+}
+
+/**
+ * "Reset app data", then its question with Cancel and Erase. The remote's focus goes
+ * to Cancel (the safe answer) when the question appears, and back to Reset after Cancel.
+ */
+@Composable
+internal fun ResetActions(onErase: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    val reset = remember { FocusRequester() }
+    val cancel = remember { FocusRequester() }
+    Column(
+        Modifier.keepFocus(confirming, if (confirming) cancel else reset),
+        verticalArrangement = Arrangement.spacedBy(14.px),
+    ) {
+        if (!confirming) {
+            FsButton(
+                text = t(R.string.reset_data),
+                onClick = { confirming = true },
+                modifier = Modifier.focusRequester(reset),
+                kind = ButtonKind.Ghost,
+                icon = Icons.Rounded.DeleteOutline,
+            )
+        } else {
+            Text(
+                t(R.string.reset_confirm),
+                style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.Destructive),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                FsButton(t(R.string.cancel), { confirming = false }, Modifier.focusRequester(cancel), icon = Icons.Rounded.Close)
+                FsButton(t(R.string.erase_close), onErase, destructive = true, icon = Icons.Rounded.DeleteOutline)
             }
         }
     }

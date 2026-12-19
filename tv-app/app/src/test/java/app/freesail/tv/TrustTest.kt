@@ -88,16 +88,16 @@ class TrustTest {
         assertEquals("a, b and c", joinNames(listOf("a", "b", "c"), and, more, max = 2))
     }
 
-    @Test fun fitColumnCountsVisibleAndOmittedItems() {
-        assertEquals(0, app.freesail.tv.ui.fitColumnVisibleCount(emptyList(), maxHeight = 100, gap = 8))
-        assertEquals(3, app.freesail.tv.ui.fitColumnVisibleCount(listOf(20, 20, 20), maxHeight = 100, gap = 8))
-        // Exact boundary: 30 + 8 + 30 + 8 + 24 = 100
-        assertEquals(3, app.freesail.tv.ui.fitColumnVisibleCount(listOf(30, 30, 24), maxHeight = 100, gap = 8))
-        // 1px short of fitting the third item -> 2 visible, 1 omitted
-        assertEquals(2, app.freesail.tv.ui.fitColumnVisibleCount(listOf(30, 30, 25), maxHeight = 100, gap = 8))
-        // Only first fits -> 1 visible, 2 omitted
-        assertEquals(1, app.freesail.tv.ui.fitColumnVisibleCount(listOf(60, 40, 20), maxHeight = 100, gap = 8))
-        // Nothing fits -> 0 visible, all omitted
-        assertEquals(0, app.freesail.tv.ui.fitColumnVisibleCount(listOf(50, 40), maxHeight = 40, gap = 8))
+    /** Each line 20 high; the version line too. */
+    private fun layoutIn(room: Int) = app.freesail.tv.ui.trustLayout { l ->
+        (l.scan + l.permissions + l.source + if (l.version) 1 else 0) * 20 + l.gap * (if (l.version) 3 else 2) <= room
+    }
+
+    @Test fun theTrustCardShortensLinesButNeverDropsPermissionsOrSource() {
+        assertEquals(app.freesail.tv.ui.TrustLayout(2, 3, 2), layoutIn(178))
+        assertEquals(app.freesail.tv.ui.TrustLayout(1, 2, 1), layoutIn(118))
+        assertEquals(app.freesail.tv.ui.TrustLayout(1, 1, 1), layoutIn(98))
+        assertEquals(app.freesail.tv.ui.TrustLayout(1, 1, 1, gap = 3, version = false), layoutIn(66)) // the version goes first
+        (0..200).map(::layoutIn).forEach { assertTrue(it.permissions >= 1 && it.source >= 1) }
     }
 }

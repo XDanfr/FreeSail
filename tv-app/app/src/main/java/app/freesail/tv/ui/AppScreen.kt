@@ -1,5 +1,11 @@
 package app.freesail.tv.ui
 
+import androidx.tv.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import app.freesail.tv.util.t
 import app.freesail.tv.util.Lang
 import android.app.Application
@@ -411,16 +417,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val installSlotKey = remember(vm.state, vm.progress::class, d.latest?.id) {
-                    Triple(vm.state, vm.progress::class, d.latest?.id)
-                }
-                Row(
-                    Modifier.focusSlot(stateKey = installSlotKey, target = focus),
-                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InstallButtons(vm, d, focus, onInstall)
-                }
+                InstallButtons(vm.state, vm.progress, d, focus, onInstall, vm::cancelDownload)
                 FsButton(
                     text = "${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}",
                     onClick = vm::toggleLike,
@@ -439,14 +436,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             // Under the buttons (the hero grows to fit): some messages, like a changed file's,
             // take two or three lines.
             (vm.progress as? Progress.Failed)?.let {
-                Text(it.message, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Warning), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.px))
-            }
-            val prog = vm.progress
-            if (prog is Progress.Downloading || prog is Progress.Installing) {
-                FsWavyBar(
-                    modifier = Modifier.width(360.px).padding(top = 4.px),
-                    progress = (prog as? Progress.Downloading)?.fraction,
-                )
+                Text(it.message, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.px))
             }
             if (vm.state == InstallState.SignedDifferently) {
                 Text(t(R.string.other_source), style = FsType.Small)
@@ -525,8 +515,20 @@ private fun RestoreFocusOnClose(open: Boolean, target: FocusRequester) {
     }
 }
 
+/** Install, the download's progress, Open: whichever fits. When one replaces another, focus stays on the main button. */
 @Composable
-private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onInstall: () -> Unit) {
+internal fun InstallButtons(
+    state: InstallState,
+    progress: Progress,
+    d: AppDetail,
+    focus: FocusRequester,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+) = Row(
+    Modifier.keepFocus(Triple(state, progress::class, d.latest?.id), focus),
+    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+    verticalAlignment = Alignment.CenterVertically,
+) {
     val context = LocalContext.current
     val v = d.latest
     val main = Modifier.focusRequester(focus)
@@ -539,27 +541,27 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
     when {
         v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false, icon = Icons.Rounded.Block)
         (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false, icon = Icons.Rounded.Block)
-        else -> when (val p = vm.progress) {
-            is Progress.Downloading -> {
-                val frac = p.fraction
-                FsButton(
-                    text = if (frac == null) t(R.string.downloading_unknown) else t(R.string.downloading, (frac * 100).toInt()),
-                    onClick = {},
-                    modifier = main,
-                    kind = ButtonKind.Primary,
-                    icon = Icons.Rounded.HourglassTop,
-                )
-                FsButton(t(R.string.cancel), vm::cancelDownload, kind = ButtonKind.Ghost, icon = Icons.Rounded.Close)
-            }
-            Progress.Installing -> FsButton(t(R.string.verified_installing), {}, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Verified)
-            else -> when (vm.state) {
+        else -> when (val p = progress) {
+            // One button for both steps, so the waves can ease flat as the download completes.
+            is Progress.Downloading, Progress.Installing -> DownloadProgressButton(
+                text = when {
+                    p == Progress.Installing -> t(R.string.verified_installing)
+                    (p as Progress.Downloading).fraction == null -> t(R.string.downloading_unknown)
+                    else -> t(R.string.downloading, (p.fraction!! * 100).toInt())
+                },
+                fraction = if (p is Progress.Downloading) p.fraction else 1f,
+                modifier = main,
+                isActive = p is Progress.Downloading,
+                onCancel = if (p is Progress.Downloading) onCancel else null,
+            )
+            else -> when (state) {
                 InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, padH = 26)
                 InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdate, padH = 26); open(Modifier) }
                 InstallState.UpToDate, InstallState.SignedDifferently -> open(main)
             }
         }
     }
-    if (vm.progress !is Progress.Downloading && vm.progress !is Progress.Installing) UninstallButton(d.packageName, vm.state)
+    if (progress !is Progress.Downloading && progress !is Progress.Installing) UninstallButton(d.packageName, state)
 }
 
 @Composable
@@ -751,95 +753,48 @@ private fun ReportFilterChip(
  */
 @Composable
 private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
-    CardTitle(t(R.string.trust_check), Icons.Rounded.Security)
     val v = d.latest
     if (v == null) {
+        CardTitle(t(R.string.trust_check), Icons.Rounded.Security)
         Text(t(R.string.trust_scan_none), style = FsType.Small)
         return
     }
     val scan = scanLine(v.scanStatus)
     val signer = signerLine(vm.state, d.certSha256)
-    val scanColor = toneColor(scan.tone)
-    val scanIcon = toneIcon(scan.tone)
     val source = sourceLine(vm.source, d.sourceType, v.apkUrl)
     val version = versionFooter(v)
-    val permFacts = remember(v.permissions) { permissionFacts(v.permissions) }
-
-    var omittedLines by remember(d.id, v.id) { mutableIntStateOf(0) }
-    var scanOverflow by remember(d.id, v.id) { mutableStateOf(false) }
-    var permOverflow by remember(d.id, v.id) { mutableStateOf(false) }
-    var sourceOverflow by remember(d.id, v.id) { mutableStateOf(false) }
+    var cut by remember(d.id, v.id) { mutableStateOf(false) }
     var viewingDetails by rememberSaveable(d.id) { mutableStateOf(false) }
     val detailsFocus = remember { FocusRequester() }
     RestoreFocusOnClose(viewingDetails, detailsFocus)
 
-    // The middle lines fill the card and give way first, whole lines only (see FitColumn),
-    // so the overflow trigger and version line always stay visible at the bottom.
-    FitColumn(
-        modifier = Modifier.weight(1f),
-        gap = 8.px,
-        onOverflowChanged = { omitted -> if (omittedLines != omitted) omittedLines = omitted },
+    // "Details" sits beside the title, so it takes no room from the lines below it.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 30.px),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.px),
-            verticalAlignment = Alignment.Top,
-        ) {
-            if (scanIcon != null) {
-                Icon(
-                    scanIcon,
-                    contentDescription = null,
-                    tint = scanColor,
-                    modifier = Modifier.padding(top = 2.px).size(15.px),
+        Box(Modifier.weight(1f)) { CardTitle(t(R.string.trust_check), Icons.Rounded.Security) }
+        if (cut || permissionFacts(v.permissions).sensitive.size > 3) {
+            TonalSurface(
+                onClick = { viewingDetails = true },
+                modifier = Modifier.focusRequester(detailsFocus),
+                shape = FsShapes.Pill,
+                container = FsColors.SurfaceContainerHigh,
+                focusedContainer = FsColors.SurfaceContainerHighest,
+                focusedScale = 1.03f,
+            ) {
+                Text(
+                    t(R.string.details),
+                    style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.px, vertical = 3.px),
                 )
             }
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = scanColor, fontWeight = FontWeight.Bold)) { append(scan.str()) }
-                    withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextFaint)) { append(" · " + signer.str()) }
-                },
-                style = FsType.Small.copy(color = FsColors.Text),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { scanOverflow = it.hasVisualOverflow },
-            )
-        }
-        Text(
-            permissionText(v.permissions),
-            style = FsType.Small.copy(color = FsColors.TextNav),
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { permOverflow = it.hasVisualOverflow },
-        )
-        Text(
-            source.str(),
-            style = FsType.Small.copy(color = FsColors.TextDim),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { sourceOverflow = it.hasVisualOverflow },
-        )
-    }
-    val showDetailsTrigger = omittedLines > 0 || scanOverflow || permOverflow || sourceOverflow || permFacts.sensitive.size > 3
-    if (showDetailsTrigger) {
-        val triggerLabel = if (omittedLines > 0) t(R.string.trust_more_details, omittedLines) else t(R.string.details)
-        TonalSurface(
-            onClick = { viewingDetails = true },
-            modifier = Modifier.focusRequester(detailsFocus),
-            shape = FsShapes.Pill,
-            container = FsColors.SurfaceContainerHigh,
-            focusedContainer = FsColors.SurfaceContainerHighest,
-            focusedScale = 1.03f,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.px, vertical = 5.px),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.px),
-            ) {
-                Icon(Icons.Rounded.Security, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
-                Text(triggerLabel, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
         }
     }
-    Text(version, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    TrustFacts(scan, signer, permissionText(v.permissions), source.str(), version, Modifier.weight(1f), onCut = { cut = it })
 
     if (viewingDetails) {
         TrustDetailsDialog(
@@ -898,47 +853,70 @@ private fun TrustDetailsDialog(
     LaunchedEffect(Unit) { delay(50); runCatching { close.requestFocus() } }
 }
 
-/** Number of leading items that fit whole inside [maxHeight] with [gap] between items. */
-internal fun fitColumnVisibleCount(itemHeights: List<Int>, maxHeight: Int, gap: Int): Int {
-    var bottom = 0
-    var count = 0
-    for (height in itemHeights) {
-        val top = if (count == 0) 0 else bottom + gap
-        if (top + height > maxHeight) break
-        count++
-        bottom = top + height
-    }
-    return count
-}
+/** How the trust card's lines share its height: the most lines each may take, and whether the version shows. */
+internal data class TrustLayout(val scan: Int, val permissions: Int, val source: Int, val gap: Int = 6, val version: Boolean = true)
+
+/** Roomiest first. Permissions and source are in every one; the version is the first to go. */
+internal val trustLayouts = listOf(
+    TrustLayout(2, 3, 2), TrustLayout(2, 2, 2), TrustLayout(2, 2, 1), TrustLayout(1, 2, 1), TrustLayout(1, 1, 1),
+    TrustLayout(1, 1, 1, gap = 3), TrustLayout(1, 1, 1, gap = 3, version = false),
+)
+
+/** The first of [trustLayouts] that [fits]; the smallest if none does. */
+internal fun trustLayout(fits: (TrustLayout) -> Boolean): TrustLayout = trustLayouts.firstOrNull(fits) ?: trustLayouts.last()
 
 /**
- * A column that shows its children in order while they fit whole, and reports how
- * many trailing children were omitted (no line cut in half when a long language or
- * an error message above leaves less room).
+ * The trust check's lines. What the app can access and where its file comes from always
+ * show, shortened when the hero above leaves less room; [onCut] says whether "Details" has more.
  */
 @Composable
-private fun FitColumn(
-    modifier: Modifier,
-    gap: androidx.compose.ui.unit.Dp,
-    onOverflowChanged: (Int) -> Unit = {},
-    content: @Composable () -> Unit,
-) =
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
-        val gapPx = gap.roundToPx()
-        val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
-        val measured = measurables.map { it.measure(loose) }
-        val visibleCount = fitColumnVisibleCount(measured.map { it.height }, c.maxHeight, gapPx)
-        onOverflowChanged(measured.size - visibleCount)
-        val placed = mutableListOf<Pair<androidx.compose.ui.layout.Placeable, Int>>()
-        var bottom = 0
-        for (i in 0 until visibleCount) {
-            val p = measured[i]
-            val top = if (placed.isEmpty()) 0 else bottom + gapPx
-            placed += p to top
-            bottom = top + p.height
-        }
-        layout(c.maxWidth, if (c.hasBoundedHeight) c.maxHeight else bottom) { placed.forEach { (p, top) -> p.placeRelative(0, top) } }
+internal fun TrustFacts(
+    scan: TrustLine,
+    signer: TrustLine,
+    permissions: String,
+    source: String,
+    version: String,
+    modifier: Modifier = Modifier,
+    onCut: (Boolean) -> Unit = {},
+) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    val base = LocalTextStyle.current
+    val density = LocalDensity.current
+    val scanColor = toneColor(scan.tone)
+    val scanIcon = toneIcon(scan.tone)
+    val scanText = buildAnnotatedString {
+        withStyle(SpanStyle(color = scanColor, fontWeight = FontWeight.Bold)) { append(scan.str()) }
+        withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextFaint)) { append(" · " + signer.str()) }
     }
+    val width = constraints.maxWidth
+    val room = constraints.maxHeight
+    val iconSpace = with(density) { if (scanIcon != null) 21.px.roundToPx() else 0 }
+    fun lines(text: AnnotatedString, max: Int, inset: Int = 0) =
+        measurer.measure(text, base.merge(FsType.Small), TextOverflow.Ellipsis, maxLines = max, constraints = Constraints(maxWidth = (width - inset).coerceAtLeast(0)))
+    val layout = trustLayout { l ->
+        val used = lines(scanText, l.scan, iconSpace).size.height + lines(AnnotatedString(permissions), l.permissions).size.height +
+            lines(AnnotatedString(source), l.source).size.height + if (l.version) lines(AnnotatedString(version), 1).size.height else 0
+        used + with(density) { l.gap.px.roundToPx() } * (if (l.version) 3 else 2) <= room
+    }
+    val isCut = !layout.version || lines(scanText, layout.scan, iconSpace).hasVisualOverflow ||
+        lines(AnnotatedString(permissions), layout.permissions).hasVisualOverflow || lines(AnnotatedString(source), layout.source).hasVisualOverflow
+    LaunchedEffect(isCut) { onCut(isCut) }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(layout.gap.px)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.px), verticalAlignment = Alignment.Top) {
+            if (scanIcon != null) {
+                Icon(scanIcon, contentDescription = null, tint = scanColor, modifier = Modifier.padding(top = 2.px).size(15.px))
+            }
+            Text(scanText, style = FsType.Small.copy(color = FsColors.Text), maxLines = layout.scan, overflow = TextOverflow.Ellipsis)
+        }
+        Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav), maxLines = layout.permissions, overflow = TextOverflow.Ellipsis)
+        Text(source, style = FsType.Small.copy(color = FsColors.TextDim), maxLines = layout.source, overflow = TextOverflow.Ellipsis)
+        if (layout.version) {
+            Spacer(Modifier.weight(1f))
+            Text(version, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
 

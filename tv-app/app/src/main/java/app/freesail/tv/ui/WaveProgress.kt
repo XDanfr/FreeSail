@@ -46,6 +46,13 @@ import kotlin.math.sin
 /** The part still to download: a flat, quiet line on FreeSail's dark UI. */
 private val WaveTrack = Color.White.copy(alpha = 0.10f)
 
+/** The download button's own see-through fill and edge, so its waves look the same on any card. */
+internal val DownloadButtonColors = app.freesail.tv.ui.components.SurfaceColors(
+    container = Color.White.copy(alpha = 0.06f),
+    focusedContainer = Color.White.copy(alpha = 0.07f),
+    border = Color.White.copy(alpha = 0.12f),
+)
+
 /** One wavelength rolls past every 2 s: an unhurried, steady pace. */
 private const val WAVE_SPEED = (2 * PI / 2.0).toFloat()
 /** While waiting, a short wave glides along the track once every 1.8 s. */
@@ -214,7 +221,7 @@ fun DownloadProgressButton(
             if (armed) { armed = false; onCancel() } else armed = true
         },
         modifier = modifier,
-        colors = app.freesail.tv.ui.components.buttonStyle(app.freesail.tv.ui.components.ButtonKind.Tonal).colors,
+        colors = DownloadButtonColors,
         radius = app.freesail.tv.ui.theme.FsRadius.BUTTON,
     ) {
         Column(
