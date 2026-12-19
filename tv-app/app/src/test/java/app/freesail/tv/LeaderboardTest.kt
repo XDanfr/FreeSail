@@ -161,4 +161,31 @@ class LeaderboardTest {
         assertTrue(model.rows.state is LoadState.Loaded)
         assertEquals("pkg.a1", model.apps.value?.get("a1")?.packageName)
     }
+
+    @Test fun aPeriodThatFailsToLoadShowsTheErrorNotTheLastPeriodsApps() {
+        model.load()
+        answerBoard("a1"); answerApps("a1")
+
+        model.select(Period.Month)
+        failBoard()
+        assertEquals(LoadState.Failed("offline: no network"), model.rows.state)
+        assertFalse(model.isRefreshingRows)
+
+        // Try again asks for the period that was chosen.
+        model.retry()
+        assertEquals(listOf(Period.Week, Period.Month, Period.Month), boardCalls)
+        answerBoard("m1")
+        assertEquals(Period.Month, model.loadedPeriod)
+        assertEquals("m1", model.focused?.appId)
+    }
+
+    @Test fun afterAFailureThePeriodBeforeCanBeChosenAgain() {
+        model.load()
+        answerBoard("a1"); answerApps("a1")
+        model.select(Period.Month); failBoard()
+        model.select(Period.Week)
+        assertEquals(listOf(Period.Week, Period.Month, Period.Week), boardCalls)
+        answerBoard("a1")
+        assertTrue(model.rows.state is LoadState.Loaded)
+    }
 }
