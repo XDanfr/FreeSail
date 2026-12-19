@@ -322,6 +322,21 @@ class HomeVm : ViewModel() {
 internal fun isHomeScrolled(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Boolean =
     firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
+internal fun heroReturnFocusKey(appId: String): String = "hero-$appId"
+
+internal fun heroReturnSlideIndex(returnKey: String?, featuredIds: List<String>): Int {
+    if (returnKey == null || !returnKey.startsWith("hero-")) return 0
+    val appId = returnKey.removePrefix("hero-")
+    val index = featuredIds.indexOf(appId)
+    return if (index >= 0) index else 0
+}
+
+internal fun shouldSuppressHomeBringIntoView(
+    carouselHasFocus: Boolean,
+    popularRowHasFocus: Boolean,
+    firstVisibleItemIndex: Int,
+): Boolean = carouselHasFocus || (popularRowHasFocus && firstVisibleItemIndex == 0)
+
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
@@ -368,18 +383,28 @@ fun HomeScreen(
             return@Loaded
         }
 
-        val carouselState = rememberCarouselState()
+        val returnFocus = LocalReturnFocus.current
+        val initialSlide = remember(data.featured) {
+            heroReturnSlideIndex(returnFocus.value, data.featured.map { it.id })
+        }
+        val carouselState = rememberCarouselState(initialActiveItemIndex = initialSlide)
         val listState = rememberLazyListState()
-        val heroActionFocus = remember { FocusRequester() }
+        val slideFocusRequesters = remember(data.featured.map { it.id }) {
+            List(data.featured.size) { FocusRequester() }
+        }
+        val activeHeroFocus = slideFocusRequesters.getOrNull(carouselState.activeItemIndex) ?: remember { FocusRequester() }
         var carouselBoxFocused by remember { mutableStateOf(false) }
         var carouselHasFocus by remember { mutableStateOf(false) }
+        var popularRowHasFocus by remember { mutableStateOf(false) }
         val scrolled by remember {
             derivedStateOf { isHomeScrolled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
         }
         LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
-        LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex) {
-            if (carouselBoxFocused) {
-                runCatching { heroActionFocus.requestFocus() }
+        LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex, slideFocusRequesters) {
+            if (carouselBoxFocused || carouselHasFocus) {
+                slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.let {
+                    runCatching { it.requestFocus() }
+                }
             }
         }
         LaunchedEffect(carouselHasFocus) {
@@ -390,10 +415,14 @@ fun HomeScreen(
         val groups = remember(data.allApps) { byCategory(data.allApps) { it.tags } }
 
         val defaultSpec = LocalBringIntoViewSpec.current
-        val heroAwareSpec = remember(defaultSpec) {
+        val heroAwareSpec = remember(defaultSpec, listState) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                    if (carouselHasFocus) 0f else defaultSpec.calculateScrollDistance(offset, size, containerSize)
+                    if (shouldSuppressHomeBringIntoView(carouselHasFocus, popularRowHasFocus, listState.firstVisibleItemIndex)) {
+                        0f
+                    } else {
+                        defaultSpec.calculateScrollDistance(offset, size, containerSize)
+                    }
             }
         }
 
@@ -405,7 +434,10 @@ fun HomeScreen(
 
         CompositionLocalProvider(LocalBringIntoViewSpec provides heroAwareSpec) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRestorer()
+                    .topBarDownTarget(),
                 state = listState,
                 contentPadding = PaddingValues(bottom = FsSpacing.ScreenBottom),
                 verticalArrangement = Arrangement.spacedBy(22.px),
@@ -422,7 +454,12 @@ fun HomeScreen(
                             .height(carouselHeight)
                             .upToTopBar()
                             .focusProperties {
-                                onEnter = { heroActionFocus }
+                                onEnter = {
+                                    slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.let {
+                                        runCatching { it.requestFocus() }
+                                    }
+                                    FocusRequester.Default
+                                }
                             }
                             .onFocusChanged {
                                 carouselBoxFocused = it.isFocused
@@ -449,6 +486,7 @@ fun HomeScreen(
                         val app = data.featured[index]
                         val row = data.rows.firstOrNull { it.appId == app.id }
                         val isLiked = app.id in vm.likedIds
+                        val slideFocus = slideFocusRequesters[index]
                         ImmersiveHeroSlide(
                             app = app,
                             row = row,
@@ -456,10 +494,16 @@ fun HomeScreen(
                             weekly = data.weekly,
                             liked = isLiked,
                             expanded = carouselHasFocus,
-                            actionFocus = heroActionFocus,
-                            onInstall = { onInstall(app.id) },
+                            actionFocus = slideFocus,
+                            onInstall = {
+                                onInstall(app.id)
+                                returnFocus.value = heroReturnFocusKey(app.id)
+                            },
                             onToggleLike = { vm.toggleLike(app.id) },
-                            onDetails = { onOpenApp(app.id) },
+                            onDetails = {
+                                onOpenApp(app.id)
+                                returnFocus.value = heroReturnFocusKey(app.id)
+                            },
                         )
                     }
                 }
@@ -478,7 +522,8 @@ fun HomeScreen(
                         LazyRow(
                             modifier = Modifier
                                 .focusRestorer()
-                                .focusProperties { up = heroActionFocus },
+                                .onFocusChanged { popularRowHasFocus = it.hasFocus }
+                                .focusProperties { up = activeHeroFocus },
                             contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
                             horizontalArrangement = Arrangement.spacedBy(18.px),
                         ) {
