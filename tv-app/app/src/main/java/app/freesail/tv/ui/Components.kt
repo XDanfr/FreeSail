@@ -1062,7 +1062,13 @@ private fun FsPillIndicator(
 
 /** Native M3 pill TabRow for segmented selections (e.g. Charts period filter), switching on focus. */
 @Composable
-fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+fun <T> Segmented(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    onFocusSelect: (T) -> Unit = onSelect,
+) {
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
     Box(
         Modifier
@@ -1088,7 +1094,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                 val isSelected = option == selected
                 Tab(
                     selected = isSelected,
-                    onFocus = { onSelect(option) },
+                    onFocus = { onFocusSelect(option) },
                     onClick = { onSelect(option) },
                     colors = TabDefaults.pillIndicatorTabColors(
                         contentColor = FsColors.TextNav,

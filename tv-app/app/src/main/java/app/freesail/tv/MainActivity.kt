@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
 
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
         var category by rememberSaveable { mutableStateOf<String?>(null) }
+        var focusAppsGrid by rememberSaveable { mutableStateOf(false) }
         // App pages get their own view models, released when they leave the stack (RouteStack).
         val nav: RouteStack<Route> = viewModel { RouteStack { it is Route.App } }
         val returnFocus = remember { mutableStateOf<String?>(null) }
@@ -255,6 +256,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = nav.isEmpty && tabRowHasFocus && tab != Tab.Home) {
             tab = Tab.Home
             category = null
+            focusAppsGrid = false
             homeScrolled = false
         }
 
@@ -331,6 +333,7 @@ class MainActivity : ComponentActivity() {
                                             onOpenApp = open,
                                             onCategory = { cat: Category ->
                                                 category = cat.name
+                                                focusAppsGrid = true
                                                 homeScrolled = false
                                                 nav.clear()
                                                 tab = Tab.Apps
@@ -359,7 +362,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenApp = open,
                                         onInstall = install,
                                         onSeeAll = { homeScrolled = false; tab = Tab.Charts },
-                                        onChooseCategory = { category = it; homeScrolled = false; tab = Tab.Apps },
+                                        onChooseCategory = { category = it; focusAppsGrid = true; homeScrolled = false; tab = Tab.Apps },
                                         onScrolledChanged = { homeScrolled = it },
                                         onReady = onHomeReady,
                                         onMyApps = { homeScrolled = false; tab = Tab.MyApps },
@@ -368,8 +371,10 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Tab.Apps -> AppsScreen(
                                         onOpenApp = open,
-                                        initial = category,
+                                        chosen = category,
                                         onChoose = { category = it },
+                                        focusFirstCard = focusAppsGrid,
+                                        onFocusedFirstCard = { focusAppsGrid = false },
                                         onSeePopular = { tab = Tab.Charts },
                                         onEnterCode = { nav.clear(); nav.push(Route.Code) },
                                     )
@@ -417,7 +422,7 @@ class MainActivity : ComponentActivity() {
                 }
                 TopBar(
                     current = if (nav.isEmpty) tab else null,
-                    onSelect = { tab = it; category = null; homeScrolled = false; nav.clear(); returnFocus.value = null },
+                    onSelect = { tab = it; category = null; focusAppsGrid = false; homeScrolled = false; nav.clear(); returnFocus.value = null },
                     onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; nav.clear(); nav.push(Route.Search) } },
                     searchSelected = nav.top?.route == Route.Search,
                     onCode = { if (nav.top?.route != Route.Code) { homeScrolled = false; nav.clear(); nav.push(Route.Code) } },

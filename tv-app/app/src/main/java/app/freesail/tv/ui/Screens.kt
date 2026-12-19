@@ -3,6 +3,7 @@ package app.freesail.tv.ui
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,6 +155,8 @@ fun AppsScreen(
     onMyApps: () -> Unit = {},
     onEnterCode: () -> Unit = {},
     onSearch: () -> Unit = {},
+    focusFirstCard: Boolean = false,
+    onFocusedFirstCard: () -> Unit = {},
 ) {
     val vm: CatalogVm = viewModel()
     Loaded(
@@ -181,7 +185,6 @@ fun AppsScreen(
         val groups = remember(appsList) { byCategory(appsList) { it.tags } }
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
-        val chipRowFocus = remember { FocusRequester() }
         val firstAppFocus = remember { FocusRequester() }
         val chipRowState = rememberLazyListState()
         val canScrollChipsForward by remember { derivedStateOf { chipRowState.canScrollForward } }
@@ -190,9 +193,12 @@ fun AppsScreen(
             animationSpec = FsMotion.fastEffects(),
             label = "chipFadeAlpha",
         )
-        LaunchedEffect(chosen) {
-            if (chosen != null) {
-                runCatching { firstAppFocus.requestFocus() }
+        LaunchedEffect(focusFirstCard, chosen) {
+            if (focusFirstCard) {
+                if (chosen != null && displayed.isNotEmpty()) {
+                    runCatching { firstAppFocus.requestFocus() }
+                }
+                onFocusedFirstCard()
             }
         }
 
