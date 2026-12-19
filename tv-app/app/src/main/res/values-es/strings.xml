@@ -267,7 +267,6 @@
     <string name="recovery_clear_search">Borrar búsqueda</string>
     <string name="recovery_search_empty_body">Prueba un nombre más corto o elige una búsqueda popular.</string>
     <string name="recovery_browse_all">Explorar todas las apps</string>
-    <string name="recovery_home_empty_body">Vuelve pronto o explora tus apps instaladas y códigos cortos.</string>
     <string name="recovery_apps_empty_body">No hay apps listadas ahora mismo. Intenta actualizar o introduce un código corto.</string>
     <string name="recovery_charts_empty_body">Prueba un periodo más amplio o explora todas las apps.</string>
     <plurals name="count_likes">
