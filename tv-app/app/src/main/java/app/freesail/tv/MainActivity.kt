@@ -310,6 +310,17 @@ class MainActivity : ComponentActivity() {
                                                 nav.clear()
                                                 tab = Tab.Apps
                                             },
+                                            onBrowseAll = {
+                                                category = null
+                                                homeScrolled = false
+                                                nav.clear()
+                                                tab = Tab.Apps
+                                            },
+                                            onEnterCode = {
+                                                homeScrolled = false
+                                                nav.clear()
+                                                nav.push(Route.Code)
+                                            },
                                         )
                                         Route.Code -> EnterCodeScreen(open)
                                         Route.Setup -> SetupGuideScreen(onDone = { nav.pop() })
@@ -325,13 +336,30 @@ class MainActivity : ComponentActivity() {
                                         onSeeAll = { homeScrolled = false; tab = Tab.Charts },
                                         onChooseCategory = { category = it; homeScrolled = false; tab = Tab.Apps },
                                         onScrolledChanged = { homeScrolled = it },
+                                        onMyApps = { homeScrolled = false; tab = Tab.MyApps },
+                                        onEnterCode = { homeScrolled = false; nav.clear(); nav.push(Route.Code) },
+                                        onBrowseApps = { category = null; homeScrolled = false; tab = Tab.Apps },
                                     )
-                                    Tab.Apps -> AppsScreen(open, category, onChoose = { category = it })
-                                    Tab.Charts -> LeaderboardScreen(open, install)
+                                    Tab.Apps -> AppsScreen(
+                                        onOpenApp = open,
+                                        chosen = category,
+                                        onChoose = { category = it },
+                                        onMyApps = { tab = Tab.MyApps },
+                                        onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                        onSearch = { nav.clear(); nav.push(Route.Search) },
+                                    )
+                                    Tab.Charts -> LeaderboardScreen(
+                                        onOpenApp = open,
+                                        onInstall = install,
+                                        onBrowseApps = { category = null; tab = Tab.Apps },
+                                        onMyApps = { tab = Tab.MyApps },
+                                        onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                    )
                                     Tab.MyApps -> MyAppsScreen(
                                         onOpenApp = open,
                                         onPopular = { tab = Tab.Charts },
                                         onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                        onBrowseApps = { category = null; tab = Tab.Apps },
                                     )
                                 }
                             }

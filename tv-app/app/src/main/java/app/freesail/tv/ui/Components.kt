@@ -37,10 +37,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dialpad
@@ -1000,6 +1002,282 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 fun Message(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().heightIn(min = 48.px).padding(48.px), contentAlignment = Alignment.Center) {
         Text(text, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A focusable recovery action (primary CTA, suggestion chip, or navigation shortcut). */
+data class RecoveryAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val onClick: () -> Unit,
+)
+
+/** Configuration for [FsRecoverySurface]. */
+data class RecoveryConfig(
+    val icon: ImageVector,
+    val title: String,
+    val body: String,
+    val primaryAction: RecoveryAction,
+    val alternativesTitle: String = "",
+    val chips: List<RecoveryAction> = emptyList(),
+    val shortcuts: List<RecoveryAction> = emptyList(),
+    val isError: Boolean = false,
+    val autoFocusPrimary: Boolean = true,
+    val registerTopBarDownTarget: Boolean = autoFocusPrimary,
+    val upToTopBar: Boolean = true,
+)
+
+/**
+ * Material 3 Expressive 60/40 split-panel recovery surface for empty and error states.
+ * Left (60%): elevated tonal diagnostic card with circular icon badge, headline, body, and primary CTA.
+ * Right (40%): deeper tonal alternatives panel with focusable chips and full-width shortcut rows.
+ */
+@Composable
+fun FsRecoverySurface(
+    config: RecoveryConfig,
+    modifier: Modifier = Modifier,
+) {
+    val primaryFocus = remember { FocusRequester() }
+    val firstRightFocus = remember { FocusRequester() }
+    val hasAlternatives = config.chips.isNotEmpty() || config.shortcuts.isNotEmpty()
+
+    LaunchedEffect(config.title, config.autoFocusPrimary) {
+        if (config.autoFocusPrimary) {
+            runCatching { primaryFocus.requestFocus() }
+        }
+    }
+
+    val iconBg = if (config.isError) FsColors.DestructiveContainer else FsColors.PrimaryContainer
+    val iconTint = if (config.isError) FsColors.OnDestructiveContainer else FsColors.Accent
+
+    val primaryMod = Modifier
+        .focusRequester(primaryFocus)
+        .then(if (config.registerTopBarDownTarget) Modifier.topBarDownTarget(primaryFocus) else Modifier)
+        .then(if (config.upToTopBar) Modifier.upToTopBar() else Modifier)
+        .then(if (hasAlternatives) Modifier.focusProperties { right = firstRightFocus } else Modifier)
+
+    if (!hasAlternatives) {
+        Box(
+            modifier.fillMaxSize().padding(bottom = FsSpacing.Lg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 680.px)
+                    .fillMaxWidth()
+                    .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                    .padding(horizontal = 40.px, vertical = 36.px),
+                verticalArrangement = Arrangement.spacedBy(20.px),
+            ) {
+                Box(
+                    Modifier.size(72.px).clip(CircleShape).background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(config.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.px))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
+                    Text(
+                        config.title,
+                        style = grotesk(34, 700, FsColors.Text, tracking = -0.02f, lineHeight = 1.15f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        config.body,
+                        style = inter(17, 400, FsColors.TextDim, lineHeight = 1.45f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(Modifier.padding(top = 8.px)) {
+                    FsButton(
+                        text = config.primaryAction.label,
+                        onClick = config.primaryAction.onClick,
+                        modifier = primaryMod,
+                        kind = ButtonKind.Primary,
+                        icon = config.primaryAction.icon,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(bottom = FsSpacing.Lg),
+        horizontalArrangement = Arrangement.spacedBy(24.px),
+    ) {
+        // Left column (60%): primary diagnostic tonal card
+        Column(
+            modifier = Modifier
+                .weight(0.6f)
+                .fillMaxHeight()
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                .padding(horizontal = 40.px, vertical = 36.px),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(24.px)) {
+                Box(
+                    Modifier.size(72.px).clip(CircleShape).background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(config.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.px))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
+                    Text(
+                        config.title,
+                        style = grotesk(34, 700, FsColors.Text, tracking = -0.02f, lineHeight = 1.15f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        config.body,
+                        style = inter(17, 400, FsColors.TextDim, lineHeight = 1.45f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            FsButton(
+                text = config.primaryAction.label,
+                onClick = config.primaryAction.onClick,
+                modifier = primaryMod,
+                kind = ButtonKind.Primary,
+                icon = config.primaryAction.icon,
+            )
+        }
+
+        // Right column (40%): deeper tonal alternatives panel
+        Column(
+            modifier = Modifier
+                .weight(0.4f)
+                .fillMaxHeight()
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainerLow)
+                .padding(28.px),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.px)) {
+                Text(
+                    config.alternativesTitle.ifBlank { t(R.string.recovery_try_instead) },
+                    style = grotesk(22, 700, FsColors.Text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (config.chips.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                        config.chips.chunked(2).forEachIndexed { rowIdx, rowChips ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.px),
+                            ) {
+                                rowChips.forEachIndexed { colIdx, chip ->
+                                    val isFirstRight = rowIdx == 0 && colIdx == 0
+                                    val chipMod = Modifier
+                                        .weight(1f)
+                                        .then(if (isFirstRight) Modifier.focusRequester(firstRightFocus) else Modifier)
+                                        .then(if (colIdx == 0) Modifier.focusProperties { left = primaryFocus } else Modifier)
+                                        .then(if (rowIdx == 0 && config.upToTopBar) Modifier.upToTopBar() else Modifier)
+                                    TonalSurface(
+                                        onClick = chip.onClick,
+                                        modifier = chipMod,
+                                        shape = FsShapes.Pill,
+                                        container = FsColors.SurfaceContainerHigh,
+                                        focusedContainer = FsColors.SurfaceContainerHighest,
+                                        focusedScale = 1.05f,
+                                    ) {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.px, vertical = 13.px),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.px),
+                                        ) {
+                                            chip.icon?.let { ic ->
+                                                Icon(
+                                                    ic,
+                                                    contentDescription = null,
+                                                    tint = FsColors.Accent,
+                                                    modifier = Modifier.size(18.px),
+                                                )
+                                            }
+                                            Text(
+                                                chip.label,
+                                                style = inter(15, 600, FsColors.Text),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (rowChips.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (config.shortcuts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                    config.shortcuts.forEachIndexed { index, shortcut ->
+                        val isFirstRight = config.chips.isEmpty() && index == 0
+                        val rowMod = Modifier
+                            .fillMaxWidth()
+                            .then(if (isFirstRight) Modifier.focusRequester(firstRightFocus) else Modifier)
+                            .focusProperties { left = primaryFocus }
+                            .then(if (isFirstRight && config.upToTopBar) Modifier.upToTopBar() else Modifier)
+                        TonalSurface(
+                            onClick = shortcut.onClick,
+                            modifier = rowMod,
+                            shape = FsShapes.Pill,
+                            container = FsColors.SurfaceContainerHigh,
+                            focusedContainer = FsColors.SurfaceContainerHighest,
+                            focusedScale = 1.03f,
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.px, vertical = 14.px),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.px),
+                                ) {
+                                    shortcut.icon?.let { ic ->
+                                        Icon(
+                                            ic,
+                                            contentDescription = null,
+                                            tint = FsColors.Accent,
+                                            modifier = Modifier.size(20.px),
+                                        )
+                                    }
+                                    Text(
+                                        shortcut.label,
+                                        style = inter(16, 500, FsColors.Text),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = FsColors.TextDim,
+                                    modifier = Modifier.size(22.px),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
