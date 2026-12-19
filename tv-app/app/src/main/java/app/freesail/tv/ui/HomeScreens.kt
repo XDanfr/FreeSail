@@ -1377,37 +1377,70 @@ fun LeaderboardScreen(
             autoFocusPrimary = false, // each period tab loads as it is passed: the tabs keep focus
             onRetry = vm::retry,
         ) { rows ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
-                LazyColumn(
-                    Modifier.weight(1f).focusRestorer().topBarDownTarget(),
-                    verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
-                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
-                ) {
-                    items(rows, key = { it.appId }) { row ->
-                        LeaderRowItem(
-                            row = row,
-                            period = vm.loadedPeriod,
-                            selected = vm.focused?.appId == row.appId,
-                            onFocus = { vm.focus(row) },
-                            onClick = { onOpenApp(row.appId) },
-                        )
-                    }
-                }
-                vm.focused?.let { f ->
-                    Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
-                        val current = rows.firstOrNull { it.appId == id } ?: f
-                        LeaderPanel(
-                            f = current,
-                            app = vm.apps.value?.get(id),
-                            appsLoading = vm.isLoadingApps,
-                            period = vm.loadedPeriod,
-                            liked = vm.liked,
-                            onOpen = { onOpenApp(id) },
-                            onInstall = { onInstall(id) },
-                            onLike = vm::toggleLike,
-                        )
-                    }
-                }
+            LeaderboardContent(
+                rows = rows,
+                period = vm.loadedPeriod,
+                focused = vm.focused,
+                onFocus = vm::focus,
+                app = { vm.apps.value?.get(it) },
+                appsLoading = vm.isLoadingApps,
+                liked = vm.liked,
+                onOpen = onOpenApp,
+                onInstall = onInstall,
+                onLike = vm::toggleLike,
+            )
+        }
+    }
+}
+
+/** The chart, and beside it the panel of the app that has focus, or had it last. */
+@Composable
+internal fun LeaderboardContent(
+    rows: List<LeaderRow>,
+    period: Period,
+    focused: LeaderRow?,
+    onFocus: (LeaderRow) -> Unit,
+    app: (String) -> AppSummary?,
+    appsLoading: Boolean,
+    liked: Boolean,
+    onOpen: (String) -> Unit,
+    onInstall: (String) -> Unit,
+    onLike: () -> Unit,
+) {
+    val panelFocus = remember { FocusRequester() }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
+        LazyColumn(
+            Modifier.weight(1f).focusRestorer().topBarDownTarget(),
+            verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+            contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
+        ) {
+            items(rows, key = { it.appId }) { row ->
+                LeaderRowItem(
+                    row = row,
+                    period = period,
+                    selected = focused?.appId == row.appId,
+                    onFocus = { onFocus(row) },
+                    onClick = { onOpen(row.appId) },
+                    // To this app's buttons. Left to itself, focus goes to the period tabs, which are nearer.
+                    modifier = if (focused != null) Modifier.focusProperties { right = panelFocus } else Modifier,
+                )
+            }
+        }
+        focused?.let { f ->
+            Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
+                val current = rows.firstOrNull { it.appId == id } ?: f
+                LeaderPanel(
+                    f = current,
+                    app = app(id),
+                    appsLoading = appsLoading,
+                    period = period,
+                    liked = liked,
+                    onOpen = { onOpen(id) },
+                    onInstall = { onInstall(id) },
+                    onLike = onLike,
+                    // Not the panel that is fading out.
+                    mainFocus = if (id == f.appId) Modifier.focusRequester(panelFocus) else Modifier,
+                )
             }
         }
     }
@@ -1420,6 +1453,7 @@ private fun LeaderRowItem(
     selected: Boolean,
     onFocus: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val rankColor by animateColorAsState(if (focused || selected) FsColors.Text else FsColors.RankDim, FsMotion.effects(), label = "rankColor")
@@ -1428,7 +1462,7 @@ private fun LeaderRowItem(
     ListItem(
         selected = selected,
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .returnFocusTarget(row.appId)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
@@ -1493,6 +1527,8 @@ internal fun LeaderPanel(
     onOpen: () -> Unit,
     onInstall: () -> Unit,
     onLike: () -> Unit,
+    /** For the main button: Install, Update, Open or Details. */
+    mainFocus: Modifier = Modifier,
 ) {
     Column(
         Modifier
@@ -1546,7 +1582,7 @@ internal fun LeaderPanel(
         if (app != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
                 val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256.orEmpty())
-                MainActionButton(app.packageName, state, onInstall, Modifier.weight(1f), padH = 12)
+                MainActionButton(app.packageName, state, onInstall, mainFocus.weight(1f), padH = 12)
                 UninstallButton(app.packageName, state, Modifier.weight(1f), padH = 12)
             }
         } else {
@@ -1558,7 +1594,7 @@ internal fun LeaderPanel(
                 FsButton(
                     text = t(R.string.details),
                     onClick = onOpen,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = mainFocus.fillMaxWidth(),
                     kind = ButtonKind.Ghost,
                     icon = Icons.Rounded.Info,
                     padH = 12,

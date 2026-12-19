@@ -1,8 +1,10 @@
 package app.freesail.tv
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +49,7 @@ import app.freesail.tv.ui.FreeSailTheme
 import app.freesail.tv.ui.FsButton
 import app.freesail.tv.ui.FsColors
 import app.freesail.tv.ui.LeaderPanel
+import app.freesail.tv.ui.LeaderboardContent
 import app.freesail.tv.ui.Loaded
 import app.freesail.tv.ui.LocalDownTargets
 import app.freesail.tv.ui.LocalTopBarHasFocus
@@ -122,6 +127,40 @@ class PreReleaseFixesTest {
         } finally {
             rule.runOnIdle { Lang.choose(before) }
         }
+    }
+
+    @Test fun rightFromAnyChartRowGoesToThatAppsButtons() {
+        val rows = (1..12).map { row.copy(rank = it.toLong(), appId = "$it", name = "App $it") }
+        var focused by mutableStateOf<LeaderRow?>(rows[0])
+        var known by mutableStateOf(true)
+        var period by mutableStateOf("all")
+        rule.setContent {
+            FreeSailTheme {
+                Column(Modifier.size(960.dp, 440.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Segmented(listOf("week", "month", "all"), period, { it }, { period = it }) }
+                    LeaderboardContent(
+                        rows, Period.All, focused, { focused = it }, app = { app.takeIf { known } }, appsLoading = false, liked = false,
+                        onOpen = {}, onInstall = {}, onLike = {},
+                    )
+                }
+            }
+        }
+        fun rowNode(n: Int) = rule.onNode(hasText("App $n") and isFocusable())
+        rowNode(1).requestFocus()
+        for (n in 1..12) {
+            rule.waitForIdle()
+            rowNode(n).assertIsFocused()
+            known = n % 2 == 1 // without the app's details, the panel has Details instead of Install
+            rule.waitForIdle()
+            rowNode(n).performKeyInput { pressKey(Key.DirectionRight) }
+            val main = button(t(if (known) R.string.install else R.string.details))
+            main.assertIsFocused()
+            assertEquals("App $n", focused?.name)
+            main.performKeyInput { pressKey(Key.DirectionLeft) } // and back to the same row
+            rowNode(n).assertIsFocused()
+            if (n < 12) rowNode(n).performKeyInput { pressKey(Key.DirectionDown) }
+        }
+        assertEquals("all", period) // the chart never changed on the way
     }
 
     // ---- 2. Error and empty screens don't take focus
