@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -101,7 +102,7 @@ fun SettingsScreen() {
                 Text(t(R.string.open_source), style = FsType.Small)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                     Icon(Icons.Rounded.Code, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                    Text("github.com/gitzero-io/FreeSail", style = inter(15, 500, FsColors.TextNav), maxLines = 1)
+                    Text("github.com/gitzero-io/FreeSail", style = inter(15, 500, FsColors.TextNav), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

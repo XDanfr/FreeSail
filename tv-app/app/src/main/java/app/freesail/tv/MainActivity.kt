@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -256,7 +259,11 @@ class MainActivity : ComponentActivity() {
             LocalScreenKey provides screenKey,
         ) {
             Box(Modifier.fillMaxSize().background(FsColors.Background)) {
-                val topInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
+                val density = LocalDensity.current
+                val minTopBarHeight = 60.px
+                var topBarHeightPx by remember { mutableIntStateOf(0) }
+                val topBarHeight = if (topBarHeightPx > 0) with(density) { topBarHeightPx.toDp() } else minTopBarHeight
+                val topInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenTop + topBarHeight + FsSpacing.TopBarGap
                 val sideInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenHorizontal
                 Box(
                     Modifier
@@ -348,7 +355,7 @@ class MainActivity : ComponentActivity() {
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(116.px)
+                            .height(FsSpacing.ScreenTop + topBarHeight + FsSpacing.TopBarGap)
                             .alpha(scrimAlpha)
                             .background(
                                 Brush.verticalGradient(
@@ -377,6 +384,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)
+                        .onSizeChanged { topBarHeightPx = it.height }
                         .zIndex(2f),
                 )
             }

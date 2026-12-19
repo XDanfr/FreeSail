@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Text
 import app.freesail.tv.ui.inter
 import app.freesail.tv.ui.px
@@ -50,7 +51,7 @@ fun FsButton(
         radius = FsRadius.BUTTON, enabled = enabled, contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, style = inter(sizePx, style.weight, style.text), maxLines = 1,
+            text, style = inter(sizePx, style.weight, style.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = padH.px, vertical = 14.px),
         )
     }

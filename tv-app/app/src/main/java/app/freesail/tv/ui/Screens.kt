@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -184,7 +186,7 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier.focusRestorer(),
-                    contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
+                    contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.ScreenBottom),
                     horizontalArrangement = Arrangement.spacedBy(18.px),
                     verticalArrangement = Arrangement.spacedBy(22.px),
                 ) {
@@ -240,7 +242,7 @@ private fun CategoryFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
-        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1)
+        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -283,7 +285,7 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
     }
     LazyColumn(
         modifier = Modifier.focusRestorer(),
-        contentPadding = PaddingValues(horizontal = 4.px, vertical = 14.px),
+        contentPadding = PaddingValues(start = 4.px, top = 14.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
     ) {
         items(installed, key = { it.first.id }) { (a, state) ->
@@ -436,7 +438,8 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                             }
                         },
                         modifier = Modifier
-                            .size(104.px, 62.px)
+                            .width(104.px)
+                            .heightIn(min = 62.px)
                             .then(if (r == 0 && c == 0) Modifier.focusRequester(first).topBarDownTarget() else Modifier),
                         shape = FsShapes.Button,
                         container = container,

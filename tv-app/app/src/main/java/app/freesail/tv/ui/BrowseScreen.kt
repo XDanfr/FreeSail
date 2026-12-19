@@ -111,7 +111,7 @@ private fun Apps(s: BrowseState.Loaded, grid: LazyGridState, onOpenApp: (String)
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= s.apps.size - 6) onEnd() }
     }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
+    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(top = 16.px, bottom = FsSpacing.ScreenBottom),
         horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
         items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
     }

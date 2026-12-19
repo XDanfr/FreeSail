@@ -109,6 +109,7 @@ fun NoteDialog(
                         t(R.string.note_no_camera, typeableAddress(BuildConfig.NOTE_PAGE_URL)),
                         style = inter(15, 400, FsColors.TextDim),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(spacedCode(p.code), style = FsType.Code)
                 }

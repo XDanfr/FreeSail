@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -193,7 +194,7 @@ fun PostScreen() {
                                 Text(t(R.string.no_camera), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                                     Icon(Icons.Rounded.Link, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
-                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1)
+                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(t(R.string.and_enter), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
                                 Text(spacedCode(p.code), style = FsType.Code)
