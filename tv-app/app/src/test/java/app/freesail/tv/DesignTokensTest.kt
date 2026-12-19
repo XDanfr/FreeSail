@@ -57,6 +57,72 @@ class DesignTokensTest {
         assertEquals(FsColors.Broken, FsRoles.broken)
     }
 
+    @Test fun darkSurfaceRampSeparatesCleanlyForTenFootViewing() {
+        val ramp = listOf(
+            FsColors.Background,
+            FsColors.SurfaceContainerLow,
+            FsColors.SurfaceContainer,
+            FsColors.SurfaceContainerHigh,
+            FsColors.SurfaceContainerHighest,
+        )
+        for (i in 0 until ramp.lastIndex) {
+            val dL = cieLStar(ramp[i + 1]) - cieLStar(ramp[i])
+            val ratio = contrastRatio(ramp[i], ramp[i + 1])
+            assertTrue("Expected CIE dL* >= 5.0 at step $i, got $dL", dL >= 5.0)
+            assertTrue("Expected contrast >= 1.11 at step $i, got $ratio", ratio >= 1.11)
+        }
+        // Translucent Chip matches SurfaceContainer's RGB.
+        assertEquals(FsColors.SurfaceContainer.copy(alpha = FsColors.Chip.alpha), FsColors.Chip)
+    }
+
+    @Test fun foregroundTokensMeetWcagAAOnContainers() {
+        val containers = listOf(
+            FsColors.Background,
+            FsColors.SurfaceContainerLow,
+            FsColors.SurfaceContainer,
+            FsColors.SurfaceContainerHigh,
+        )
+        val normalTextTokens = listOf(
+            "Text" to FsColors.Text,
+            "TextNav" to FsColors.TextNav,
+            "TextDim" to FsColors.TextDim,
+            "TextFaint" to FsColors.TextFaint,
+            "Accent" to FsColors.Accent,
+            "Working" to FsColors.Working,
+        )
+        for ((name, fg) in normalTextTokens) {
+            for (bg in containers) {
+                val ratio = contrastRatio(fg, bg)
+                assertTrue("Expected $name contrast >= 4.5 on $bg, got $ratio", ratio >= 4.5)
+            }
+        }
+        // Broken is used on Background, SurfaceContainerLow, SurfaceContainer, and BrokenContainer.
+        for (bg in listOf(FsColors.Background, FsColors.SurfaceContainerLow, FsColors.SurfaceContainer, FsColors.BrokenContainer)) {
+            val ratio = contrastRatio(FsColors.Broken, bg)
+            assertTrue("Expected Broken contrast >= 4.5 on $bg, got $ratio", ratio >= 4.5)
+        }
+    }
+
+    private fun linearChannel(c: Float): Double =
+        if (c <= 0.04045f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+
+    private fun relativeLuminance(color: Color): Double =
+        0.2126 * linearChannel(color.red) +
+            0.7152 * linearChannel(color.green) +
+            0.0722 * linearChannel(color.blue)
+
+    private fun contrastRatio(a: Color, b: Color): Double {
+        val l1 = relativeLuminance(a)
+        val l2 = relativeLuminance(b)
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    private fun cieLStar(color: Color): Double {
+        val y = relativeLuminance(color)
+        val threshold = Math.pow(6.0 / 29.0, 3.0)
+        return if (y > threshold) 116.0 * Math.cbrt(y) - 16.0 else Math.pow(29.0 / 3.0, 3.0) * y
+    }
+
     @Test fun theOldTypeNamesAreTheTypeScale() {
         assertEquals(FsTypeScale.Title, FsType.Title)
         assertEquals(FsTypeScale.Body, FsType.Body)
