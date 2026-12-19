@@ -55,6 +55,7 @@ fun <T> Loaded(
     errorChips: List<RecoveryAction> = emptyList(),
     errorAlternativesTitle: String? = null,
     upToTopBar: Boolean = true,
+    onRetry: () -> Unit = loader::retry,
     content: @Composable (T) -> Unit,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loader.refreshIfStale() }
@@ -62,7 +63,7 @@ fun <T> Loaded(
         LoadState.Loading -> skeleton()
         is LoadState.Failed -> LoadFailed(
             message = s.message,
-            onRetry = loader::retry,
+            onRetry = onRetry,
             shortcuts = errorShortcuts,
             chips = errorChips,
             alternativesTitle = errorAlternativesTitle,

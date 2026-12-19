@@ -6,6 +6,7 @@
     <string name="language">Language</string>
     <string name="language_system">Same as TV</string>
     <string name="offline">Can\'t reach FreeSail. Check your connection.</string>
+    <string name="offline_installed_subtitle">Showing apps installed on this TV</string>
     <string name="install">Install</string>
     <string name="like">Like</string>
     <string name="liked">Liked</string>
@@ -65,6 +66,7 @@
     <string name="code_stack">That\'s a stack. Stacks are coming soon.</string>
     <string name="enter_code_title">Enter code</string>
     <string name="code_length">5–7 digits</string>
+    <string name="code_clear">Clear</string>
     <string name="go">Go</string>
     <string name="setup_title">Allow FreeSail to install apps</string>
     <string name="setup_text">Android TV only installs apps from the Play Store unless you allow another app to do it. You only need to do this once.</string>
@@ -259,6 +261,8 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">updated %1$s ago</string>
     <string name="trust_updated_now">updated just now</string>
+    <string name="read_more">Read more</string>
+    <string name="trust_more_details">+%1$d more · Details</string>
     <string name="recovery_offline_title">Can\'t reach FreeSail</string>
     <string name="recovery_try_instead">Try instead</string>
     <string name="recovery_clear_search">Clear search</string>
