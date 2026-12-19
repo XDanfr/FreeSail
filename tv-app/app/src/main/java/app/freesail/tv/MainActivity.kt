@@ -293,8 +293,18 @@ class MainActivity : ComponentActivity() {
                         val targetEntry = targetState.second
                         val initialTab = initialState.third
                         val targetTab = targetState.third
-                        if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
-                            val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
+                        val initialIdx = when {
+                            initialEntry?.route == Route.Search -> 0
+                            initialEntry == null -> initialTab.ordinal + 1
+                            else -> -1
+                        }
+                        val targetIdx = when {
+                            targetEntry?.route == Route.Search -> 0
+                            targetEntry == null -> targetTab.ordinal + 1
+                            else -> -1
+                        }
+                        if (initialIdx >= 0 && targetIdx >= 0 && initialIdx != targetIdx) {
+                            val dir = if (targetIdx > initialIdx) 1 else -1
                             (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
                                 fadeIn(FsMotion.effects()))
                                 .togetherWith(
