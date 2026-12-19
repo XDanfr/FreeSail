@@ -1,10 +1,17 @@
 package app.freesail.tv.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -79,12 +86,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
 import androidx.tv.material3.Carousel
 import androidx.tv.material3.CarouselDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberCarouselState
 import app.freesail.tv.BuildConfig
@@ -583,7 +592,7 @@ private fun ImmersiveHeroSlide(
                 ) {
                     Icon(Icons.Rounded.Star, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
                     Text(
-                        "#%d · %s".format(rank, t(if (weekly) R.string.phrase_week else R.string.phrase_all).uppercase(Lang.locale)),
+                        t(R.string.rank_phrase, rank, t(if (weekly) R.string.phrase_week else R.string.phrase_all)),
                         style = FsType.Eyebrow,
                     )
                 }
@@ -606,9 +615,8 @@ private fun ImmersiveHeroSlide(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 520.px),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(18.px), verticalAlignment = Alignment.CenterVertically) {
-                    Likes(app.likeCount)
-                    if (app.workingPct != null) WorkingDot(app.workingPct)
+                if (app.workingPct != null) {
+                    WorkingDot(app.workingPct)
                 }
                 Row(
                     Modifier.padding(top = 6.px).focusRestorer(actionFocus).upToTopBar(),
@@ -625,27 +633,55 @@ private fun ImmersiveHeroSlide(
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.Info,
                     )
-                    IconButton(
+                    Surface(
                         onClick = onToggleLike,
-                        modifier = Modifier.size(48.px).upToTopBar(),
-                        shape = IconButtonDefaults.shape(CircleShape),
-                        colors = IconButtonDefaults.colors(
+                        modifier = Modifier
+                            .height(48.px)
+                            .animateContentSize(animationSpec = FsMotion.spatial())
+                            .upToTopBar(),
+                        shape = ClickableSurfaceDefaults.shape(CircleShape),
+                        colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
                             contentColor = if (liked) FsColors.Accent else FsColors.Text,
                             focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
                             focusedContentColor = FsColors.Background,
                         ),
-                        border = IconButtonDefaults.border(
+                        border = ClickableSurfaceDefaults.border(
                             border = Border.None,
                             focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
                         ),
-                        scale = IconButtonDefaults.scale(focusedScale = 1.06f),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     ) {
-                        Icon(
-                            if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = t(if (liked) R.string.liked else R.string.like),
-                            modifier = Modifier.size(22.px),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 18.px),
+                            horizontalArrangement = Arrangement.spacedBy(8.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = t(if (liked) R.string.liked else R.string.like),
+                                modifier = Modifier.size(20.px),
+                            )
+                            AnimatedContent(
+                                targetState = app.likeCount,
+                                transitionSpec = {
+                                    val up = targetState > initialState
+                                    val enter = slideInVertically(animationSpec = FsMotion.spatial()) { h -> if (up) h / 2 else -h / 2 } +
+                                        fadeIn(animationSpec = FsMotion.effects())
+                                    val exit = slideOutVertically(animationSpec = FsMotion.spatial()) { h -> if (up) -h / 2 else h / 2 } +
+                                        fadeOut(animationSpec = FsMotion.fastEffects())
+                                    (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> FsMotion.spatial() })
+                                },
+                                label = "likeCount",
+                            ) { count ->
+                                Text(
+                                    formatCount(count),
+                                    style = inter(15, 600),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }

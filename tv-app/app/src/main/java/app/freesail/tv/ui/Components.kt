@@ -447,12 +447,12 @@ fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier,
     }
 }
 
-/** "♥ 4,812 likes" with Material icon. */
+/** "♥ 4,812" with Material icon. */
 @Composable
 fun Likes(count: Int, sizePx: Int = 15) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size((sizePx + 1).px))
-        Text(tn(R.plurals.count_likes, count), style = inter(sizePx, 600, FsColors.Accent))
+        Text(formatCount(count), style = inter(sizePx, 600, FsColors.Accent))
     }
 }
 
