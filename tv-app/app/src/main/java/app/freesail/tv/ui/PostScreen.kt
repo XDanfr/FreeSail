@@ -159,29 +159,30 @@ fun PostScreen() {
                             FsContainedLoadingIndicator(size = 56.px)
                             CardText(t(R.string.getting_code))
                         }
-                        s?.postStatus != null && s.postStatus != "draft" -> {
-                            val live = s.postStatus == "live"
+                        phase.startsWith("result-") -> {
+                            val postStatus = phase.removePrefix("result-")
+                            val live = postStatus == "live"
                             CardTitle(
-                                when (s.postStatus) {
-                                    "live" -> t(R.string.app_is_live, s.appName ?: t(R.string.your_app))
+                                when (postStatus) {
+                                    "live" -> t(R.string.app_is_live, s?.appName ?: t(R.string.your_app))
                                     "review" -> t(R.string.sent_review)
                                     else -> t(R.string.not_accepted)
                                 },
                             )
-                            if (s.postStatus == "review") CardText(t(R.string.review_text, s.appName ?: t(R.string.your_app)))
-                            if (s.postStatus == "rejected") CardText(t(R.string.phone_shows_why))
-                            if (s.shortCode != null && (live || s.postStatus == "review")) {
+                            if (postStatus == "review") CardText(t(R.string.review_text, s?.appName ?: t(R.string.your_app)))
+                            if (postStatus == "rejected") CardText(t(R.string.phone_shows_why))
+                            if (s?.shortCode != null && (live || postStatus == "review")) {
                                 Text(t(R.string.its_code), style = FsType.Small.copy(color = FsColors.TextDim))
                                 Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
                             }
                             FsButton(t(R.string.post_another), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
                         }
-                        s?.claimed == true && s.expired -> {
+                        phase == "expired" -> {
                             CardTitle(t(R.string.session_ended))
                             CardText(t(R.string.session_text))
                             FsButton(t(R.string.start_again), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                         }
-                        s?.claimed == true -> {
+                        phase == "claimed" -> {
                             Box(Modifier.size(72.px).clip(CircleShape).background(FsColors.PrimaryContainer), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Check, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(34.px))
                             }

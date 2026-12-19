@@ -97,6 +97,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -349,6 +350,7 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     onChooseCategory: (String) -> Unit,
     onScrolledChanged: (Boolean) -> Unit = {},
+    topBarHeight: Dp = 60.px,
     onReady: () -> Unit = {},
     onMyApps: () -> Unit = {},
     onEnterCode: () -> Unit = {},
@@ -418,8 +420,8 @@ fun HomeScreen(
 
         val defaultSpec = LocalBringIntoViewSpec.current
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val topClearancePx = remember(density, Sizing.scale) {
-            with(density) { (FsSpacing.ScreenTop + 72.px + FsSpacing.Sm + 44.px).toPx() }
+        val topClearancePx = remember(density, Sizing.scale, topBarHeight) {
+            with(density) { (FsSpacing.ScreenTop + topBarHeight + FsSpacing.Sm + 44.px).toPx() }
         }
         val heroAwareSpec = remember(defaultSpec, listState, topClearancePx) {
             object : BringIntoViewSpec {
@@ -457,10 +459,11 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(22.px),
             ) {
                 item(key = "hero-carousel") {
+                    val reducedMotion = app.freesail.tv.ui.theme.LocalFsMotion.current.reduced
                     Carousel(
                         itemCount = data.featured.size,
                         carouselState = carouselState,
-                        autoScrollDurationMillis = 7_500L,
+                        autoScrollDurationMillis = if (reducedMotion) Long.MAX_VALUE else 7_500L,
                         contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
                         contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
                         modifier = Modifier
@@ -498,12 +501,10 @@ fun HomeScreen(
                         },
                     ) { index ->
                         val app = data.featured[index]
-                        val row = data.rows.firstOrNull { it.appId == app.id }
                         val isLiked = app.id in vm.likedIds
                         val slideFocus = slideFocusRequesters[index]
                         ImmersiveHeroSlide(
                             app = app,
-                            row = row,
                             rank = index + 1,
                             weekly = data.weekly,
                             liked = isLiked,
@@ -551,6 +552,7 @@ fun HomeScreen(
                                         likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
                                         pct = r.workingPct,
                                         modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                        isPeriodLikes = data.weekly,
                                         onClick = { onOpenApp(r.appId) },
                                     )
                                 }
@@ -625,6 +627,7 @@ fun HomeScreen(
                                             likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
                                             pct = r.workingPct,
                                             modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                            isPeriodLikes = data.weekly,
                                             onClick = { onOpenApp(r.appId) },
                                         )
                                     }
@@ -792,7 +795,14 @@ private fun sampleAmbientColor(bitmap: Bitmap): Color? {
     val peak = max(rAvg, max(gAvg, bAvg))
     val floor = min(rAvg, min(gAvg, bAvg))
     if (peak - floor < 0.08f) return null
-    return Color(rAvg.coerceIn(0f, 1f), gAvg.coerceIn(0f, 1f), bAvg.coerceIn(0f, 1f))
+    val rOut = rAvg.coerceIn(0f, 1f)
+    val gOut = gAvg.coerceIn(0f, 1f)
+    val bOut = bAvg.coerceIn(0f, 1f)
+    android.graphics.Color.RGBToHSV((rOut * 255).toInt(), (gOut * 255).toInt(), (bOut * 255).toInt(), hsv)
+    val hue = hsv[0]
+    // Preserve SPEC §7: green and red are reserved strictly for working/broken report status.
+    if (hue < 28f || hue > 332f || hue in 80f..172f) return null
+    return Color(rOut, gOut, bOut)
 }
 
 internal const val HERO_AMBIENT_EXPANDED_BLEND = 0.44f
@@ -802,7 +812,6 @@ internal const val HERO_LEFT_SCRIM_ALPHA = 0.82f
 @Composable
 private fun ImmersiveHeroSlide(
     app: AppDetail,
-    row: LeaderRow?,
     rank: Int,
     weekly: Boolean,
     liked: Boolean,
@@ -1318,7 +1327,11 @@ fun LeaderboardScreen(
         ) { rows ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                 LazyColumn(
-                    Modifier.weight(1f).focusRestorer().topBarDownTarget(),
+                    Modifier
+                        .weight(1f)
+                        .alpha(if (vm.isRefreshingRows) 0.5f else 1f)
+                        .focusRestorer()
+                        .topBarDownTarget(),
                     verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
                     contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
                 ) {
@@ -1405,16 +1418,19 @@ private fun LeaderRowItem(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
                 WorkingChip(row.workingPct)
                 Row(
-                    Modifier.width(78.px),
+                    Modifier.width(96.px),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = if (focused) FsColors.Accent else FsColors.TextDim, modifier = Modifier.size(14.px))
                     Spacer(Modifier.width(5.px))
+                    val count = if (period == Period.All) row.likeCount else row.periodLikes.toInt()
                     Text(
-                        formatCount(if (period == Period.All) row.likeCount else row.periodLikes.toInt()),
+                        app.freesail.tv.util.formatLikesLabel(count, isDelta = period != Period.All),
                         style = grotesk(22, color = countColor),
                         textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

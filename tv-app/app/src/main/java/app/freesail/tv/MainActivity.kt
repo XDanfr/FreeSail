@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity() {
                         .onPreviewKeyEvent { event ->
                             if (showLaunch && event.type == KeyEventType.KeyDown) {
                                 dismissLaunch()
+                                return@onPreviewKeyEvent true
                             }
                             false
                         },
@@ -248,20 +249,20 @@ class MainActivity : ComponentActivity() {
 
         val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
         val install: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it, install = true)) }
-        val back: () -> Unit = { nav.pop() }
+        val back: () -> Unit = { nav.popDeferred() }
 
-        BackHandler(enabled = !nav.isEmpty) { nav.pop() }
-        BackHandler(enabled = nav.isEmpty && !topBarHasFocus.value) {
+        val topEntry = nav.top
+        BackHandler(enabled = !nav.isEmpty && topEntry?.route != Route.Search) { nav.popDeferred() }
+        BackHandler(enabled = (nav.isEmpty || topEntry?.route == Route.Search) && !topBarHasFocus.value) {
             runCatching { topBarFocus.requestFocus() }
         }
-        BackHandler(enabled = nav.isEmpty && topBarHasFocus.value && tab != Tab.Home) {
+        BackHandler(enabled = (nav.isEmpty || topEntry?.route == Route.Search) && topBarHasFocus.value && (tab != Tab.Home || topEntry?.route == Route.Search)) {
+            nav.clearDeferred()
             tab = Tab.Home
             category = null
             focusAppsGrid = false
             homeScrolled = false
         }
-
-        val topEntry = nav.top
         val isImmersiveHome = topEntry == null && tab == Tab.Home
         val screenKey = when (val top = topEntry?.route) {
             is Route.App -> "app-${top.id}-${topEntry.key}"
@@ -331,6 +332,11 @@ class MainActivity : ComponentActivity() {
                                 key(entry.key) {
                                     when (val top = entry.route) {
                                         is Route.App -> {
+                                            androidx.compose.runtime.DisposableEffect(entry.key) {
+                                                onDispose {
+                                                    nav.flushRetired(keepKeys = nav.entries.map { it.key }.toSet())
+                                                }
+                                            }
                                             val store = nav.storeOf(entry)
                                             if (store != null) {
                                                 val owner = remember(entry.key) { RouteViewModelOwner(store, application) }
@@ -376,6 +382,7 @@ class MainActivity : ComponentActivity() {
                                         onSeeAll = { homeScrolled = false; tab = Tab.Charts },
                                         onChooseCategory = { category = it; focusAppsGrid = true; homeScrolled = false; tab = Tab.Apps },
                                         onScrolledChanged = { homeScrolled = it },
+                                        topBarHeight = topBarHeight,
                                         onReady = onHomeReady,
                                         onMyApps = { homeScrolled = false; tab = Tab.MyApps },
                                         onEnterCode = { homeScrolled = false; nav.clear(); nav.push(Route.Code) },

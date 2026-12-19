@@ -6,10 +6,19 @@ import android.app.Application
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -499,11 +508,42 @@ private fun DescriptionDialog(
             if (developerName.isNotEmpty()) {
                 Text(t(R.string.by_developer, developerName), style = FsType.Button.copy(color = FsColors.TextNav))
             }
+            val scroll = rememberScrollState()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var bodyFocused by remember { mutableStateOf(false) }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.px)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (scroll.maxValue > 0) {
+                            Modifier
+                                .clip(FsShapes.Small)
+                                .border(FocusBorder, if (bodyFocused) FsColors.Accent else Color.Transparent, FsShapes.Small)
+                                .onFocusChanged { bodyFocused = it.isFocused }
+                                .focusable()
+                                .onPreviewKeyEvent { e ->
+                                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    when (e.key) {
+                                        androidx.compose.ui.input.key.Key.DirectionDown -> {
+                                            if (scroll.canScrollForward) {
+                                                scope.launch { scroll.animateScrollBy(140f) }
+                                                true
+                                            } else false
+                                        }
+                                        androidx.compose.ui.input.key.Key.DirectionUp -> {
+                                            if (scroll.canScrollBackward) {
+                                                scope.launch { scroll.animateScrollBy(-140f) }
+                                                true
+                                            } else false
+                                        }
+                                        else -> false
+                                    }
+                                }
+                                .padding(horizontal = 8.px, vertical = 4.px)
+                        } else Modifier,
+                    )
+                    .verticalScroll(scroll),
             ) {
                 Text(description, style = FsType.Body)
             }
@@ -671,7 +711,10 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     }
     Spacer(Modifier.weight(1f))
     if (canReport) {
-        Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+            verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
+        ) {
             val mine = vm.mine
             ReportFilterChip(
                 text = t(R.string.it_works),
@@ -872,20 +915,58 @@ private fun TrustDetailsDialog(
                 Text(t(R.string.trust_check), style = FsType.Eyebrow)
             }
             Text(appName, style = grotesk(36, 700, tracking = -0.02f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val scroll = rememberScrollState()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var bodyFocused by remember { mutableStateOf(false) }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.px)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (scroll.maxValue > 0) {
+                            Modifier
+                                .clip(FsShapes.Small)
+                                .border(FocusBorder, if (bodyFocused) FsColors.Accent else Color.Transparent, FsShapes.Small)
+                                .onFocusChanged { bodyFocused = it.isFocused }
+                                .focusable()
+                                .onPreviewKeyEvent { e ->
+                                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    when (e.key) {
+                                        Key.DirectionDown -> if (scroll.canScrollForward) {
+                                            scope.launch { scroll.animateScrollBy(140f) }; true
+                                        } else false
+                                        Key.DirectionUp -> if (scroll.canScrollBackward) {
+                                            scope.launch { scroll.animateScrollBy(-140f) }; true
+                                        } else false
+                                        else -> false
+                                    }
+                                }
+                                .padding(horizontal = 8.px, vertical = 4.px)
+                        } else Modifier,
+                    )
+                    .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.px),
             ) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
-                        withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.Accent else FsColors.TextNav)) { append(" · " + signer.str()) }
-                    },
-                    style = inter(16, lineHeight = 1.45f),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.px),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    toneIcon(scan.tone)?.let { scanIcon ->
+                        Icon(
+                            scanIcon,
+                            contentDescription = null,
+                            tint = toneColor(scan.tone),
+                            modifier = Modifier.padding(top = 2.px).size(18.px),
+                        )
+                    }
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+                            withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextNav)) { append(" · " + signer.str()) }
+                        },
+                        style = inter(16, lineHeight = 1.45f),
+                    )
+                }
                 Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav))
                 Text(source, style = FsType.Small.copy(color = FsColors.TextDim))
                 if (version.isNotBlank()) {

@@ -204,11 +204,13 @@ fun FsWavyBar(
 fun FsContainedLoadingIndicator(
     modifier: Modifier = Modifier,
     size: Dp = 64.px,
+    containerColor: Color = FsColors.PrimaryContainer,
+    indicatorColor: Color = FsColors.OnPrimaryContainer,
 ) {
     ContainedLoadingIndicator(
         modifier = modifier.size(size),
-        containerColor = FsColors.PrimaryContainer,
-        indicatorColor = FsColors.OnPrimaryContainer,
+        containerColor = containerColor,
+        indicatorColor = indicatorColor,
     )
 }
 
@@ -359,6 +361,7 @@ fun FsButton(
             }
         },
         modifier = sizedModifier,
+        enabled = enabled,
         interactionSource = interactionSource,
         shape = ButtonDefaults.shape(FsShapes.Button),
         colors = ButtonDefaults.colors(
@@ -439,6 +442,7 @@ private fun AnimatedDownloadIcon(size: Dp, isPressed: Boolean, clickPulse: Int) 
         }
     }
     val tint = androidx.tv.material3.LocalContentColor.current
+    val arrowPath = remember { androidx.compose.ui.graphics.Path() }
     androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -462,13 +466,12 @@ private fun AnimatedDownloadIcon(size: Dp, isPressed: Boolean, clickPulse: Int) 
             cap = StrokeCap.Round,
         )
         // Arrow chevron
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.27f, h * 0.44f + offsetY)
-            lineTo(w * 0.50f, h * 0.66f + offsetY)
-            lineTo(w * 0.73f, h * 0.44f + offsetY)
-        }
+        arrowPath.reset()
+        arrowPath.moveTo(w * 0.27f, h * 0.44f + offsetY)
+        arrowPath.lineTo(w * 0.50f, h * 0.66f + offsetY)
+        arrowPath.lineTo(w * 0.73f, h * 0.44f + offsetY)
         drawPath(
-            path = path,
+            path = arrowPath,
             color = tint,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
@@ -489,6 +492,7 @@ private fun AnimatedInfoIcon(size: Dp, isFocused: Boolean, isPressed: Boolean, c
         }
     }
     val tint = androidx.tv.material3.LocalContentColor.current
+    val ring = remember { androidx.compose.ui.graphics.Path() }
     androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -499,7 +503,7 @@ private fun AnimatedInfoIcon(size: Dp, isFocused: Boolean, isPressed: Boolean, c
 
         // Outer ring morphing smoothly between a circle (morph=0) and an 8-lobed M3E badge (morph=1)
         val steps = 64
-        val ring = androidx.compose.ui.graphics.Path()
+        ring.reset()
         val rotRad = Math.toRadians(spin.value.toDouble())
         for (i in 0..steps) {
             val theta = (2.0 * PI * i) / steps
@@ -738,6 +742,7 @@ fun AppBannerCard(
     likes: Int,
     pct: Double?,
     modifier: Modifier = Modifier,
+    isPeriodLikes: Boolean = false,
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -844,7 +849,12 @@ fun AppBannerCard(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
-                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        app.freesail.tv.util.formatLikesLabel(likes, isPeriodLikes),
+                        style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -1506,6 +1516,10 @@ fun FsRecoverySurface(
 /** Subtle tonal skeleton pulse for loading states. */
 @Composable
 fun FsSkeletonBox(modifier: Modifier = Modifier, shape: Shape = FsShapes.Media) {
+    if (app.freesail.tv.ui.theme.LocalFsMotion.current.reduced) {
+        Box(modifier.clip(shape).background(FsColors.SkeletonBase))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "skeleton")
     val pulse by transition.animateFloat(
         initialValue = 0f,
@@ -1647,13 +1661,13 @@ internal class FocusSlotState(initialKey: Any?) {
 fun Modifier.focusSlot(stateKey: Any?, target: FocusRequester): Modifier {
     val topBarHasFocus = LocalTopBarHasFocus.current
     val state = remember { FocusSlotState(stateKey) }
-    state.onKeyChanged(stateKey)
 
     LaunchedEffect(topBarHasFocus.value) {
         state.onTopBarFocusChanged(topBarHasFocus.value)
     }
 
     LaunchedEffect(stateKey) {
+        state.onKeyChanged(stateKey)
         if (!state.pendingRestore) return@LaunchedEffect
         withFrameNanos { }
         if (!state.pendingRestore || topBarHasFocus.value) return@LaunchedEffect

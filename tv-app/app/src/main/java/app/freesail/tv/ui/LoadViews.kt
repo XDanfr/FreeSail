@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
@@ -86,11 +87,12 @@ fun LoadFailed(
     registerTopBarDownTarget: Boolean = autoFocusPrimary,
     upToTopBar: Boolean = true,
 ) {
+    val isUnavailable = message == t(R.string.app_unavailable)
     FsRecoverySurface(
         config = RecoveryConfig(
-            icon = Icons.Rounded.WifiOff,
-            title = t(R.string.recovery_offline_title),
-            body = message,
+            icon = if (isUnavailable) androidx.compose.material.icons.Icons.Rounded.Info else Icons.Rounded.WifiOff,
+            title = if (isUnavailable) message else t(R.string.recovery_offline_title),
+            body = if (isUnavailable) "" else message,
             primaryAction = RecoveryAction(
                 label = t(R.string.try_again),
                 icon = Icons.Rounded.Refresh,

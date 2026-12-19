@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,8 +185,13 @@ fun AppsScreen(
         ),
     ) { appsList ->
         val groups = remember(appsList) { byCategory(appsList) { it.tags } }
+        val chosenCategory = Category.entries.firstOrNull { it.name == chosen }
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
-        val displayed = activeGroup?.second ?: appsList
+        val displayed = when {
+            activeGroup != null -> activeGroup.second
+            chosenCategory != null -> emptyList()
+            else -> appsList
+        }
         val firstAppFocus = remember { FocusRequester() }
         val chipRowFocus = remember { FocusRequester() }
         val chipRowState = rememberLazyListState()
@@ -198,6 +204,7 @@ fun AppsScreen(
         LaunchedEffect(focusFirstCard, chosen) {
             if (focusFirstCard) {
                 if (chosen != null && displayed.isNotEmpty()) {
+                    withFrameNanos { }
                     runCatching { firstAppFocus.requestFocus() }
                 }
                 onFocusedFirstCard()
@@ -216,18 +223,28 @@ fun AppsScreen(
                         CategoryFilterChip(
                             label = t(R.string.filter_all),
                             icon = Icons.Rounded.Apps,
-                            selected = activeGroup == null,
+                            selected = chosenCategory == null,
                             onClick = { onChoose(null) },
                         )
                     }
                     items(groups, key = { it.first.name }) { (cat, apps) ->
-                        val selected = activeGroup?.first == cat
+                        val selected = chosenCategory == cat
                         CategoryFilterChip(
                             label = "${t(cat.label)} · ${apps.size}",
                             icon = categoryIcon(cat),
                             selected = selected,
                             onClick = { onChoose(if (selected) null else cat.name) },
                         )
+                    }
+                    if (chosenCategory != null && activeGroup == null) {
+                        item(key = chosenCategory.name) {
+                            CategoryFilterChip(
+                                label = "${t(chosenCategory.label)} · 0",
+                                icon = categoryIcon(chosenCategory),
+                                selected = true,
+                                onClick = { onChoose(null) },
+                            )
+                        }
                     }
                 }
                 if (chipFadeAlpha > 0.01f) {
@@ -252,36 +269,56 @@ fun AppsScreen(
             }
 
             Crossfade(
-                targetState = activeGroup?.first?.name ?: "all",
+                targetState = chosenCategory?.name ?: "all",
                 animationSpec = FsMotion.fastEffects(),
                 label = "appsGrid",
-            ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier.focusRestorer(),
-                    contentPadding = PaddingValues(
-                        start = FsSpacing.FocusSafePadding,
-                        top = FsSpacing.FocusSafePadding,
-                        end = FsSpacing.FocusSafePadding,
-                        bottom = FsSpacing.ScreenBottom,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(22.px),
-                    verticalArrangement = Arrangement.spacedBy(22.px),
-                ) {
-                    items(displayed.size, key = { displayed[it].id }) { index ->
-                        val a = displayed[index]
-                        AppBannerCard(
-                            name = a.name,
-                            developer = a.developerName,
-                            icon = a.iconUrl,
-                            cover = a.coverUrl,
-                            likes = a.likeCount,
-                            pct = a.workingPct,
-                            modifier = Modifier
-                                .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
-                                .returnFocusTarget(a.id),
-                            onClick = { onOpenApp(a.id) },
-                        )
+            ) { targetKey ->
+                val targetCategory = Category.entries.firstOrNull { it.name == targetKey }
+                val targetGroup = groups.firstOrNull { it.first.name == targetKey }
+                val targetDisplayed = when {
+                    targetGroup != null -> targetGroup.second
+                    targetCategory != null -> emptyList()
+                    else -> appsList
+                }
+                if (targetDisplayed.isEmpty() && targetCategory != null) {
+                    FsRecoverySurface(
+                        RecoveryConfig(
+                            icon = categoryIcon(targetCategory),
+                            title = t(R.string.browse_empty),
+                            body = t(R.string.recovery_apps_empty_body),
+                            primaryAction = RecoveryAction(t(R.string.filter_all), Icons.Rounded.Apps) { onChoose(null) },
+                            autoFocusPrimary = false,
+                            registerTopBarDownTarget = false,
+                        ),
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        modifier = Modifier.focusRestorer(),
+                        contentPadding = PaddingValues(
+                            start = FsSpacing.FocusSafePadding,
+                            top = FsSpacing.FocusSafePadding,
+                            end = FsSpacing.FocusSafePadding,
+                            bottom = FsSpacing.ScreenBottom,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(22.px),
+                        verticalArrangement = Arrangement.spacedBy(22.px),
+                    ) {
+                        items(targetDisplayed.size, key = { targetDisplayed[it].id }) { index ->
+                            val a = targetDisplayed[index]
+                            AppBannerCard(
+                                name = a.name,
+                                developer = a.developerName,
+                                icon = a.iconUrl,
+                                cover = a.coverUrl,
+                                likes = a.likeCount,
+                                pct = a.workingPct,
+                                modifier = Modifier
+                                    .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
+                                    .returnFocusTarget(a.id),
+                                onClick = { onOpenApp(a.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -759,13 +796,15 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                         when {
                             k == "⌫" -> Icon(
                                 Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = null,
+                                contentDescription = t(R.string.code_clear),
                                 tint = FsColors.TextNav,
                                 modifier = Modifier.align(Alignment.Center).size(24.px),
                             )
                             primary && busy -> FsContainedLoadingIndicator(
                                 modifier = Modifier.align(Alignment.Center),
                                 size = 32.px,
+                                containerColor = FsColors.OnAccent.copy(alpha = 0.2f),
+                                indicatorColor = FsColors.OnAccent,
                             )
                             primary -> Row(
                                 Modifier.align(Alignment.Center),

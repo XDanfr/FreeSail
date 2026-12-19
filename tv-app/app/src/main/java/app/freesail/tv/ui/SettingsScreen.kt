@@ -307,12 +307,27 @@ fun SettingsScreen() {
 
             // ---- Installing apps
             Section(t(R.string.installing_apps), Icons.Rounded.Security) {
-                FsStatusBadge(
-                    text = if (allowed) t(R.string.allowed_yes) else t(R.string.allowed_no),
-                    containerColor = if (allowed) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
-                    contentColor = if (allowed) FsColors.OnPrimaryContainer else FsColors.TextDim,
-                    icon = if (allowed) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                )
+                if (allowed) {
+                    FsStatusBadge(
+                        text = t(R.string.allowed_yes),
+                        containerColor = FsColors.PrimaryContainer,
+                        contentColor = FsColors.OnPrimaryContainer,
+                        icon = Icons.Rounded.CheckCircle,
+                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = FsColors.Warning,
+                            modifier = Modifier.padding(top = 2.px).size(20.px),
+                        )
+                        Text(t(R.string.allowed_no), style = FsType.Body)
+                    }
+                }
                 FsButton(
                     text = if (allowed) t(R.string.open_android_settings) else t(R.string.allow_android_settings),
                     onClick = { UnknownSources.openSettings(context) },
