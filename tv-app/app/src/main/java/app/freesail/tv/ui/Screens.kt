@@ -206,7 +206,7 @@ fun AppsScreen(
             Box(Modifier.fillMaxWidth()) {
                 LazyRow(
                     state = chipRowState,
-                    modifier = Modifier.fillMaxWidth().focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
+                    modifier = Modifier.fillMaxWidth().focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(chipRowFocus),
                     contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
                     horizontalArrangement = Arrangement.spacedBy(10.px),
                 ) {
