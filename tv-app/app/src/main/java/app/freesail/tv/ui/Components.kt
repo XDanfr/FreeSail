@@ -74,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -759,23 +758,6 @@ fun AppBannerCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.35f to Color.Transparent,
-                                    1.0f to FsColors.Background.copy(alpha = 0.82f),
-                                ),
-                            ),
-                    )
-                    AppIcon(
-                        url = icon,
-                        name = name,
-                        size = 38.px,
-                        radius = 10.px,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.px),
-                    )
                 } else {
                     Box(
                         Modifier
@@ -792,16 +774,9 @@ fun AppBannerCard(
                     AppIcon(
                         url = icon,
                         name = name,
-                        size = 136.px,
-                        radius = 36.px,
-                        modifier = Modifier.align(Alignment.CenterEnd).offset(x = 20.px).alpha(0.14f),
-                    )
-                    AppIcon(
-                        url = icon,
-                        name = name,
-                        size = 56.px,
-                        radius = 16.px,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(14.px),
+                        size = 64.px,
+                        radius = 18.px,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
@@ -1163,11 +1138,16 @@ fun FsLoadingGrid(columns: Int, count: Int, itemHeight: Dp = 152.px, modifier: M
     val rows = (count + columns - 1) / columns
     Box(modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = FsSpacing.FocusSafePadding, vertical = 10.px),
+            Modifier.fillMaxWidth().padding(
+                start = FsSpacing.FocusSafePadding,
+                top = FsSpacing.FocusSafePadding,
+                end = FsSpacing.FocusSafePadding,
+                bottom = 10.px,
+            ),
             verticalArrangement = Arrangement.spacedBy(22.px),
         ) {
             repeat(rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.px)) {
                     repeat(columns) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
                             FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = FsShapes.Card)

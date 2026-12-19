@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import app.freesail.tv.ui.FsColors
 import app.freesail.tv.ui.FsMotion as UiFsMotion
 import app.freesail.tv.ui.FsSpacing
+import app.freesail.tv.ui.FsSpacingTokens
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Sizing
 import app.freesail.tv.ui.Tab
@@ -66,6 +67,19 @@ class DesignTokensTest {
         Sizing.update(1280, 720)
         assertEquals(16.dp, FsSpace.md)
         assertEquals(48.dp, FsSpace.xxxl)
+    }
+
+    @Test fun focusSafePaddingIsWideEnoughForGlowAndScales() {
+        val tokens = FsSpacingTokens()
+        Sizing.update(960, 540)
+        assertEquals(15.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
+        Sizing.update(1280, 720)
+        assertEquals(20.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
+        Sizing.update(1920, 1080)
+        assertEquals(30.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
     }
 
     @Test fun rolesUseTodaysColours() {
