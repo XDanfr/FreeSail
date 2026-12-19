@@ -1,13 +1,6 @@
 package app.freesail.tv.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -24,16 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.freesail.tv.R
+import app.freesail.tv.ui.components.Shimmer
+import app.freesail.tv.ui.components.SkeletonBlock as ShimmerSkeletonBlock
+import app.freesail.tv.ui.theme.FsReveal
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.t
@@ -59,21 +51,23 @@ fun <T> Loaded(
     content: @Composable (T) -> Unit,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loader.refreshIfStale() }
-    when (val s = loader.state) {
-        LoadState.Loading -> skeleton()
-        is LoadState.Failed -> LoadFailed(
-            message = s.message,
-            onRetry = onRetry,
-            shortcuts = errorShortcuts,
-            chips = errorChips,
-            alternativesTitle = errorAlternativesTitle,
-            upToTopBar = upToTopBar,
-        )
-        is LoadState.Loaded -> {
-            if (emptyRecovery != null && isEmpty(s.value)) {
-                FsRecoverySurface(emptyRecovery(s.value))
-            } else {
-                content(s.value)
+    FsReveal(loading = loader.state is LoadState.Loading) {
+        when (val s = loader.state) {
+            LoadState.Loading -> Shimmer(skeleton)
+            is LoadState.Failed -> LoadFailed(
+                message = s.message,
+                onRetry = onRetry,
+                shortcuts = errorShortcuts,
+                chips = errorChips,
+                alternativesTitle = errorAlternativesTitle,
+                upToTopBar = upToTopBar,
+            )
+            is LoadState.Loaded -> {
+                if (emptyRecovery != null && isEmpty(s.value)) {
+                    FsRecoverySurface(emptyRecovery(s.value))
+                } else {
+                    content(s.value)
+                }
             }
         }
     }
@@ -114,13 +108,10 @@ fun LoadFailed(
     )
 }
 
-/** A placeholder block that pulses gently while its screen loads. */
+/** A placeholder block sharing the screen-wide shimmer wave while its screen loads. */
 @Composable
 fun SkeletonBlock(modifier: Modifier, radius: Dp = 14.px) {
-    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        0.5f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse",
-    )
-    Box(modifier.alpha(pulse).clip(RoundedCornerShape(radius)).background(Color.White.copy(alpha = 0.06f)))
+    ShimmerSkeletonBlock(modifier, radius)
 }
 
 @Composable

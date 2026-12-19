@@ -28,6 +28,10 @@ import app.freesail.tv.ui.tvColorScheme
 import app.freesail.tv.ui.tvShapes
 import app.freesail.tv.ui.tvTypography
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.components.SHIMMER_BAND
+import app.freesail.tv.ui.components.shimmerStart
+import app.freesail.tv.ui.theme.REVEAL_END_MS
+import app.freesail.tv.ui.theme.revealFraction
 import app.freesail.tv.ui.components.buttonStyle
 import app.freesail.tv.ui.theme.FsMotion
 import app.freesail.tv.ui.theme.FsRadius
@@ -530,5 +534,29 @@ class DesignTokensTest {
         Sizing.update(1280, 720)
         assertTypographyMatch()
         assertEquals(64.sp, m3Typography().displayLarge.fontSize)
+    }
+
+    // ------------------------------------------------------------ Reveal and shimmer (upstream PR #22)
+
+    @Test fun itemsAppearOneAfterTheOther() {
+        val m = FsMotion.Standard
+        assertEquals(0f, m.revealFraction(0f, 0), 0f)
+        assertEquals(0f, m.revealFraction(FsMotion.STAGGER_MS.toFloat(), 1), 0f)
+        assertTrue(m.revealFraction(100f, 0) > m.revealFraction(100f, 1))
+        assertEquals(1f, m.revealFraction(FsMotion.MEDIUM_MS.toFloat(), 0), 0.001f)
+    }
+
+    @Test fun everythingHasAppearedWhenTheClockStops() {
+        for (i in listOf(0, 1, FsMotion.STAGGER_CAP, 500)) {
+            assertEquals(1f, FsMotion.Standard.revealFraction(REVEAL_END_MS.toFloat(), i), 0.001f)
+        }
+    }
+
+    @Test fun reducedMotionShowsItemsAtOnce() = assertEquals(1f, FsMotion.Reduced.revealFraction(0f, 8), 0f)
+
+    @Test fun theWaveCrossesTheWholeScreenThenRests() {
+        assertTrue(shimmerStart(0f) + SHIMMER_BAND <= 0.001f)
+        assertEquals(1f, shimmerStart(0.75f), 0.001f)
+        assertEquals(1f, shimmerStart(1f), 0.001f)
     }
 }
