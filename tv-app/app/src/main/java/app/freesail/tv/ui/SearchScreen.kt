@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,10 +62,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -75,7 +78,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,10 +93,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -124,6 +123,54 @@ class SearchVm(app: Application) : AndroidViewModel(app) {
  */
 internal fun searchRecoveryTerms(): List<String> = SearchQuery.POPULAR.take(4)
 
+/**
+ * Coordinates deferred focus advancement after keyboard search submission:
+ * advances focus to results once [SearchState.Results] renders while the user
+ * remains on the search pill, and cancels if they navigate away or edit again.
+ */
+internal class SearchSubmitFocusState {
+    var pendingAdvance by mutableStateOf(false)
+        private set
+    private var sawPillFocus = false
+
+    fun onSubmitted(pillCurrentlyFocused: Boolean = false) {
+        pendingAdvance = true
+        sawPillFocus = pillCurrentlyFocused
+    }
+
+    fun onEditingChanged(editing: Boolean) {
+        if (editing) {
+            pendingAdvance = false
+            sawPillFocus = false
+        }
+    }
+
+    fun onPillFocusChanged(pillFocused: Boolean, editing: Boolean) {
+        if (!pendingAdvance) return
+        if (pillFocused) {
+            sawPillFocus = true
+        } else if (sawPillFocus && !editing) {
+            pendingAdvance = false
+            sawPillFocus = false
+        }
+    }
+
+    fun onSearchStateChanged(state: SearchState) {
+        if (state is SearchState.NoResults || state is SearchState.Failed || state is SearchState.Suggestions) {
+            pendingAdvance = false
+            sawPillFocus = false
+        }
+    }
+
+    fun shouldAdvance(state: SearchState, pillFocused: Boolean, editing: Boolean): Boolean =
+        pendingAdvance && !editing && pillFocused && state is SearchState.Results
+
+    fun onAdvanced() {
+        pendingAdvance = false
+        sawPillFocus = false
+    }
+}
+
 @Composable
 fun SearchScreen(
     onOpenApp: (String) -> Unit,
@@ -133,6 +180,11 @@ fun SearchScreen(
 ) {
     val vm: SearchVm = viewModel()
     val m = vm.model
+    val submitFocus = remember { SearchSubmitFocusState() }
+    val firstResultFocus = remember { FocusRequester() }
+    var pillFocused by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+
     BackHandler(enabled = m.query.isNotEmpty()) { m.clear() }
     // Coming back after a failure (e.g. the network returned): try again, like the other screens.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (m.state is SearchState.Failed) m.retry() }
@@ -147,9 +199,38 @@ fun SearchScreen(
         RecoveryAction(label = t(R.string.enter_a_code), icon = Icons.Rounded.Dialpad, onClick = onEnterCode),
     )
 
+    LaunchedEffect(m.state) {
+        submitFocus.onSearchStateChanged(m.state)
+    }
+
+    LaunchedEffect(m.state, pillFocused, editing, submitFocus.pendingAdvance) {
+        if (!submitFocus.shouldAdvance(m.state, pillFocused, editing)) return@LaunchedEffect
+        withFrameNanos { }
+        if (!submitFocus.shouldAdvance(m.state, pillFocused, editing)) return@LaunchedEffect
+        if (runCatching { firstResultFocus.requestFocus() }.isSuccess) {
+            submitFocus.onAdvanced()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(22.px)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
-            SearchField(m.query, onChange = m::onQueryChange, onSearch = { m.submit() }, modifier = Modifier.weight(1f))
+            SearchField(
+                query = m.query,
+                onChange = m::onQueryChange,
+                onSearch = {
+                    submitFocus.onSubmitted(pillCurrentlyFocused = pillFocused)
+                    m.submit()
+                },
+                onPillFocusChanged = { focused ->
+                    pillFocused = focused
+                    submitFocus.onPillFocusChanged(focused, editing)
+                },
+                onEditingChanged = { isEditing ->
+                    editing = isEditing
+                    submitFocus.onEditingChanged(isEditing)
+                },
+                modifier = Modifier.weight(1f),
+            )
             VoiceButton(onResult = { m.submit(it) })
         }
         when (val s = m.state) {
@@ -192,7 +273,7 @@ fun SearchScreen(
                     upToTopBar = false,
                 ),
             )
-            is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
+            is SearchState.Results -> Results(s, firstResultFocus, onOpenApp, onEnd = m::loadMore)
         }
     }
 }
@@ -204,24 +285,37 @@ fun SearchScreen(
  * keyboard closes (its Search key, or Back), focus returns to the pill.
  */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+private fun SearchField(
+    query: String,
+    onChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onPillFocusChanged: (Boolean) -> Unit,
+    onEditingChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val view = LocalView.current
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val pill = remember { FocusRequester() }
     val field = remember { FocusRequester() }
     var pillFocused by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var imeSeenWhileEditing by remember { mutableStateOf(false) }
     // The field keeps its own selection; the text itself comes from the model.
     var value by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
     if (value.text != query) value = TextFieldValue(query, TextRange(query.length))
 
-    fun stopEditing(thenDown: Boolean = false) {
+    fun setEditing(next: Boolean) {
+        if (editing == next) return
+        editing = next
+        onEditingChanged(next)
+    }
+
+    fun stopEditing() {
         if (!editing) return
-        editing = false
+        setEditing(false)
         keyboard?.hide()
         runCatching { pill.requestFocus() }
-        if (thenDown) focusManager.moveFocus(FocusDirection.Down)
     }
 
     // While typing, Back closes the keyboard and keeps the query. Registered after the
@@ -229,15 +323,22 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
     BackHandler(enabled = editing) { stopEditing() }
 
     LaunchedEffect(editing) {
-        if (!editing) return@LaunchedEffect
+        if (!editing) {
+            imeSeenWhileEditing = false
+            return@LaunchedEffect
+        }
+        imeSeenWhileEditing = imeVisible
         runCatching { field.requestFocus() }
         keyboard?.show()
-        // Some keyboards close themselves (their own hide key): watch for that too.
-        var seen = false
-        while (true) {
-            delay(150)
-            val shown = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            if (shown) seen = true else if (seen) { stopEditing(); break }
+    }
+
+    // Some keyboards close themselves (their own hide key): observe IME visibility reactively.
+    LaunchedEffect(editing, imeVisible) {
+        if (!editing) return@LaunchedEffect
+        if (imeVisible) {
+            imeSeenWhileEditing = true
+        } else if (imeSeenWhileEditing) {
+            stopEditing()
         }
     }
 
@@ -249,13 +350,16 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
             .onPreviewKeyEvent { e ->
                 // OK on the pill starts typing (key-up, so the press doesn't reach the keyboard).
                 if (!editing && pillFocused && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter)) {
-                    if (e.type == KeyEventType.KeyUp) editing = true
+                    if (e.type == KeyEventType.KeyUp) setEditing(true)
                     true
                 } else false
             }
             .focusRequester(pill)
-            .onFocusChanged { pillFocused = it.isFocused }
-            .topBarDownTarget()
+            .onFocusChanged {
+                pillFocused = it.isFocused
+                onPillFocusChanged(it.isFocused)
+            }
+            .topBarDownTarget(pill)
             .semantics { contentDescription = t(R.string.tab_search) }
             .focusable()
             .padding(horizontal = 22.px),
@@ -271,7 +375,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
                 textStyle = inter(18, 500),
                 cursorBrush = SolidColor(if (editing) FsColors.Accent else Color.Transparent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(); stopEditing(thenDown = true) }),
+                keyboardActions = KeyboardActions(onSearch = { stopEditing(); onSearch() }),
                 modifier = Modifier.fillMaxWidth()
                     .focusRequester(field)
                     .focusProperties { canFocus = editing },
@@ -407,7 +511,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
 }
 
 @Composable
-private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: () -> Unit) {
+private fun Results(s: SearchState.Results, firstResultFocus: FocusRequester, onOpenApp: (String) -> Unit, onEnd: () -> Unit) {
     val grid = rememberLazyGridState()
     // Near the end of what's loaded: fetch the next page.
     LaunchedEffect(grid, s.apps.size) {
@@ -427,7 +531,7 @@ private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: 
         horizontalArrangement = Arrangement.spacedBy(22.px),
         verticalArrangement = Arrangement.spacedBy(22.px),
     ) {
-        items(s.apps, key = { it.id }) { a ->
+        itemsIndexed(s.apps, key = { _, a -> a.id }) { index, a ->
             AppBannerCard(
                 name = a.name,
                 developer = a.developerName,
@@ -435,7 +539,7 @@ private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: 
                 cover = a.coverUrl,
                 likes = a.likeCount,
                 pct = a.workingPct,
-                modifier = Modifier.returnFocusTarget(a.id),
+                modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstResultFocus) else Modifier).returnFocusTarget(a.id),
                 onClick = { onOpenApp(a.id) },
             )
         }

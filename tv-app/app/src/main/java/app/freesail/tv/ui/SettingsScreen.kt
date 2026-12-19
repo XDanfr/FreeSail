@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -96,6 +97,9 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var confirmReset by remember { mutableStateOf(false) }
+    var focusResetCancel by remember { mutableStateOf(false) }
+    var focusResetButton by remember { mutableStateOf(false) }
+    val resetButton = remember { FocusRequester() }
 
     var allowed by remember { mutableStateOf(UnknownSources.allowed(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -105,7 +109,10 @@ fun SettingsScreen() {
     // A failed self-update (also one from before a restart) shows below; once seen, it's forgotten.
     LaunchedEffect(up.message, up.failed) { if (up.message != null && up.failed) up.failureShown() }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl)) {
+    Row(
+        Modifier.fillMaxWidth().topBarDownTarget(first),
+        horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl),
+    ) {
         Column(Modifier.widthIn(max = 360.px), verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(32.px))
@@ -175,6 +182,7 @@ fun SettingsScreen() {
                         )
                     }
                 }
+                val primaryActionEnabled = u != null || !up.checking
                 Row(
                     Modifier.topBarDownTarget(existing = first),
                     horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
@@ -204,7 +212,7 @@ fun SettingsScreen() {
                         FsButton(
                             text = t(R.string.check_updates),
                             onClick = { scope.launch { up.check() } },
-                            modifier = Modifier.focusRequester(first),
+                            modifier = if (primaryActionEnabled) Modifier.focusRequester(first) else Modifier,
                             enabled = !up.checking,
                             icon = Icons.Rounded.Refresh,
                         )
@@ -214,6 +222,7 @@ fun SettingsScreen() {
                 ListItem(
                     selected = false,
                     onClick = { up.changeAutoCheck(!up.autoCheck) },
+                    modifier = if (!primaryActionEnabled) Modifier.focusRequester(first) else Modifier,
                     shape = ListItemDefaults.shape(FsShapes.Media),
                     colors = ListItemDefaults.colors(
                         containerColor = FsColors.SurfaceContainerHigh,
@@ -317,10 +326,20 @@ fun SettingsScreen() {
                 if (!confirmReset) {
                     FsButton(
                         text = t(R.string.reset_data),
-                        onClick = { confirmReset = true },
+                        onClick = {
+                            confirmReset = true
+                            focusResetCancel = true
+                        },
+                        modifier = Modifier.focusRequester(resetButton),
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.DeleteOutline,
                     )
+                    LaunchedEffect(focusResetButton) {
+                        if (!focusResetButton) return@LaunchedEffect
+                        focusResetButton = false
+                        withFrameNanos { }
+                        runCatching { resetButton.requestFocus() }
+                    }
                 } else {
                     val cancel = remember { FocusRequester() }
                     Text(
@@ -328,15 +347,28 @@ fun SettingsScreen() {
                         style = inter(15, 500, FsColors.Destructive, lineHeight = 1.5f),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
-                        FsButton(t(R.string.cancel), { confirmReset = false }, Modifier.focusRequester(cancel), icon = Icons.Rounded.Close)
+                        FsButton(
+                            t(R.string.cancel),
+                            {
+                                confirmReset = false
+                                focusResetCancel = false
+                                focusResetButton = true
+                            },
+                            Modifier.focusRequester(cancel),
+                            icon = Icons.Rounded.Close,
+                        )
                         FsButton(t(R.string.erase_close), { resetAppData(context) }, destructive = true, icon = Icons.Rounded.DeleteOutline)
                     }
-                    LaunchedEffect(Unit) { delay(50); runCatching { cancel.requestFocus() } }
+                    LaunchedEffect(focusResetCancel) {
+                        if (!focusResetCancel) return@LaunchedEffect
+                        focusResetCancel = false
+                        withFrameNanos { }
+                        runCatching { cancel.requestFocus() }
+                    }
                 }
             }
         }
     }
-    LaunchedEffect(Unit) { delay(50); runCatching { first.requestFocus() } }
 }
 
 @Composable
