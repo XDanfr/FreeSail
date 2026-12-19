@@ -54,8 +54,6 @@ Installing always happens on the TV: every app has a short code to type in FreeS
 | **Post an app** | **Settings** |
 | ![Post an app: scan the QR code or type the 6-digit code on your phone](docs/screenshots/5-post-an-app.png) | ![Settings: updates, native Switch and FilterChip language selector](docs/screenshots/6-settings.png) |
 
-<sub>Taken on the `Television_1080p` Android TV AVD (`app.freesail.tv.m3`, FreeSail 0.8.4 with Material 3 Expressive redesign).</sub>
-
 ## What works today
 
 **TV app** (`tv-app/`, Kotlin + Compose for TV + Material 3 Expressive 1.5, Android 7.0+)
@@ -121,30 +119,27 @@ duplicate and signature checks, and hash verification.
 
 ## Design philosophy
 
-This fork brings **Material 3 Expressive** engineering and a Play-Store-like browsing experience
-to FreeSail while preserving the app's identity, logo, colors, and functionality:
+FreeSail uses **Material 3 Expressive** engineering for a clean, Play-Store-like 10-foot browsing
+experience:
 
-- **Tonal surface hierarchy, not glass or resting outlines.** Background `#0B0D11` steps through
-  opaque tonal containers (`#141A24` → `#1D2533` → `#273143` → `#323E54`) so cards, chips, and
-  lists separate cleanly at 10-foot TV viewing distance without noisy grey borders.
+- **Tonal surface hierarchy.** Background `#0B0D11` steps through opaque tonal containers
+  (`#141A24` → `#1D2533` → `#273143` → `#323E54`) so cards, chips, and lists separate cleanly at
+  viewing distance without noisy borders.
 - **Brand identity & semantic color restraint.** FreeSail's `#3D9BFF` accent, Space Grotesk
   headings/numbers, and Inter body text stay consistent everywhere. Green (`#2BD67B`) and red
   (`#F2555A`) are reserved strictly for app working/broken report status.
 - **Native M3 & TV Compose components.** Built on TV Material 3 `TabRow`, `Carousel`, `ListItem`,
-  `FilterChip`, `Switch`, `Button`, and `IconButton`, paired with the official stable **Material 3
-  Expressive 1.5** `LinearWavyProgressIndicator` (thick 6dp-scaled wavy progress bars for downloads
-  and update checks) and `ContainedLoadingIndicator` (centered during page loads).
-- **Consolidated, content-first navigation.** Four text-only tabs (**Home**, **Apps**, **Charts**,
-  **My apps**) live in the center pill `TabRow` with quick actions (**Search**, **Code**,
-  **Settings**, **Post**) on the right. *Browse* and *Categories* are merged into **Apps** with
-  category `FilterChip`s, and app grids use 16:9 `AppBannerCard`s with title and metadata below.
-- **Predictable D-pad focus & motion.** Every row, grid, and tab bar uses `focusRestorer()` so
-  moving between rows returns to the last selected item (or the first). Switching tabs glides with
-  spring pill indicators and directional horizontal swipe transitions. Back always steps cleanly:
-  content → `TabRow` → **Home** tab → exit. The spotlight carousel uses a custom
-  `BringIntoViewSpec` so focusing **Install** keeps the hero framed until you move down to cards.
-- **Responsive TV sizing.** Layout sizes, typography, and focus borders scale dynamically to the
-  real screen via upstream's `Sizing` tokens (`px`, `fs`, `Hairline`, `FocusBorder`).
+  `FilterChip`, `Switch`, `Button`, and `IconButton`, paired with **Material 3 Expressive 1.5**
+  `LinearWavyProgressIndicator` and `ContainedLoadingIndicator`.
+- **Content-first navigation.** Five tabs (**Search**, **Home**, **Apps**, **Charts**, **My apps**)
+  live in a 10-foot pill `TabRow` next to the vector sails mark, with **Code**, **Settings**, and
+  **Post** on the right. *Browse* and *Categories* are unified in **Apps** with category
+  `FilterChip`s, and grids use 16:9 `AppBannerCard`s with title and metadata below.
+- **Predictable D-pad focus & motion.** Every row, grid, and tab bar uses `focusRestorer()`.
+  Switching tabs glides with spring pill indicators and horizontal swipe transitions, and Back
+  steps cleanly: content → `TabRow` → **Home** → exit.
+- **Responsive TV sizing.** Layout sizes, typography, and focus spacing scale dynamically to the
+  real screen via the `Sizing` tokens (`px`, `fs`, `Hairline`, `FocusBorder`).
 
 Screen designs are in [`docs/designs`](docs/designs) and brand assets in [`docs/brand`](docs/brand).
 
