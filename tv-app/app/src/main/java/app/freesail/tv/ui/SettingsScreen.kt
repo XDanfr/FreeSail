@@ -184,8 +184,9 @@ fun SettingsScreen() {
                     }
                 }
                 val primaryActionEnabled = u != null || !up.checking
+                // "Check for updates" becomes "Update now", and "Later" goes away once pressed: focus moves to the main button.
                 Row(
-                    Modifier.topBarDownTarget(existing = first),
+                    Modifier.topBarDownTarget(existing = first).keepFocus((u != null) to up.highlight, first),
                     horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
                 ) {
                     if (u != null) {
