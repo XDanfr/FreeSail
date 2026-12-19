@@ -117,6 +117,22 @@ object FsColors {
     val Broken = Color(0xFFF2555A)
     val BrokenContainer = Color(0xFF3C1619)
 
+    // Trust check status (isolated from report green/red, SPEC §7)
+    val TrustClean = Color(0xFF7DD3FC)
+    val TrustWarn = Color(0xFFF5A623)
+    val TrustFlagged = Color(0xFFF28B82)
+
+    // Fallback app tile and hero ambient swatches (cool & neutral only; excludes red/green hues, SPEC §7)
+    val TilePalette: List<Pair<Color, Color>> = listOf(
+        Color(0xFF3B82F6) to Color.White,
+        Color(0xFF6366F1) to Color.White,
+        Color(0xFF8B5CF6) to Color.White,
+        Color(0xFF0EA5E9) to Color(0xFF031A26),
+        Color(0xFF0284C7) to Color.White,
+        Color(0xFF64748B) to Color.White,
+        Color(0xFF475569) to Color.White,
+    )
+
     // System feedback (non-report warnings & destructive actions)
     val Warning = Color(0xFFF5A623)
     val Destructive = Color(0xFFF28B82)

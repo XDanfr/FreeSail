@@ -71,6 +71,9 @@ object FsRoles {
     val focusOnPrimary: Color = Color.White
     val working: Color = FsColors.Working
     val broken: Color = FsColors.Broken
+    val trustClean: Color = FsColors.TrustClean
+    val trustWarn: Color = FsColors.TrustWarn
+    val trustFlagged: Color = FsColors.TrustFlagged
 }
 
 /**
