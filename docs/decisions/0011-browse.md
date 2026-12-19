@@ -19,7 +19,7 @@ Sources: Phase 1 plan §3.11, roadmap 0.10 item 17 ("Browse with category chips 
   - A new choice shows the skeleton, never the previous choice's apps.
   - A choice made in the last minute shows at once from the memory cache (decision 0009).
   - Only the latest choice's answer is shown.
-- **Back:** from a category it goes to All, then leaves as on the other tabs. From an app page it returns to the same app in the same list.
+- **Back:** as on the other tabs (SPEC §7): to the Browse tab, then Home. The chosen category stays. From an app page it returns to the same app in the same list.
 - **Focus:** Down from the top bar lands on the chosen category.
 - **Returning after a minute:** the list is fetched again as far as it was loaded, then replaced at once, so the place in it isn't lost.
 - **Long languages:** a chip row that doesn't fit scrolls to the focused chip. English, German, French and Portuguese fit without scrolling.

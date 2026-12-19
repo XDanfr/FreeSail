@@ -77,7 +77,7 @@ These were measured with the stored `search_name`, on a machine under heavy load
 
 **Remote:**
 - Down goes from the field to the results.
-- Back clears the query, then leaves, like the other tabs.
+- Back closes the keyboard, then clears the query, then goes to the Search tab and Home like the other tabs (SPEC §7).
 - Back from an app page returns to the same results and tile.
 
 **Empty field:**

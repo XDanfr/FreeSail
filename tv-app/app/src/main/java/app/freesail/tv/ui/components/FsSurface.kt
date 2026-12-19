@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,6 +45,7 @@ data class SurfaceColors(
  * - in an FsFocusGroup: dims while a sibling has focus
  *
  * [radius] is the corner in design px; [pill] rounds the ends fully instead.
+ * [edgeOnTop] draws the edge over the content, for content that fills the surface (pictures).
  */
 @Composable
 fun FsSurface(
@@ -57,6 +58,7 @@ fun FsSurface(
     enabled: Boolean = true,
     focusedScale: Float = FsFocus.SCALE,
     glow: Boolean = true,
+    edgeOnTop: Boolean = false,
     interaction: FsInteraction = rememberFsInteraction(),
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
@@ -70,11 +72,12 @@ fun FsSurface(
         modifier
             .fsPressable(interaction, enabled, onClick)
             .fsFocusable(interaction, focusedScale)
-            .drawBehind {
-                drawSurface(
-                    interaction, colors, pill, corner, if (growCorners) growth else null,
-                    thin, thick, if (glow) glowWidth else null,
-                )
+            .drawWithContent {
+                val r = if (pill) size.height / 2 else corner.toPx() + (if (growCorners) growth.toPx() else 0f) * interaction.corner.value
+                drawFill(interaction, colors, r, if (glow) glowWidth else null)
+                if (!edgeOnTop) drawEdge(interaction, colors, r, thin, thick)
+                drawContent()
+                if (edgeOnTop) drawEdge(interaction, colors, r, thin, thick)
             },
         contentAlignment = contentAlignment,
         content = content,
@@ -86,12 +89,8 @@ const val GLOW_PX = 10
 private const val GLOW_RINGS = 5
 private const val GLOW_ALPHA = 0.16f
 
-private fun DrawScope.drawSurface(
-    s: FsInteraction, c: SurfaceColors, pill: Boolean, corner: Dp, growth: Dp?,
-    thin: Dp, thick: Dp, glow: Dp?,
-) {
+private fun DrawScope.drawFill(s: FsInteraction, c: SurfaceColors, r: Float, glow: Dp?) {
     val edge = s.edge.value
-    val r = if (pill) size.height / 2 else corner.toPx() + (growth?.toPx() ?: 0f) * s.corner.value
     // Glow: a few faint rings outside the edge, fading outwards. Cheap on any GPU.
     if (glow != null && edge > 0f) {
         val step = glow.toPx() / GLOW_RINGS
@@ -107,7 +106,11 @@ private fun DrawScope.drawSurface(
         }
     }
     drawRoundRect(lerp(c.container, c.focusedContainer, edge), cornerRadius = CornerRadius(r))
-    // The edge sits inside the bounds, as Modifier.border draws it.
+}
+
+/** The edge sits inside the bounds, as Modifier.border draws it. */
+private fun DrawScope.drawEdge(s: FsInteraction, c: SurfaceColors, r: Float, thin: Dp, thick: Dp) {
+    val edge = s.edge.value
     val w = thin.toPx() + (thick.toPx() - thin.toPx()) * edge
     val color = lerp(c.border, c.focusedBorder, edge)
     if (color.alpha > 0f) drawRoundRect(
