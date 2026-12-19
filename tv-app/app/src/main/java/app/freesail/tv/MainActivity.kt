@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,6 +51,8 @@ import app.freesail.tv.ui.RouteStack
 import app.freesail.tv.ui.RouteViewModelOwner
 import app.freesail.tv.ui.SetupGuideScreen
 import app.freesail.tv.ui.Tab
+import app.freesail.tv.util.BackAction
+import app.freesail.tv.util.backAction
 
 /** Simple service locator: one API client for the whole app. */
 object Services {
@@ -151,7 +157,21 @@ class MainActivity : ComponentActivity() {
         val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
         val install: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it, install = true)) }
         val back: () -> Unit = { nav.pop() }
-        BackHandler(enabled = !nav.isEmpty) { nav.pop() }
+        // Back: page -> content -> its tab -> Home -> out of the app (util/BackRules.kt).
+        // Registered before the screens, so a screen with its own use for Back (Search) comes first.
+        val tabFocus = remember { FocusRequester() }
+        var barFocused by remember { mutableStateOf(false) }
+        var focusTab by remember { mutableIntStateOf(0) }
+        LaunchedEffect(focusTab) { if (focusTab > 0) runCatching { tabFocus.requestFocus() } } // once the new tab is the selected one
+        val onBack = backAction(pageOpen = !nav.isEmpty, topBarFocused = barFocused, onHome = tab == Tab.Home)
+        BackHandler(enabled = onBack != BackAction.LeaveApp) {
+            when (onBack) {
+                BackAction.ClosePage -> nav.pop()
+                BackAction.FocusTab -> focusTab++
+                BackAction.GoHome -> { tab = Tab.Home; category = null; returnFocus.value = null; focusTab++ }
+                BackAction.LeaveApp -> {}
+            }
+        }
 
         // Frame from docs/designs: 36px top, 56px sides, 26px between bar and page.
         Column(
@@ -166,6 +186,8 @@ class MainActivity : ComponentActivity() {
                 onSettings = { if (nav.top?.route != Route.Settings) { nav.clear(); nav.push(Route.Settings) } },
                 settingsSelected = nav.top?.route == Route.Settings,
                 updateReady = Services.updates.highlight,
+                tabFocus = tabFocus,
+                modifier = Modifier.onFocusChanged { barFocused = it.hasFocus },
             )
             Box(Modifier.weight(1f)) { androidx.compose.runtime.CompositionLocalProvider(app.freesail.tv.ui.LocalReturnFocus provides returnFocus) {
                 val entry = nav.top

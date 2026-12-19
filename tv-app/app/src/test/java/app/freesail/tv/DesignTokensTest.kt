@@ -9,6 +9,9 @@ import app.freesail.tv.ui.FsColors
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Sizing
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.trustColor
+import app.freesail.tv.util.Tone
+import androidx.compose.ui.graphics.luminance
 import app.freesail.tv.ui.components.buttonStyle
 import app.freesail.tv.ui.theme.FsMotion
 import app.freesail.tv.ui.theme.REVEAL_END_MS
@@ -59,6 +62,20 @@ class DesignTokensTest {
         // Green and red only for working / broken (SPEC §7).
         assertEquals(FsColors.Working, FsRoles.working)
         assertEquals(FsColors.Broken, FsRoles.broken)
+    }
+
+    /** The trust check isn't a report: not the reports' colours, nor any green or red (SPEC §7). */
+    @Test fun theTrustCheckHasItsOwnColours() {
+        val colours = Tone.entries.map(::trustColor)
+        assertEquals(Tone.entries.size, colours.toSet().size)
+        for (c in colours) {
+            assertNotEquals(FsColors.Working, c)
+            assertNotEquals(FsColors.Broken, c)
+            assertTrue("green", c.green <= maxOf(c.red, c.blue))
+            assertTrue("red", c.green > 0.5f)
+            val contrast = (c.luminance() + 0.05f) / (FsColors.Background.luminance() + 0.05f)
+            assertTrue("contrast $contrast", contrast >= 4.5f)
+        }
     }
 
     @Test fun theOldTypeNamesAreTheTypeScale() {
