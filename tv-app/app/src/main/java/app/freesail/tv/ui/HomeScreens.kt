@@ -9,7 +9,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -460,7 +459,8 @@ fun HomeScreen(
                     Carousel(
                         itemCount = data.featured.size,
                         carouselState = carouselState,
-                        autoScrollDurationMillis = 7_500L,
+                        // The banners don't move by themselves when animations are off; left and right still do.
+                        autoScrollDurationMillis = if (FsMotion.reduced) Long.MAX_VALUE else 7_500L,
                         contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
                         contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
                         modifier = Modifier
@@ -819,7 +819,7 @@ private fun ImmersiveHeroSlide(
     val ambientTarget = extractedTint ?: fallbackTint
     val ambient by animateColorAsState(
         targetValue = ambientTarget,
-        animationSpec = tween(420, easing = FsMotion.Emphasized),
+        animationSpec = FsMotion.timed(420),
         label = "heroAmbient",
     )
 
