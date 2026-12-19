@@ -295,7 +295,7 @@ private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(6.px),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                        Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                        Text(t(R.string.back_link), style = FsType.Button.copy(color = FsColors.TextNav))
                     }
                 }
                 FsSkeletonBox(Modifier.size(160.px, 16.px), FsShapes.Pill)
@@ -349,7 +349,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                     horizontalArrangement = Arrangement.spacedBy(6.px),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                    Text(t(R.string.back_link), style = inter(13, 600, FsColors.TextNav))
+                    Text(t(R.string.back_link), style = FsType.Button.copy(color = FsColors.TextNav))
                 }
             }
             val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
@@ -439,7 +439,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             // Under the buttons (the hero grows to fit): some messages, like a changed file's,
             // take two or three lines.
             (vm.progress as? Progress.Failed)?.let {
-                Text(it.message, style = inter(14, 600, FsColors.Warning, lineHeight = 1.4f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.px))
+                Text(it.message, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Warning), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.px))
             }
             val prog = vm.progress
             if (prog is Progress.Downloading || prog is Progress.Installing) {
@@ -631,14 +631,14 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     val pct = d.workingPct
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         CardTitle(t(R.string.is_it_working), Icons.Rounded.CheckCircle)
-        if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = inter(14, 700, workingColor(pct)))
+        if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)))
         else Text(t(R.string.not_enough_reports), style = FsType.Small)
     }
     SplitBar(pct, 6)
     val canReport = vm.state == InstallState.UpToDate || vm.state == InstallState.UpdateAvailable
     var noting by rememberSaveable { mutableStateOf(false) }
     val shown = vm.reports.take(if (canReport) 2 else 3)
-    if (shown.isEmpty()) Text(t(R.string.no_reports), style = inter(14, color = FsColors.TextFaint))
+    if (shown.isEmpty()) Text(t(R.string.no_reports), style = FsType.Small)
     Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
         shown.forEach { r ->
             val ok = r.kind == "working"
@@ -651,7 +651,7 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
                 )
                 Text(
                     t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)),
-                    style = inter(14),
+                    style = FsType.Small.copy(color = FsColors.Text),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -661,7 +661,7 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
             r.note?.let {
                 Text(
                     "\u201C$it\u201D",
-                    style = inter(13, 400, FsColors.TextDim, lineHeight = 1.4f),
+                    style = FsType.Small.copy(color = FsColors.TextDim),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 24.px),
@@ -694,11 +694,11 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
                     text = if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note),
                     onClick = { noting = true },
                     icon = Icons.Rounded.EditNote,
-                    sizePx = 13,
+                    compact = true,
                     padH = 14,
                 )
             }
-            vm.reported?.let { Text(it, style = inter(13, color = FsColors.Warning)) }
+            vm.reported?.let { Text(it, style = FsType.Small.copy(color = FsColors.Warning)) }
         }
         val mine = vm.mine
         val v = d.latest
@@ -741,7 +741,7 @@ private fun ReportFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.04f),
     ) {
-        Text(text, style = inter(13, if (selected) 700 else 600, Color.Unspecified))
+        Text(text, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 700 else 600), color = Color.Unspecified))
     }
 }
 
@@ -754,7 +754,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
     CardTitle(t(R.string.trust_check), Icons.Rounded.Security)
     val v = d.latest
     if (v == null) {
-        Text(t(R.string.trust_scan_none), style = inter(14, color = FsColors.TextFaint))
+        Text(t(R.string.trust_scan_none), style = FsType.Small)
         return
     }
     val scan = scanLine(v.scanStatus)
@@ -797,7 +797,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
                     withStyle(SpanStyle(color = scanColor, fontWeight = FontWeight.Bold)) { append(scan.str()) }
                     withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else FsColors.TextFaint)) { append(" · " + signer.str()) }
                 },
-                style = inter(14, lineHeight = 1.4f),
+                style = FsType.Small.copy(color = FsColors.Text),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { scanOverflow = it.hasVisualOverflow },
@@ -805,14 +805,14 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
         }
         Text(
             permissionText(v.permissions),
-            style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f),
+            style = FsType.Small.copy(color = FsColors.TextNav),
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { permOverflow = it.hasVisualOverflow },
         )
         Text(
             source.str(),
-            style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f),
+            style = FsType.Small.copy(color = FsColors.TextDim),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { sourceOverflow = it.hasVisualOverflow },
@@ -839,7 +839,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
             }
         }
     }
-    Text(version, style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(version, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
     if (viewingDetails) {
         TrustDetailsDialog(
@@ -886,10 +886,10 @@ private fun TrustDetailsDialog(
                     },
                     style = inter(16, lineHeight = 1.45f),
                 )
-                Text(permissions, style = inter(15, color = FsColors.TextNav, lineHeight = 1.5f))
-                Text(source, style = inter(15, color = FsColors.TextDim, lineHeight = 1.45f))
+                Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav))
+                Text(source, style = FsType.Small.copy(color = FsColors.TextDim))
                 if (version.isNotBlank()) {
-                    Text(version, style = inter(14, color = FsColors.TextFaint))
+                    Text(version, style = FsType.Small)
                 }
             }
             FsButton(t(R.string.close), onClose, Modifier.padding(top = 6.px).focusRequester(close), icon = Icons.Rounded.Close)

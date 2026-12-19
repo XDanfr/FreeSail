@@ -324,36 +324,44 @@ fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, lineHeig
     )
 
 object FsType {
-    val Display get() = grotesk(52, tracking = -0.02f, lineHeight = 1.05f)
-    val Title get() = grotesk(34, tracking = -0.02f)
+    /** Minimum text size in design px: 16 design px = 12sp at Sizing.STANDARD (0.75f). */
+    const val MIN_SIZE_PX = 16
+
+    val DisplayLarge get() = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f)
+    val Display get() = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f)
+    val Headline get() = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f)
+    val Title get() = grotesk(34, 700, tracking = -0.02f)
+    val Subhead get() = grotesk(28, 700, tracking = -0.01f)
     val SectionTitle get() = grotesk(24, 700)
-    val Heading get() = inter(19, 600)
-    val CardTitle get() = inter(16, 600)
-    val Body get() = inter(16, color = FsColors.TextDim, lineHeight = 1.5f)
-    val Label get() = inter(15, 600)
-    val Button get() = inter(15, 600)
-    val Small get() = inter(13, color = FsColors.TextFaint)
-    val Eyebrow get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+    val Heading get() = inter(20, 600)
+    val CardTitle get() = inter(18, 600)
+    val Body get() = inter(17, color = FsColors.TextDim, lineHeight = 1.5f)
+    val Label get() = inter(17, 600)
+    val Button get() = inter(16, 600)
+    val Small get() = inter(16, color = FsColors.TextFaint, lineHeight = 1.4f)
+    val Eyebrow get() = inter(16, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
     val Code get() = grotesk(34, 700, tracking = 0.18f)
 }
 
 internal fun tvTypography(): Typography = Typography(
-    displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
-    displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
-    displaySmall = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f),
-    headlineLarge = grotesk(34, 700, tracking = -0.02f),
-    headlineMedium = grotesk(28, 700, tracking = -0.01f),
-    headlineSmall = grotesk(24, 700),
-    titleLarge = inter(20, 600),
-    titleMedium = inter(17, 600),
-    titleSmall = inter(15, 600),
-    bodyLarge = inter(16, 400, FsColors.Text, lineHeight = 1.5f),
-    bodyMedium = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f),
-    bodySmall = inter(13, 400, FsColors.TextFaint, lineHeight = 1.4f),
-    labelLarge = inter(15, 600),
-    labelMedium = inter(14, 600),
-    labelSmall = inter(13, 600),
+    displayLarge = FsType.DisplayLarge,
+    displayMedium = FsType.Display,
+    displaySmall = FsType.Headline,
+    headlineLarge = FsType.Title,
+    headlineMedium = FsType.Subhead,
+    headlineSmall = FsType.SectionTitle,
+    titleLarge = FsType.Heading,
+    titleMedium = FsType.CardTitle,
+    titleSmall = FsType.Label,
+    bodyLarge = FsType.Body,
+    bodyMedium = FsType.Body,
+    bodySmall = FsType.Small,
+    labelLarge = FsType.Button,
+    labelMedium = FsType.Button,
+    labelSmall = FsType.Small,
 )
+
+internal val FsTypography: Typography get() = tvTypography()
 
 internal fun m3Typography(): M3Typography = tvTypography().let { t ->
     M3Typography(

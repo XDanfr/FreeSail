@@ -84,6 +84,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -318,7 +319,7 @@ private fun CategoryFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
-        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -656,7 +657,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
             when (val current = status) {
                 CodeStatus.Idle -> Text(
                     t(R.string.code_length),
-                    style = inter(14, 400, FsColors.TextFaint),
+                    style = FsType.Small.copy(color = FsColors.TextFaint),
                 )
                 is CodeStatus.NotFound -> CodeStatusPill(
                     text = t(R.string.code_not_found, current.code),

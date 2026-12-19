@@ -110,7 +110,7 @@ fun NoteDialog(
                     Text(t(R.string.note_text), style = FsType.Body)
                     Text(
                         t(R.string.note_no_camera, typeableAddress(BuildConfig.NOTE_PAGE_URL)),
-                        style = inter(15, 400, FsColors.TextDim),
+                        style = FsType.Small.copy(color = FsColors.TextDim),
                         maxLines = 1,
                     )
                     Text(spacedCode(p.code), style = FsType.Code)

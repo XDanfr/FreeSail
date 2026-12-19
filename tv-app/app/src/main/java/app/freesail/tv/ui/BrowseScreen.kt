@@ -88,7 +88,7 @@ fun BrowseScreen(onOpenApp: (String) -> Unit, start: Category? = null, onStarted
             Category.entries.forEach { c -> CategoryChip(t(c.label), m.category == c) { vm.select(category = c) } }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
-            Text(t(R.string.browse_sort), style = inter(13, 600, FsColors.TextDim))
+            Text(t(R.string.browse_sort), style = FsType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600), color = FsColors.TextDim))
             ChipRow { BrowseSort.entries.forEach { s -> FsChip(t(s.label), m.sort == s, { vm.select(sort = s) }) } }
         }
         when (val s = m.state) {

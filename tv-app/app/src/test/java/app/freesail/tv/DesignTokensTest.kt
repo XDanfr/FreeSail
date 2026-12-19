@@ -17,6 +17,7 @@ import app.freesail.tv.ui.FsMotion as UiFsMotion
 import app.freesail.tv.ui.FsSpacing
 import app.freesail.tv.ui.FsSpacingTokens
 import app.freesail.tv.ui.FsType
+import app.freesail.tv.ui.FsTypography
 import app.freesail.tv.ui.Sizing
 import app.freesail.tv.ui.Tab
 import app.freesail.tv.ui.m3ColorScheme
@@ -226,11 +227,91 @@ class DesignTokensTest {
     }
 
     @Test fun theOldTypeNamesAreTheTypeScale() {
-        assertEquals(FsTypeScale.Title, FsType.Title)
-        assertEquals(FsTypeScale.Body, FsType.Body)
-        assertEquals(FsTypeScale.LabelSmall, FsType.Small)
+        assertEquals(FsType.Display, FsTypeScale.Display)
+        assertEquals(FsType.Headline, FsTypeScale.Headline)
+        assertEquals(FsType.Title, FsTypeScale.Title)
+        assertEquals(FsType.SectionTitle, FsTypeScale.TitleSmall)
+        assertEquals(FsType.Heading, FsTypeScale.Heading)
+        assertEquals(FsType.Body, FsTypeScale.Body)
+        assertEquals(FsType.Label, FsTypeScale.Label)
+        assertEquals(FsType.Small, FsTypeScale.LabelSmall)
+        assertEquals(FsType.Eyebrow, FsTypeScale.Eyebrow)
         assertTrue(FsTypeScale.Display.fontSize.value > FsTypeScale.Headline.fontSize.value)
         assertTrue(FsTypeScale.Headline.fontSize.value > FsTypeScale.Title.fontSize.value)
+    }
+
+    @Test fun allTypeTokensMeet12spFloorAtStandardScale() {
+        Sizing.update(960, 540) // Sizing.STANDARD = 0.75f
+        val minSp = FsType.MIN_SIZE_PX * Sizing.STANDARD // 12.0sp
+
+        val fsTypeTokens = listOf(
+            "DisplayLarge" to FsType.DisplayLarge,
+            "Display" to FsType.Display,
+            "Headline" to FsType.Headline,
+            "Title" to FsType.Title,
+            "Subhead" to FsType.Subhead,
+            "SectionTitle" to FsType.SectionTitle,
+            "Heading" to FsType.Heading,
+            "CardTitle" to FsType.CardTitle,
+            "Body" to FsType.Body,
+            "Label" to FsType.Label,
+            "Button" to FsType.Button,
+            "Small" to FsType.Small,
+            "Eyebrow" to FsType.Eyebrow,
+            "Code" to FsType.Code,
+        )
+        fsTypeTokens.forEach { (name, style) ->
+            assertTrue("FsType.$name (${style.fontSize.value}sp) is below ${minSp}sp floor", style.fontSize.value >= minSp)
+        }
+
+        val typo = FsTypography
+        val typographySlots = listOf(
+            "displayLarge" to typo.displayLarge,
+            "displayMedium" to typo.displayMedium,
+            "displaySmall" to typo.displaySmall,
+            "headlineLarge" to typo.headlineLarge,
+            "headlineMedium" to typo.headlineMedium,
+            "headlineSmall" to typo.headlineSmall,
+            "titleLarge" to typo.titleLarge,
+            "titleMedium" to typo.titleMedium,
+            "titleSmall" to typo.titleSmall,
+            "bodyLarge" to typo.bodyLarge,
+            "bodyMedium" to typo.bodyMedium,
+            "bodySmall" to typo.bodySmall,
+            "labelLarge" to typo.labelLarge,
+            "labelMedium" to typo.labelMedium,
+            "labelSmall" to typo.labelSmall,
+        )
+        typographySlots.forEach { (name, style) ->
+            assertTrue("FsTypography.$name (${style.fontSize.value}sp) is below ${minSp}sp floor", style.fontSize.value >= minSp)
+        }
+
+        // Verify FsTypography stays backed by FsType without diverging sizes.
+        assertEquals(FsType.DisplayLarge.fontSize, typo.displayLarge.fontSize)
+        assertEquals(FsType.Display.fontSize, typo.displayMedium.fontSize)
+        assertEquals(FsType.Headline.fontSize, typo.displaySmall.fontSize)
+        assertEquals(FsType.Title.fontSize, typo.headlineLarge.fontSize)
+        assertEquals(FsType.Subhead.fontSize, typo.headlineMedium.fontSize)
+        assertEquals(FsType.SectionTitle.fontSize, typo.headlineSmall.fontSize)
+        assertEquals(FsType.Heading.fontSize, typo.titleLarge.fontSize)
+        assertEquals(FsType.CardTitle.fontSize, typo.titleMedium.fontSize)
+        assertEquals(FsType.Label.fontSize, typo.titleSmall.fontSize)
+        assertEquals(FsType.Body.fontSize, typo.bodyLarge.fontSize)
+        assertEquals(FsType.Body.fontSize, typo.bodyMedium.fontSize)
+        assertEquals(FsType.Small.fontSize, typo.bodySmall.fontSize)
+        assertEquals(FsType.Label.fontSize, typo.labelLarge.fontSize)
+        assertEquals(FsType.Button.fontSize, typo.labelMedium.fontSize)
+        assertEquals(FsType.Small.fontSize, typo.labelSmall.fontSize)
+
+        // Verify clean step hierarchy above the 12sp floor.
+        assertEquals(minSp, FsType.Small.fontSize.value, 0.001f)
+        assertEquals(minSp, FsType.Eyebrow.fontSize.value, 0.001f)
+        assertEquals(minSp, FsType.Button.fontSize.value, 0.001f)
+        assertTrue(FsType.CardTitle.fontSize.value > FsType.Body.fontSize.value)
+        assertTrue(FsType.CardTitle.fontSize.value > FsType.Label.fontSize.value)
+        assertTrue(FsType.Body.fontSize.value > FsType.Small.fontSize.value)
+        assertTrue(FsType.Label.fontSize.value > FsType.Small.fontSize.value)
+        assertTrue(FsType.Heading.fontSize.value > FsType.CardTitle.fontSize.value)
     }
 
     // ------------------------------------------------------------ motion
