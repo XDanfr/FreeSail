@@ -266,6 +266,12 @@ All ids are UUIDs unless noted. Timestamps are `timestamptz`.
   `rgba(255,255,255,0.08)` border; corners 20–28dp.
 - Accent electric blue `#3D9BFF` (likes, focus ring, primary buttons).
 - Working green `#2BD67B`, broken red `#F2555A`. **Used only for working/broken.**
+- Trust check tokens: clean `#7DD3FC` (`TrustClean`), warning/signer mismatch
+  `#F5A623` (`TrustWarn`), flagged `#F28B82` (`TrustFlagged`), paired with status
+  icons (`VerifiedUser`, `WarningAmber`, `GppBad`) and never reusing working
+  green or broken red.
+- Fallback app tiles and hero ambient glows draw from `FsColors.TilePalette`
+  (cool and neutral swatches only, excluding red and green hues).
 - Fonts: Space Grotesk (headings, numbers), Inter (body).
 - Focus: 2dp accent border + scale 1.05. Everything works with a D-pad only.
 - Floating pill top nav: Search, Home, Leaderboard, Browse, Enter code, My apps.

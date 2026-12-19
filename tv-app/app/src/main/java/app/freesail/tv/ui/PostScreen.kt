@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +36,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -133,7 +134,9 @@ fun PostScreen() {
             Modifier
                 .width(400.px)
                 .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
-                .padding(30.px),
+                .padding(30.px)
+                .topBarDownTarget(focus)
+                .focusSlot(stateKey = cardPhase, target = focus),
         ) {
             val motion = FsTheme.motion
             AnimatedContent(
@@ -141,6 +144,7 @@ fun PostScreen() {
                 transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
                 label = "postCard",
             ) { phase ->
+                val actionFocus = if (phase == cardPhase) Modifier.focusRequester(focus) else Modifier
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.px),
@@ -149,7 +153,7 @@ fun PostScreen() {
                         phase == "error" -> {
                             CardTitle(t(R.string.no_code))
                             CardText(vm.error.orEmpty())
-                            FsButton(t(R.string.try_again), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                            FsButton(t(R.string.try_again), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                         }
                         phase == "loading" || p == null -> {
                             FsSkeletonBox(Modifier.size(220.px), FsShapes.Tile)
@@ -168,15 +172,15 @@ fun PostScreen() {
                             if (s.postStatus == "review") CardText(t(R.string.review_text, s.appName ?: t(R.string.your_app)))
                             if (s.postStatus == "rejected") CardText(t(R.string.phone_shows_why))
                             if (s.shortCode != null && (live || s.postStatus == "review")) {
-                                Text(t(R.string.its_code), style = inter(15, 400, FsColors.TextDim))
+                                Text(t(R.string.its_code), style = FsType.Small.copy(color = FsColors.TextDim))
                                 Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
                             }
-                            FsButton(t(R.string.post_another), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
+                            FsButton(t(R.string.post_another), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
                         }
                         s?.claimed == true && s.expired -> {
                             CardTitle(t(R.string.session_ended))
                             CardText(t(R.string.session_text))
-                            FsButton(t(R.string.start_again), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                            FsButton(t(R.string.start_again), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                         }
                         s?.claimed == true -> {
                             Box(Modifier.size(72.px).clip(CircleShape).background(FsColors.PrimaryContainer), contentAlignment = Alignment.Center) {
@@ -184,31 +188,28 @@ fun PostScreen() {
                             }
                             CardTitle(t(R.string.phone_connected))
                             CardText(t(R.string.finish_phone))
-                            FsButton(t(R.string.different_phone), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost)
+                            FsButton(t(R.string.different_phone), vm::restart, actionFocus, kind = ButtonKind.Ghost)
                         }
                         else -> {
                             Box(Modifier.size(220.px).clip(FsShapes.Tile).background(Color.White).padding(FsSpacing.Md)) {
                                 QrCodeImage(pairingLink(BuildConfig.POST_PAGE_URL, p.token), Modifier.fillMaxSize())
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.px)) {
-                                Text(t(R.string.no_camera), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
+                                Text(t(R.string.no_camera), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                                     Icon(Icons.Rounded.Link, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
-                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1)
+                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(t(R.string.and_enter), style = inter(14, 400, FsColors.TextDim), textAlign = TextAlign.Center)
+                                Text(t(R.string.and_enter), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
                                 Text(spacedCode(p.code), style = FsType.Code)
                             }
                             Text(t(R.string.code_15), style = FsType.Small, textAlign = TextAlign.Center)
-                            FsButton(t(R.string.new_code), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, sizePx = 14, padH = 18)
+                            FsButton(t(R.string.new_code), vm::restart, actionFocus, kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, compact = true, padH = 18)
                         }
                     }
                 }
             }
         }
-    }
-    LaunchedEffect(vm.pairing, vm.status?.claimed, vm.status?.postStatus, vm.error) {
-        delay(50); runCatching { focus.requestFocus() }
     }
 }
 
@@ -216,7 +217,7 @@ fun PostScreen() {
 private fun Step(n: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(38.px).clip(CircleShape).background(FsColors.SurfaceContainerHigh), contentAlignment = Alignment.Center) {
-            Text("$n", style = inter(15, 700, FsColors.Accent))
+            Text("$n", style = FsType.Button.copy(fontWeight = FontWeight(700), color = FsColors.Accent))
         }
         Text(text, style = inter(17, 400))
     }
@@ -226,7 +227,7 @@ private fun Step(n: Int, text: String) {
     Text(text, style = grotesk(28, 700), textAlign = TextAlign.Center)
 
 @Composable private fun CardText(text: String) =
-    Text(text, style = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f), textAlign = TextAlign.Center)
+    Text(text, style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
 
 @Composable
 fun QrCodeImage(text: String, modifier: Modifier = Modifier) {

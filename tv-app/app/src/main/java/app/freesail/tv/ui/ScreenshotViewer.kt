@@ -94,13 +94,13 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                                 Modifier
                                     .size(if (i == index) 8.px else 6.px)
                                     .clip(CircleShape)
-                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint.copy(alpha = 0.5f)),
+                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint),
                             )
                         }
                     }
-                    Text("${index + 1} / ${urls.size}", style = inter(14, 700))
+                    Text("${index + 1} / ${urls.size}", style = FsType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(700), color = FsColors.Text))
                 }
-                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = inter(14, color = FsColors.TextDim))
+                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = FsType.Small.copy(color = FsColors.TextDim))
             }
         }
     }

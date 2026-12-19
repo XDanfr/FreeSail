@@ -48,10 +48,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dialpad
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -70,9 +73,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -93,13 +96,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -164,7 +167,7 @@ fun FsWavyBar(
     progress: Float? = null,
 ) {
     val density = LocalDensity.current
-    val thickStroke = remember(density) {
+    val thickStroke = remember(density, Sizing.scale) {
         with(density) { Stroke(width = 8.px.toPx(), cap = StrokeCap.Round) }
     }
     if (progress != null) {
@@ -271,7 +274,7 @@ fun FsButton(
     compact: Boolean = false,
     selectedAccent: Color = FsColors.Accent,
     icon: ImageVector? = null,
-    sizePx: Int = if (compact) 14 else 16,
+    sizePx: Int = 16,
     padH: Int = if (compact) 18 else if (kind == ButtonKind.Primary) 28 else 24,
 ) {
     val contentPad = PaddingValues(horizontal = padH.px, vertical = if (compact) 10.px else 14.px)
@@ -546,20 +549,16 @@ fun FreeSailBrandMark(
     }
 }
 
-private val TILE_COLORS = listOf(
-    Color(0xFFE5484D) to Color.White, Color(0xFF3B82F6) to Color.White, Color(0xFF8B5CF6) to Color.White,
-    Color(0xFFF59E0B) to Color(0xFF2A1700), Color(0xFF14B8A6) to Color(0xFF03211D),
-    Color(0xFF64748B) to Color.White, Color(0xFF0EA5E9) to Color(0xFF031A26),
-)
-
-fun tileColors(name: String): Pair<Color, Color> = TILE_COLORS[abs(name.lowercase().hashCode() % TILE_COLORS.size)]
+fun tileColors(name: String): Pair<Color, Color> =
+    FsColors.TilePalette[abs(name.lowercase().hashCode() % FsColors.TilePalette.size)]
 
 /** App icon, or a colored letter tile. [radius] defaults to the designs' ~0.29 ratio. */
 @Composable
 fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier, radius: Dp = size * 0.29f) {
     val (bg, fg) = tileColors(name)
+    val letterSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
     Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(bg), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), style = grotesk(20, color = fg).copy(fontSize = (size.value * 0.45f).sp))
+        Text(name.take(1).uppercase(), style = grotesk(20, color = fg).copy(fontSize = letterSize))
         val src = app.freesail.tv.util.resolveStorageUrl(url, app.freesail.tv.BuildConfig.SUPABASE_URL)
         if (src != null) AsyncImage(model = src, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
     }
@@ -567,7 +566,7 @@ fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier,
 
 /** "♥ 4,812" with Material icon. */
 @Composable
-fun Likes(count: Int, sizePx: Int = 15) {
+fun Likes(count: Int, sizePx: Int = 16) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size((sizePx + 1).px))
         Text(formatCount(count), style = inter(sizePx, 600, FsColors.Accent))
@@ -578,7 +577,7 @@ fun workingColor(pct: Double) = if (pct >= 50) FsColors.Working else FsColors.Br
 
 /** Working/broken indicator with Material icon (green/red strictly here, SPEC §7). */
 @Composable
-fun WorkingDot(pct: Double?, sizePx: Int = 15) {
+fun WorkingDot(pct: Double?, sizePx: Int = 16) {
     if (pct == null) {
         Text(t(R.string.not_enough_reports_yet), style = inter(sizePx, 400, FsColors.TextFaint))
         return
@@ -600,24 +599,24 @@ fun WorkingDot(pct: Double?, sizePx: Int = 15) {
 @Composable
 fun WorkingChip(pct: Double?) {
     if (pct == null) {
-        Text(t(R.string.no_reports_short), style = inter(13, 500, FsColors.TextFaint))
+        Text(t(R.string.no_reports_short), style = FsType.Small.copy(fontWeight = FontWeight(500)))
         return
     }
     val ok = pct >= 50
     val c = workingColor(pct)
     val bg = if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer
     Row(
-        Modifier.clip(FsShapes.Pill).background(bg).padding(horizontal = 10.px, vertical = 5.px),
+        Modifier.clip(FsShapes.Pill).background(bg).padding(horizontal = 12.px, vertical = 6.px),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.px),
+        horizontalArrangement = Arrangement.spacedBy(6.px),
     ) {
         Icon(
             if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
             contentDescription = null,
             tint = c,
-            modifier = Modifier.size(14.px),
+            modifier = Modifier.size(16.px),
         )
-        Text(t(R.string.pct_working, pct.toInt()), style = inter(13, 600, c))
+        Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = c), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -631,14 +630,14 @@ fun FsStatusBadge(
     icon: ImageVector? = null,
 ) {
     Row(
-        modifier = modifier.clip(FsShapes.Pill).background(containerColor).padding(horizontal = 12.px, vertical = 6.px),
+        modifier = modifier.clip(FsShapes.Pill).background(containerColor).padding(horizontal = 14.px, vertical = 7.px),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.px),
+        horizontalArrangement = Arrangement.spacedBy(7.px),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.px))
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.px))
         }
-        Text(text = text, style = inter(13, 600, contentColor), maxLines = 1)
+        Text(text = text, style = FsType.Small.copy(fontWeight = FontWeight(600), color = contentColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -662,7 +661,7 @@ fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single:
 
 /** "# Code 40271" with Material tag icon. */
 @Composable
-fun CodeText(code: String?, sizePx: Int = 15) {
+fun CodeText(code: String?, sizePx: Int = 16) {
     if (code == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
         Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(sizePx.px))
@@ -676,13 +675,18 @@ fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Mod
     TonalSurface(onClick, modifier, shape = FsShapes.Tile) {
         Column(Modifier.padding(14.px), verticalArrangement = Arrangement.spacedBy(8.px)) {
             AppIcon(icon, name, 48.px, radius = 14.px)
-            Text(name, style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = FsType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
-                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(13.px))
-                    Text(formatCount(likes), style = inter(13, 600, FsColors.Accent))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(pct?.let { "${it.toInt()}%" } ?: "–", style = inter(13, 500, pct?.let(::workingColor) ?: FsColors.TextFaint))
+                Text(
+                    pct?.let { "${it.toInt()}%" } ?: "–",
+                    style = FsType.Small.copy(fontWeight = FontWeight(500), color = pct?.let(::workingColor) ?: FsColors.TextFaint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             SplitBar(pct, 4, single = true)
         }
@@ -742,23 +746,6 @@ fun AppBannerCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.35f to Color.Transparent,
-                                    1.0f to FsColors.Background.copy(alpha = 0.82f),
-                                ),
-                            ),
-                    )
-                    AppIcon(
-                        url = icon,
-                        name = name,
-                        size = 38.px,
-                        radius = 10.px,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.px),
-                    )
                 } else {
                     Box(
                         Modifier
@@ -775,16 +762,9 @@ fun AppBannerCard(
                     AppIcon(
                         url = icon,
                         name = name,
-                        size = 136.px,
-                        radius = 36.px,
-                        modifier = Modifier.align(Alignment.CenterEnd).offset(x = 20.px).alpha(0.14f),
-                    )
-                    AppIcon(
-                        url = icon,
-                        name = name,
-                        size = 56.px,
-                        radius = 16.px,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(14.px),
+                        size = 64.px,
+                        radius = 18.px,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
@@ -795,26 +775,26 @@ fun AppBannerCard(
                             .align(Alignment.TopEnd)
                             .padding(10.px)
                             .clip(FsShapes.Pill)
-                            .background(if (ok) FsColors.WorkingContainer.copy(alpha = 0.92f) else FsColors.BrokenContainer.copy(alpha = 0.92f))
-                            .padding(horizontal = 8.px, vertical = 4.px),
+                            .background(if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer)
+                            .padding(horizontal = 10.px, vertical = 5.px),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.px),
+                        horizontalArrangement = Arrangement.spacedBy(5.px),
                     ) {
                         Icon(
                             if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                             contentDescription = null,
                             tint = workingColor(pct),
-                            modifier = Modifier.size(12.px),
+                            modifier = Modifier.size(15.px),
                         )
-                        Text("${pct.toInt()}%", style = inter(11, 700, workingColor(pct)))
+                        Text("${pct.toInt()}%", style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(2.px)) {
+        Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(4.px)) {
             Text(
                 text = name,
-                style = inter(15, 600, if (isFocused) Color.White else FsColors.Text),
+                style = FsType.CardTitle.copy(color = if (isFocused) Color.White else FsColors.Text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -825,14 +805,14 @@ fun AppBannerCard(
             ) {
                 Text(
                     text = developer.ifBlank { " " },
-                    style = inter(13, 400, FsColors.TextDim),
+                    style = FsType.Small.copy(color = FsColors.TextDim),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
-                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(12.px))
-                    Text(formatCount(likes), style = inter(12, 600, FsColors.Accent))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -845,6 +825,29 @@ enum class Tab(@StringRes val label: Int) {
     Apps(R.string.tab_apps),
     Charts(R.string.tab_leaderboard),
     MyApps(R.string.tab_myapps),
+}
+
+internal enum class TopBarFocusTarget {
+    Tab,
+    Search,
+    Code,
+    Settings,
+    Post,
+}
+
+internal fun resolveTopBarFocusTarget(
+    current: Tab?,
+    searchSelected: Boolean,
+    codeSelected: Boolean,
+    settingsSelected: Boolean,
+    postSelected: Boolean,
+): TopBarFocusTarget = when {
+    current != null -> TopBarFocusTarget.Tab
+    searchSelected -> TopBarFocusTarget.Search
+    codeSelected -> TopBarFocusTarget.Code
+    settingsSelected -> TopBarFocusTarget.Settings
+    postSelected -> TopBarFocusTarget.Post
+    else -> TopBarFocusTarget.Tab
 }
 
 /**
@@ -865,30 +868,47 @@ fun TopBar(
     settingsSelected: Boolean,
     updateReady: Boolean,
     overlay: Boolean = false,
-    onTabRowFocusChanged: (Boolean) -> Unit = {},
+    onTopBarFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val downTargets = LocalDownTargets.current
     val activeScreenKey = LocalScreenKey.current
     val downTarget = downTargets[activeScreenKey]
     val upTarget = LocalTopBarFocus.current
+    val upTargetOwner = resolveTopBarFocusTarget(
+        current = current,
+        searchSelected = searchSelected,
+        codeSelected = codeSelected,
+        settingsSelected = settingsSelected,
+        postSelected = postSelected,
+    )
     val trackFill = if (overlay) FsColors.Background.copy(alpha = 0.64f) else FsColors.SurfaceContainer
     val inactiveTabFill = if (overlay) FsColors.PrimaryContainer.copy(alpha = 0.90f) else FsColors.PrimaryContainer
     Box(
         modifier
             .fillMaxWidth()
-            .height(60.px)
+            .heightIn(min = 60.px)
+            .onFocusChanged { onTopBarFocusChanged(it.hasFocus) }
             .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
 
         val selectedIdx = current?.ordinal ?: 0
+        val tabRowFocus = remember { FocusRequester() }
         var focusedTabIndex by remember { mutableIntStateOf(0) }
         var tabRowHasFocus by remember { mutableStateOf(false) }
+        var lastSelectedByTabRow by remember { mutableStateOf<Tab?>(null) }
         LaunchedEffect(current) {
-            if (tabRowHasFocus && current != null) {
+            val selectedByTabRow = lastSelectedByTabRow
+            if (selectedByTabRow != null) {
+                if (current == selectedByTabRow) lastSelectedByTabRow = null
+                return@LaunchedEffect
+            }
+            if (tabRowHasFocus && current != null && focusedTabIndex != current.ordinal) {
                 yield()
-                runCatching { upTarget?.requestFocus() }
+                if (tabRowHasFocus && lastSelectedByTabRow == null && focusedTabIndex != current.ordinal) {
+                    runCatching { tabRowFocus.requestFocus() }
+                }
             }
         }
         Box(
@@ -900,10 +920,7 @@ fun TopBar(
             TabRow(
                 selectedTabIndex = selectedIdx,
                 modifier = Modifier
-                    .onFocusChanged {
-                        tabRowHasFocus = it.hasFocus
-                        onTabRowFocusChanged(it.hasFocus)
-                    }
+                    .onFocusChanged { tabRowHasFocus = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                             val target = downTargets[activeScreenKey]
@@ -913,7 +930,7 @@ fun TopBar(
                         }
                         false
                     }
-                    .let { m -> if (upTarget != null) m.focusRestorer(upTarget) else m.focusRestorer() },
+                    .focusRestorer(tabRowFocus),
                 separator = { Spacer(Modifier.width(4.px)) },
                 indicator = { tabPositions, doesTabRowHaveFocus ->
                     val indicatorIdx = if (current != null) selectedIdx else if (doesTabRowHaveFocus) focusedTabIndex else -1
@@ -931,15 +948,24 @@ fun TopBar(
             ) {
                 Tab.entries.forEach { tab ->
                     val selected = tab == current
+                    val isFallbackTab = tab.ordinal == selectedIdx
+                    val attachUpTarget = upTarget != null && upTargetOwner == TopBarFocusTarget.Tab && isFallbackTab
                     Tab(
                         selected = selected,
                         onFocus = {
                             focusedTabIndex = tab.ordinal
-                            if (tabRowHasFocus && current != null && current != tab) onSelect(tab)
+                            if (tabRowHasFocus && current != null && current != tab) {
+                                lastSelectedByTabRow = tab
+                                onSelect(tab)
+                            }
                         },
-                        onClick = { onSelect(tab) },
+                        onClick = {
+                            if (current != tab) lastSelectedByTabRow = tab
+                            onSelect(tab)
+                        },
                         modifier = Modifier
-                            .then(if (selected && upTarget != null) Modifier.focusRequester(upTarget) else Modifier)
+                            .then(if (isFallbackTab) Modifier.focusRequester(tabRowFocus) else Modifier)
+                            .then(if (attachUpTarget) Modifier.focusRequester(upTarget) else Modifier)
                             .focusProperties { downTarget?.let { down = it } },
                         colors = TabDefaults.pillIndicatorTabColors(
                             contentColor = FsColors.TextNav,
@@ -951,9 +977,10 @@ fun TopBar(
                     ) {
                         Text(
                             text = t(tab.label),
-                            style = inter(15, if (selected) 600 else 500, Color.Unspecified),
-                            modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
+                            style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified),
+                            modifier = Modifier.padding(horizontal = 18.px, vertical = 10.px),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -967,7 +994,10 @@ fun TopBar(
         ) {
             IconButton(
                 onClick = onSearch,
-                modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .size(44.px)
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Search) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 shape = IconButtonDefaults.shape(CircleShape),
                 colors = IconButtonDefaults.colors(
                     containerColor = if (searchSelected) FsColors.PrimaryContainer else trackFill,
@@ -987,19 +1017,23 @@ fun TopBar(
             FsButton(
                 text = t(R.string.tab_code),
                 onClick = onCode,
-                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Code) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Secondary,
                 selected = codeSelected,
                 compact = true,
                 icon = Icons.Rounded.Dialpad,
-                sizePx = 14,
                 padH = 16,
             )
 
             Box {
                 IconButton(
                     onClick = onSettings,
-                    modifier = Modifier.size(44.px).focusProperties { downTarget?.let { down = it } },
+                    modifier = Modifier
+                        .size(44.px)
+                        .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Settings) Modifier.focusRequester(upTarget) else Modifier)
+                        .focusProperties { downTarget?.let { down = it } },
                     shape = IconButtonDefaults.shape(CircleShape),
                     colors = IconButtonDefaults.colors(
                         containerColor = if (settingsSelected) FsColors.PrimaryContainer else trackFill,
@@ -1030,12 +1064,13 @@ fun TopBar(
             FsButton(
                 text = t(R.string.nav_post),
                 onClick = onPost,
-                modifier = Modifier.focusProperties { downTarget?.let { down = it } },
+                modifier = Modifier
+                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Post) Modifier.focusRequester(upTarget) else Modifier)
+                    .focusProperties { downTarget?.let { down = it } },
                 kind = ButtonKind.Primary,
                 selected = postSelected,
                 compact = true,
                 icon = Icons.Rounded.Add,
-                sizePx = 14,
                 padH = 18,
             )
         }
@@ -1072,7 +1107,13 @@ private fun FsPillIndicator(
 
 /** Native M3 pill TabRow for segmented selections (e.g. Charts period filter), switching on focus. */
 @Composable
-fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+fun <T> Segmented(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    onFocusSelect: (T) -> Unit = onSelect,
+) {
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
     Box(
         Modifier
@@ -1098,7 +1139,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                 val isSelected = option == selected
                 Tab(
                     selected = isSelected,
-                    onFocus = { onSelect(option) },
+                    onFocus = { onFocusSelect(option) },
                     onClick = { onSelect(option) },
                     colors = TabDefaults.pillIndicatorTabColors(
                         contentColor = FsColors.TextNav,
@@ -1110,9 +1151,10 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                 ) {
                     Text(
                         label(option),
-                        style = inter(13, if (isSelected) 700 else 500, Color.Unspecified),
+                        style = FsType.Small.copy(fontWeight = FontWeight(if (isSelected) 700 else 500), color = Color.Unspecified),
                         modifier = Modifier.padding(horizontal = 14.px, vertical = 7.px),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1127,20 +1169,301 @@ fun Message(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** A focusable recovery action (primary CTA, suggestion chip, or navigation shortcut). */
+data class RecoveryAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val onClick: () -> Unit,
+)
+
+/** Configuration for [FsRecoverySurface]. */
+data class RecoveryConfig(
+    val icon: ImageVector,
+    val title: String,
+    val body: String,
+    val primaryAction: RecoveryAction,
+    val alternativesTitle: String = "",
+    val chips: List<RecoveryAction> = emptyList(),
+    val shortcuts: List<RecoveryAction> = emptyList(),
+    val isError: Boolean = false,
+    val autoFocusPrimary: Boolean = true,
+    val registerTopBarDownTarget: Boolean = autoFocusPrimary,
+    val upToTopBar: Boolean = true,
+)
+
+/**
+ * Material 3 Expressive 60/40 split-panel recovery surface for empty and error states.
+ * Left (60%): elevated tonal diagnostic card with circular icon badge, headline, body, and primary CTA.
+ * Right (40%): deeper tonal alternatives panel with focusable chips and full-width shortcut rows.
+ */
+@Composable
+fun FsRecoverySurface(
+    config: RecoveryConfig,
+    modifier: Modifier = Modifier,
+) {
+    val primaryFocus = remember { FocusRequester() }
+    val firstRightFocus = remember { FocusRequester() }
+    val hasAlternatives = config.chips.isNotEmpty() || config.shortcuts.isNotEmpty()
+
+    LaunchedEffect(config.title, config.autoFocusPrimary) {
+        if (config.autoFocusPrimary) {
+            runCatching { primaryFocus.requestFocus() }
+        }
+    }
+
+    val iconBg = if (config.isError) FsColors.DestructiveContainer else FsColors.PrimaryContainer
+    val iconTint = if (config.isError) FsColors.OnDestructiveContainer else FsColors.Accent
+
+    val primaryMod = Modifier
+        .focusRequester(primaryFocus)
+        .then(if (config.registerTopBarDownTarget) Modifier.topBarDownTarget(primaryFocus) else Modifier)
+        .then(if (config.upToTopBar) Modifier.upToTopBar() else Modifier)
+        .then(if (hasAlternatives) Modifier.focusProperties { right = firstRightFocus } else Modifier)
+
+    if (!hasAlternatives) {
+        Box(
+            modifier.fillMaxSize().padding(bottom = FsSpacing.Lg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 680.px)
+                    .fillMaxWidth()
+                    .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                    .padding(horizontal = 40.px, vertical = 36.px),
+                verticalArrangement = Arrangement.spacedBy(20.px),
+            ) {
+                Box(
+                    Modifier.size(72.px).clip(CircleShape).background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(config.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.px))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
+                    Text(
+                        config.title,
+                        style = grotesk(34, 700, FsColors.Text, tracking = -0.02f, lineHeight = 1.15f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        config.body,
+                        style = inter(17, 400, FsColors.TextDim, lineHeight = 1.45f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(Modifier.padding(top = 8.px)) {
+                    FsButton(
+                        text = config.primaryAction.label,
+                        onClick = config.primaryAction.onClick,
+                        modifier = primaryMod,
+                        kind = ButtonKind.Primary,
+                        icon = config.primaryAction.icon,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(bottom = FsSpacing.Lg),
+        horizontalArrangement = Arrangement.spacedBy(24.px),
+    ) {
+        // Left column (60%): primary diagnostic tonal card
+        Column(
+            modifier = Modifier
+                .weight(0.6f)
+                .fillMaxHeight()
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                .padding(horizontal = 40.px, vertical = 36.px),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(24.px)) {
+                Box(
+                    Modifier.size(72.px).clip(CircleShape).background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(config.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(36.px))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
+                    Text(
+                        config.title,
+                        style = grotesk(34, 700, FsColors.Text, tracking = -0.02f, lineHeight = 1.15f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        config.body,
+                        style = inter(17, 400, FsColors.TextDim, lineHeight = 1.45f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            FsButton(
+                text = config.primaryAction.label,
+                onClick = config.primaryAction.onClick,
+                modifier = primaryMod,
+                kind = ButtonKind.Primary,
+                icon = config.primaryAction.icon,
+            )
+        }
+
+        // Right column (40%): deeper tonal alternatives panel
+        Column(
+            modifier = Modifier
+                .weight(0.4f)
+                .fillMaxHeight()
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainerLow)
+                .padding(28.px),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.px)) {
+                Text(
+                    config.alternativesTitle.ifBlank { t(R.string.recovery_try_instead) },
+                    style = grotesk(22, 700, FsColors.Text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (config.chips.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                        config.chips.chunked(2).forEachIndexed { rowIdx, rowChips ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.px),
+                            ) {
+                                rowChips.forEachIndexed { colIdx, chip ->
+                                    val isFirstRight = rowIdx == 0 && colIdx == 0
+                                    val chipMod = Modifier
+                                        .weight(1f)
+                                        .then(if (isFirstRight) Modifier.focusRequester(firstRightFocus) else Modifier)
+                                        .then(if (colIdx == 0) Modifier.focusProperties { left = primaryFocus } else Modifier)
+                                        .then(if (rowIdx == 0 && config.upToTopBar) Modifier.upToTopBar() else Modifier)
+                                    TonalSurface(
+                                        onClick = chip.onClick,
+                                        modifier = chipMod,
+                                        shape = FsShapes.Pill,
+                                        container = FsColors.SurfaceContainerHigh,
+                                        focusedContainer = FsColors.SurfaceContainerHighest,
+                                        focusedScale = 1.05f,
+                                    ) {
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.px, vertical = 13.px),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.px),
+                                        ) {
+                                            chip.icon?.let { ic ->
+                                                Icon(
+                                                    ic,
+                                                    contentDescription = null,
+                                                    tint = FsColors.Accent,
+                                                    modifier = Modifier.size(18.px),
+                                                )
+                                            }
+                                            Text(
+                                                chip.label,
+                                                style = FsType.Button.copy(color = FsColors.Text),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (rowChips.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (config.shortcuts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                    config.shortcuts.forEachIndexed { index, shortcut ->
+                        val isFirstRight = config.chips.isEmpty() && index == 0
+                        val rowMod = Modifier
+                            .fillMaxWidth()
+                            .then(if (isFirstRight) Modifier.focusRequester(firstRightFocus) else Modifier)
+                            .focusProperties { left = primaryFocus }
+                            .then(if (isFirstRight && config.upToTopBar) Modifier.upToTopBar() else Modifier)
+                        TonalSurface(
+                            onClick = shortcut.onClick,
+                            modifier = rowMod,
+                            shape = FsShapes.Pill,
+                            container = FsColors.SurfaceContainerHigh,
+                            focusedContainer = FsColors.SurfaceContainerHighest,
+                            focusedScale = 1.03f,
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.px, vertical = 14.px),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.px),
+                                ) {
+                                    shortcut.icon?.let { ic ->
+                                        Icon(
+                                            ic,
+                                            contentDescription = null,
+                                            tint = FsColors.Accent,
+                                            modifier = Modifier.size(20.px),
+                                        )
+                                    }
+                                    Text(
+                                        shortcut.label,
+                                        style = inter(16, 500, FsColors.Text),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = FsColors.TextDim,
+                                    modifier = Modifier.size(22.px),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Subtle tonal skeleton pulse for loading states. */
 @Composable
 fun FsSkeletonBox(modifier: Modifier = Modifier, shape: Shape = FsShapes.Media) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val pulse by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FsMotion.Emphasized),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "skeletonPulse",
-    )
-    val color = lerp(FsColors.SkeletonBase, FsColors.SkeletonHighlight, pulse)
+    val motion = FsTheme.motion
+    val color = if (motion.reduced) {
+        FsColors.SkeletonBase
+    } else {
+        val transition = rememberInfiniteTransition(label = "skeleton")
+        val pulse by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = motion.emphasized),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "skeletonPulse",
+        )
+        lerp(FsColors.SkeletonBase, FsColors.SkeletonHighlight, pulse)
+    }
     Box(modifier.clip(shape).background(color))
 }
 
@@ -1149,11 +1472,16 @@ fun FsLoadingGrid(columns: Int, count: Int, itemHeight: Dp = 152.px, modifier: M
     val rows = (count + columns - 1) / columns
     Box(modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = FsSpacing.FocusSafePadding, vertical = 10.px),
+            Modifier.fillMaxWidth().padding(
+                start = FsSpacing.FocusSafePadding,
+                top = FsSpacing.FocusSafePadding,
+                end = FsSpacing.FocusSafePadding,
+                bottom = 10.px,
+            ),
             verticalArrangement = Arrangement.spacedBy(22.px),
         ) {
             repeat(rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.px)) {
                     repeat(columns) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.px)) {
                             FsSkeletonBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = FsShapes.Card)
@@ -1223,6 +1551,66 @@ val LocalReturnFocus = staticCompositionLocalOf { mutableStateOf<String?>(null) 
 val LocalDownTargets = staticCompositionLocalOf<MutableMap<String, FocusRequester>> { mutableStateMapOf() }
 val LocalScreenKey = staticCompositionLocalOf { "root" }
 val LocalTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
+val LocalTopBarHasFocus = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(false) }
+
+/**
+ * Pure state machine for [Modifier.focusSlot]: remembers whether a dynamic action
+ * container held focus before a state key transition so focus is restored to the
+ * replacement control only when the user was already inside that container.
+ */
+internal class FocusSlotState(initialKey: Any?) {
+    var hasFocus: Boolean = false
+        private set
+    var lastKey: Any? = initialKey
+        private set
+    var pendingRestore: Boolean = false
+        private set
+
+    fun onFocusChanged(focused: Boolean) {
+        hasFocus = focused
+        if (focused) pendingRestore = false
+    }
+
+    fun onKeyChanged(newKey: Any?) {
+        if (newKey == lastKey) return
+        if (hasFocus) pendingRestore = true
+        lastKey = newKey
+    }
+
+    fun onTopBarFocusChanged(topBarFocused: Boolean) {
+        if (topBarFocused) pendingRestore = false
+    }
+
+    fun consumeRestore(succeeded: Boolean) {
+        if (succeeded) pendingRestore = false
+    }
+}
+
+/**
+ * Tracks whether focus sits inside a dynamic action container via [onFocusChanged].
+ * When [stateKey] changes while this container holds focus, restores focus to [target]
+ * on the next frame; never steals focus from [TopBar] or other regions.
+ */
+@Composable
+fun Modifier.focusSlot(stateKey: Any?, target: FocusRequester): Modifier {
+    val topBarHasFocus = LocalTopBarHasFocus.current
+    val state = remember { FocusSlotState(stateKey) }
+    state.onKeyChanged(stateKey)
+
+    LaunchedEffect(topBarHasFocus.value) {
+        state.onTopBarFocusChanged(topBarHasFocus.value)
+    }
+
+    LaunchedEffect(stateKey) {
+        if (!state.pendingRestore) return@LaunchedEffect
+        withFrameNanos { }
+        if (!state.pendingRestore || topBarHasFocus.value) return@LaunchedEffect
+        val restored = runCatching { target.requestFocus() }.isSuccess
+        state.consumeRestore(restored)
+    }
+
+    return this.onFocusChanged { state.onFocusChanged(it.hasFocus) }
+}
 
 @Composable
 fun Modifier.upToTopBar(): Modifier {
