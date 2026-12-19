@@ -337,7 +337,9 @@ internal fun shouldSuppressHomeBringIntoView(
     carouselHasFocus: Boolean,
     popularRowHasFocus: Boolean,
     firstVisibleItemIndex: Int,
-): Boolean = carouselHasFocus || (popularRowHasFocus && firstVisibleItemIndex == 0)
+    firstVisibleItemScrollOffset: Int = 0,
+): Boolean = carouselHasFocus ||
+    (popularRowHasFocus && firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0)
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -415,11 +417,23 @@ fun HomeScreen(
         val groups = remember(data.allApps) { byCategory(data.allApps) { it.tags } }
 
         val defaultSpec = LocalBringIntoViewSpec.current
-        val heroAwareSpec = remember(defaultSpec, listState) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val topClearancePx = remember(density, Sizing.scale) {
+            with(density) { (FsSpacing.ScreenTop + 72.px + FsSpacing.Sm + 44.px).toPx() }
+        }
+        val heroAwareSpec = remember(defaultSpec, listState, topClearancePx) {
             object : BringIntoViewSpec {
                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                    if (shouldSuppressHomeBringIntoView(carouselHasFocus, popularRowHasFocus, listState.firstVisibleItemIndex)) {
+                    if (shouldSuppressHomeBringIntoView(
+                            carouselHasFocus,
+                            popularRowHasFocus,
+                            listState.firstVisibleItemIndex,
+                            listState.firstVisibleItemScrollOffset,
+                        )
+                    ) {
                         0f
+                    } else if (offset < topClearancePx && size < containerSize - topClearancePx) {
+                        offset - topClearancePx
                     } else {
                         defaultSpec.calculateScrollDistance(offset, size, containerSize)
                     }
@@ -519,32 +533,34 @@ fun HomeScreen(
                             Text(t(if (data.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
                         }
 
-                        LazyRow(
-                            modifier = Modifier
-                                .focusRestorer()
-                                .onFocusChanged { popularRowHasFocus = it.hasFocus }
-                                .focusProperties { up = activeHeroFocus },
-                            contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                            horizontalArrangement = Arrangement.spacedBy(18.px),
-                        ) {
-                            items(data.rows.take(6), key = { it.appId }) { r ->
-                                AppBannerCard(
-                                    name = r.name,
-                                    developer = r.developerName,
-                                    icon = r.iconUrl,
-                                    cover = r.coverUrl,
-                                    likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
-                                    pct = r.workingPct,
-                                    modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
-                                    onClick = { onOpenApp(r.appId) },
-                                )
-                            }
-                            item(key = "see-all-charts") {
-                                SeeAllCard(
-                                    title = t(R.string.see_all),
-                                    subtitle = t(R.string.tab_leaderboard),
-                                    onClick = onSeeAll,
-                                )
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides defaultSpec) {
+                            LazyRow(
+                                modifier = Modifier
+                                    .focusRestorer()
+                                    .onFocusChanged { popularRowHasFocus = it.hasFocus }
+                                    .focusProperties { up = activeHeroFocus },
+                                contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                horizontalArrangement = Arrangement.spacedBy(18.px),
+                            ) {
+                                items(data.rows.take(6), key = { it.appId }) { r ->
+                                    AppBannerCard(
+                                        name = r.name,
+                                        developer = r.developerName,
+                                        icon = r.iconUrl,
+                                        cover = r.coverUrl,
+                                        likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
+                                        pct = r.workingPct,
+                                        modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                        onClick = { onOpenApp(r.appId) },
+                                    )
+                                }
+                                item(key = "see-all-charts") {
+                                    SeeAllCard(
+                                        title = t(R.string.see_all),
+                                        subtitle = t(R.string.tab_leaderboard),
+                                        onClick = onSeeAll,
+                                    )
+                                }
                             }
                         }
                     }
@@ -562,13 +578,15 @@ fun HomeScreen(
                                 Text(t(R.string.tab_categories), style = FsType.Heading)
                             }
                             if (groups.isNotEmpty()) {
-                                LazyRow(
-                                    modifier = Modifier.focusRestorer(),
-                                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                                    horizontalArrangement = Arrangement.spacedBy(16.px),
-                                ) {
-                                    items(groups, key = { it.first.name }) { (cat, apps) ->
-                                        HomeCategoryCard(cat, apps.size) { onChooseCategory(cat.name) }
+                                CompositionLocalProvider(LocalBringIntoViewSpec provides defaultSpec) {
+                                    LazyRow(
+                                        modifier = Modifier.focusRestorer(),
+                                        contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                        horizontalArrangement = Arrangement.spacedBy(16.px),
+                                    ) {
+                                        items(groups, key = { it.first.name }) { (cat, apps) ->
+                                            HomeCategoryCard(cat, apps.size) { onChooseCategory(cat.name) }
+                                        }
                                     }
                                 }
                             } else {
@@ -592,29 +610,31 @@ fun HomeScreen(
                                 Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
                                 Text(t(R.string.most_liked), style = FsType.Heading)
                             }
-                            LazyRow(
-                                modifier = Modifier.focusRestorer(),
-                                contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                                horizontalArrangement = Arrangement.spacedBy(18.px),
-                            ) {
-                                items(data.rows.drop(6), key = { it.appId }) { r ->
-                                    AppBannerCard(
-                                        name = r.name,
-                                        developer = r.developerName,
-                                        icon = r.iconUrl,
-                                        cover = r.coverUrl,
-                                        likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
-                                        pct = r.workingPct,
-                                        modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
-                                        onClick = { onOpenApp(r.appId) },
-                                    )
-                                }
-                                item(key = "see-all-more-charts") {
-                                    SeeAllCard(
-                                        title = t(R.string.see_all),
-                                        subtitle = t(R.string.tab_leaderboard),
-                                        onClick = onSeeAll,
-                                    )
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides defaultSpec) {
+                                LazyRow(
+                                    modifier = Modifier.focusRestorer(),
+                                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                    horizontalArrangement = Arrangement.spacedBy(18.px),
+                                ) {
+                                    items(data.rows.drop(6), key = { it.appId }) { r ->
+                                        AppBannerCard(
+                                            name = r.name,
+                                            developer = r.developerName,
+                                            icon = r.iconUrl,
+                                            cover = r.coverUrl,
+                                            likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
+                                            pct = r.workingPct,
+                                            modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                            onClick = { onOpenApp(r.appId) },
+                                        )
+                                    }
+                                    item(key = "see-all-more-charts") {
+                                        SeeAllCard(
+                                            title = t(R.string.see_all),
+                                            subtitle = t(R.string.tab_leaderboard),
+                                            onClick = onSeeAll,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -958,7 +978,8 @@ private fun ImmersiveHeroSlide(
                         interactionSource = likeInteraction,
                         modifier = Modifier
                             .height(48.px)
-                            .upToTopBar(),
+                            .upToTopBar()
+                            .focusProperties { right = FocusRequester.Cancel },
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,

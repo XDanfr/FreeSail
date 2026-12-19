@@ -993,7 +993,12 @@ fun TopBar(
                 val attachSearchUp = upTarget != null && upTargetOwner == TopBarFocusTarget.Search
                 Tab(
                     selected = searchSelected,
-                    onFocus = { focusedTabIndex = 0 },
+                    onFocus = {
+                        focusedTabIndex = 0
+                        if (tabRowHasFocus && current != null && !searchSelected) {
+                            onSearch()
+                        }
+                    },
                     onClick = onSearch,
                     modifier = Modifier
                         .then(if (searchSelected) Modifier.focusRequester(tabRowFocus) else Modifier)
@@ -1034,7 +1039,7 @@ fun TopBar(
                         selected = selected,
                         onFocus = {
                             focusedTabIndex = tabIndex
-                            if (tabRowHasFocus && current != null && current != tab) {
+                            if (tabRowHasFocus && (searchSelected || current != null) && current != tab) {
                                 lastSelectedByTabRow = tab
                                 onSelect(tab)
                             }

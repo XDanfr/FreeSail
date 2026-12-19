@@ -32,11 +32,14 @@ class HomeFocusLogicTest {
         assertTrue(shouldSuppressHomeBringIntoView(carouselHasFocus = true, popularRowHasFocus = false, firstVisibleItemIndex = 0))
         assertTrue(shouldSuppressHomeBringIntoView(carouselHasFocus = true, popularRowHasFocus = false, firstVisibleItemIndex = 1))
 
-        // Popular row focused while hero is still item 0: suppress competing scroll jump.
-        assertTrue(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = true, firstVisibleItemIndex = 0))
+        // Popular row focused while hero is still unscrolled at top: suppress competing scroll jump.
+        assertTrue(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = true, firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0))
+
+        // Popular row focused while hero is partially scrolled (returning up from below): allow scrolling so row clears top bar.
+        assertFalse(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = true, firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 120))
 
         // Popular row focused after hero scrolled off-screen: allow normal scrolling.
-        assertFalse(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = true, firstVisibleItemIndex = 1))
+        assertFalse(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = true, firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 0))
 
         // Categories and lower rows: always allow default scrolling so scrim triggers.
         assertFalse(shouldSuppressHomeBringIntoView(carouselHasFocus = false, popularRowHasFocus = false, firstVisibleItemIndex = 0))
