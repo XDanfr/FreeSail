@@ -450,7 +450,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                                 tint = FsColors.TextNav,
                                 modifier = Modifier.align(Alignment.Center).size(24.px),
                             )
-                            primary && busy -> Text("…", style = grotesk(26, 700, labelColor), modifier = Modifier.align(Alignment.Center))
+                            primary && busy -> FsContainedLoadingIndicator(Modifier.align(Alignment.Center), size = 36.px)
                             primary -> Row(
                                 Modifier.align(Alignment.Center),
                                 verticalAlignment = Alignment.CenterVertically,

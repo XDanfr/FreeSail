@@ -53,7 +53,10 @@ fun ShareDialog(code: String, appName: String, onClose: () -> Unit) {
                     QrCodeImage(link, Modifier.fillMaxSize())
                 }
             } else {
-                FsSkeletonBox(Modifier.size(300.px), FsShapes.Card)
+                Box(Modifier.size(300.px), contentAlignment = Alignment.Center) {
+                    FsSkeletonBox(Modifier.fillMaxSize(), FsShapes.Card)
+                    FsContainedLoadingIndicator(size = 56.px)
+                }
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {

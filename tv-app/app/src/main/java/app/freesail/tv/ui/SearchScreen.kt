@@ -134,7 +134,7 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
         }
         when (val s = m.state) {
             SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
-            SearchState.Loading -> TileGridSkeleton(rows = 2)
+            SearchState.Loading -> FsLoadingGrid(columns = 6, count = 12, modifier = Modifier.weight(1f))
             is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
             is SearchState.Failed -> Column(
                 Modifier.fillMaxWidth().padding(top = 64.px),
