@@ -282,7 +282,7 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
         return
     }
     LazyColumn(
-        modifier = Modifier.focusRestorer(),
+        modifier = Modifier.focusRestorer().topBarDownTarget(),
         contentPadding = PaddingValues(horizontal = 4.px, vertical = 14.px),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
     ) {
@@ -487,7 +487,8 @@ fun SetupGuideScreen(onDone: () -> Unit) {
             .padding(horizontal = 48.px, vertical = 24.px)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(40.px)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .topBarDownTarget(existing = if (allowed) cont else start),
         verticalArrangement = Arrangement.spacedBy(18.px),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {

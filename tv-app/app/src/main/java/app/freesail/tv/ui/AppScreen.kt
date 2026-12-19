@@ -244,7 +244,7 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
     val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(d.id, vm.state, vm.progress::class) { runCatching { primaryFocus.requestFocus() } }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
+    Column(Modifier.fillMaxSize().topBarDownTarget(existing = primaryFocus), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
         Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             Card { Screenshots(d) }
@@ -269,7 +269,7 @@ private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
                 TonalSurface(
                     onClick = onBack,
-                    modifier = Modifier.focusRequester(loadingFocus),
+                    modifier = Modifier.focusRequester(loadingFocus).topBarDownTarget(existing = loadingFocus),
                     shape = FsShapes.Pill,
                     container = FsColors.SurfaceContainerHigh,
                     focusedContainer = FsColors.SurfaceContainerHighest,

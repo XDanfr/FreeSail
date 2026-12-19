@@ -133,13 +133,15 @@ fun PostScreen() {
             Modifier
                 .width(400.px)
                 .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
-                .padding(30.px),
+                .padding(30.px)
+                .then(if (cardPhase != "loading") Modifier.topBarDownTarget(existing = focus) else Modifier),
         ) {
             AnimatedContent(
                 targetState = cardPhase,
                 transitionSpec = { fadeIn(FsMotion.fastEffects()) togetherWith fadeOut(FsMotion.fastEffects()) },
                 label = "postCard",
             ) { phase ->
+                val actionFocusModifier = if (phase == cardPhase) Modifier.focusRequester(focus) else Modifier
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.px),
@@ -148,7 +150,7 @@ fun PostScreen() {
                         phase == "error" -> {
                             CardTitle(t(R.string.no_code))
                             CardText(vm.error.orEmpty())
-                            FsButton(t(R.string.try_again), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                            FsButton(t(R.string.try_again), vm::restart, actionFocusModifier, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                         }
                         phase == "loading" || p == null -> {
                             FsSkeletonBox(Modifier.size(220.px), FsShapes.Tile)
@@ -170,12 +172,12 @@ fun PostScreen() {
                                 Text(t(R.string.its_code), style = inter(15, 400, FsColors.TextDim))
                                 Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
                             }
-                            FsButton(t(R.string.post_another), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
+                            FsButton(t(R.string.post_another), vm::restart, actionFocusModifier, kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
                         }
                         s?.claimed == true && s.expired -> {
                             CardTitle(t(R.string.session_ended))
                             CardText(t(R.string.session_text))
-                            FsButton(t(R.string.start_again), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                            FsButton(t(R.string.start_again), vm::restart, actionFocusModifier, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                         }
                         s?.claimed == true -> {
                             Box(Modifier.size(72.px).clip(CircleShape).background(FsColors.PrimaryContainer), contentAlignment = Alignment.Center) {
@@ -183,7 +185,7 @@ fun PostScreen() {
                             }
                             CardTitle(t(R.string.phone_connected))
                             CardText(t(R.string.finish_phone))
-                            FsButton(t(R.string.different_phone), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost)
+                            FsButton(t(R.string.different_phone), vm::restart, actionFocusModifier, kind = ButtonKind.Ghost)
                         }
                         else -> {
                             Box(Modifier.size(220.px).clip(FsShapes.Tile).background(Color.White).padding(FsSpacing.Md)) {
@@ -199,7 +201,7 @@ fun PostScreen() {
                                 Text(spacedCode(p.code), style = FsType.Code)
                             }
                             Text(t(R.string.code_15), style = FsType.Small, textAlign = TextAlign.Center)
-                            FsButton(t(R.string.new_code), vm::restart, Modifier.focusRequester(focus), kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, sizePx = 14, padH = 18)
+                            FsButton(t(R.string.new_code), vm::restart, actionFocusModifier, kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, sizePx = 14, padH = 18)
                         }
                     }
                 }

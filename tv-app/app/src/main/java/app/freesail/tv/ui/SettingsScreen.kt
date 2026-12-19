@@ -129,7 +129,10 @@ fun SettingsScreen() {
                 up.message?.takeIf { u != null }?.let {
                     Text(it, style = inter(15, 400, if (up.failed) FsColors.Destructive else FsColors.TextNav, lineHeight = 1.4f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                Row(
+                    Modifier.topBarDownTarget(existing = first),
+                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                ) {
                     if (u != null) {
                         // While downloading, the same button cancels: press once to arm, again to confirm.
                         val downloading = up.progress != null
