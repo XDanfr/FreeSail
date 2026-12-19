@@ -1,5 +1,7 @@
 package app.freesail.tv.ui
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.focusable
 import android.app.Application
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -97,7 +99,6 @@ class PostVm(app: Application) : AndroidViewModel(app) {
 @Composable
 fun PostScreen() {
     val vm: PostVm = viewModel()
-    val focus = remember { FocusRequester() }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.px)) {
             Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
@@ -119,98 +120,118 @@ fun PostScreen() {
             }
         }
 
-        val p = vm.pairing
-        val s = vm.status
-        val cardPhase = when {
-            vm.error != null -> "error"
-            p == null -> "loading"
-            s?.postStatus != null && s.postStatus != "draft" -> "result-${s.postStatus}"
-            s?.claimed == true && s.expired -> "expired"
-            s?.claimed == true -> "claimed"
-            else -> "qr-${p.token}"
-        }
+        PostCard(vm.pairing, vm.status, vm.error, vm::restart)
+    }
+}
 
-        Box(
-            Modifier
-                .width(400.px)
-                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
-                .padding(30.px)
-                .topBarDownTarget(focus)
-                .focusSlot(stateKey = cardPhase, target = focus),
-        ) {
-            AnimatedContent(
-                targetState = cardPhase,
-                transitionSpec = { fadeIn(FsMotion.fastEffects()) togetherWith fadeOut(FsMotion.fastEffects()) },
-                label = "postCard",
-            ) { phase ->
-                val actionFocus = if (phase == cardPhase) Modifier.focusRequester(focus) else Modifier
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.px),
-                ) {
-                    when {
-                        phase == "error" -> {
-                            CardTitle(t(R.string.no_code))
-                            CardText(vm.error.orEmpty())
-                            FsButton(t(R.string.try_again), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+/** What the card shows; a new [phase] is a new card. */
+internal data class PostCardState(val pairing: Pairing?, val status: PairingStatus?, val error: String?) {
+    val phase: String
+        get() = when {
+            error != null -> "error"
+            pairing == null -> "loading"
+            status?.postStatus != null && status.postStatus != "draft" -> "result-${status.postStatus}"
+            status?.claimed == true && status.expired -> "expired"
+            status?.claimed == true -> "claimed"
+            else -> "qr-${pairing.token}"
+        }
+}
+
+/**
+ * The card with the code, and what became of it. Every state keeps the remote's focus
+ * in the card: while a new code loads the card itself has it, then the new button.
+ */
+@Composable
+internal fun PostCard(pairing: Pairing?, status: PairingStatus?, error: String?, onRestart: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val card = PostCardState(pairing, status, error)
+
+    Box(
+        Modifier
+            .width(400.px)
+            .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+            .padding(30.px)
+            .topBarDownTarget(focus)
+            .focusSlot(stateKey = card.phase, target = focus),
+    ) {
+        AnimatedContent(
+            targetState = card,
+            contentKey = { it.phase },
+            transitionSpec = { fadeIn(FsMotion.fastEffects()) togetherWith fadeOut(FsMotion.fastEffects()) },
+            label = "postCard",
+        ) { shown ->
+            // What this card was made for: one that fades out keeps its button (and the focus on it) until the next is there.
+            val phase = shown.phase
+            val p = shown.pairing
+            val s = shown.status
+            val actionFocus = if (phase == card.phase) Modifier.focusRequester(focus) else Modifier
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.px),
+            ) {
+                when {
+                    phase == "error" -> {
+                        CardTitle(t(R.string.no_code))
+                        CardText(shown.error.orEmpty())
+                        FsButton(t(R.string.try_again), onRestart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                    }
+                    phase == "loading" || p == null -> {
+                        // Holds the remote's focus until the new button is there.
+                        FsSkeletonBox(actionFocus.focusable().testTag("post-loading").size(220.px), FsShapes.Tile)
+                        FsContainedLoadingIndicator(size = 56.px)
+                        CardText(t(R.string.getting_code))
+                    }
+                    s?.postStatus != null && s.postStatus != "draft" -> {
+                        val live = s.postStatus == "live"
+                        CardTitle(
+                            when (s.postStatus) {
+                                "live" -> t(R.string.app_is_live, s.appName ?: t(R.string.your_app))
+                                "review" -> t(R.string.sent_review)
+                                else -> t(R.string.not_accepted)
+                            },
+                        )
+                        if (s.postStatus == "review") CardText(t(R.string.review_text, s.appName ?: t(R.string.your_app)))
+                        if (s.postStatus == "rejected") CardText(t(R.string.phone_shows_why))
+                        if (s.shortCode != null && (live || s.postStatus == "review")) {
+                            Text(t(R.string.its_code), style = FsType.Small.copy(color = FsColors.TextDim))
+                            Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
                         }
-                        phase == "loading" || p == null -> {
-                            FsSkeletonBox(Modifier.size(220.px), FsShapes.Tile)
-                            FsContainedLoadingIndicator(size = 56.px)
-                            CardText(t(R.string.getting_code))
+                        FsButton(t(R.string.post_another), onRestart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
+                    }
+                    s?.claimed == true && s.expired -> {
+                        CardTitle(t(R.string.session_ended))
+                        CardText(t(R.string.session_text))
+                        FsButton(t(R.string.start_again), onRestart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
+                    }
+                    s?.claimed == true -> {
+                        Box(Modifier.size(72.px).clip(CircleShape).background(FsColors.PrimaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(34.px))
                         }
-                        s?.postStatus != null && s.postStatus != "draft" -> {
-                            val live = s.postStatus == "live"
-                            CardTitle(
-                                when (s.postStatus) {
-                                    "live" -> t(R.string.app_is_live, s.appName ?: t(R.string.your_app))
-                                    "review" -> t(R.string.sent_review)
-                                    else -> t(R.string.not_accepted)
-                                },
-                            )
-                            if (s.postStatus == "review") CardText(t(R.string.review_text, s.appName ?: t(R.string.your_app)))
-                            if (s.postStatus == "rejected") CardText(t(R.string.phone_shows_why))
-                            if (s.shortCode != null && (live || s.postStatus == "review")) {
-                                Text(t(R.string.its_code), style = FsType.Small.copy(color = FsColors.TextDim))
-                                Text(s.shortCode, style = grotesk(44, 700, tracking = 0.06f))
+                        CardTitle(t(R.string.phone_connected))
+                        CardText(t(R.string.finish_phone))
+                        FsButton(t(R.string.different_phone), onRestart, actionFocus, kind = ButtonKind.Ghost)
+                    }
+                    else -> {
+                        Box(Modifier.size(220.px).clip(FsShapes.Tile).background(Color.White).padding(FsSpacing.Md)) {
+                            QrCodeImage(pairingLink(BuildConfig.POST_PAGE_URL, p.token), Modifier.fillMaxSize())
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.px)) {
+                            Text(t(R.string.no_camera), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
+                                Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            FsButton(t(R.string.post_another), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Add)
+                            Text(t(R.string.and_enter), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
+                            Text(spacedCode(p.code), style = FsType.Code)
                         }
-                        s?.claimed == true && s.expired -> {
-                            CardTitle(t(R.string.session_ended))
-                            CardText(t(R.string.session_text))
-                            FsButton(t(R.string.start_again), vm::restart, actionFocus, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
-                        }
-                        s?.claimed == true -> {
-                            Box(Modifier.size(72.px).clip(CircleShape).background(FsColors.PrimaryContainer), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(34.px))
-                            }
-                            CardTitle(t(R.string.phone_connected))
-                            CardText(t(R.string.finish_phone))
-                            FsButton(t(R.string.different_phone), vm::restart, actionFocus, kind = ButtonKind.Ghost)
-                        }
-                        else -> {
-                            Box(Modifier.size(220.px).clip(FsShapes.Tile).background(Color.White).padding(FsSpacing.Md)) {
-                                QrCodeImage(pairingLink(BuildConfig.POST_PAGE_URL, p.token), Modifier.fillMaxSize())
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.px)) {
-                                Text(t(R.string.no_camera), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
-                                    Icon(Icons.Rounded.Link, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
-                                    Text(typeableAddress(BuildConfig.POST_PAGE_URL), style = inter(16, 600), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text(t(R.string.and_enter), style = FsType.Small.copy(color = FsColors.TextDim), textAlign = TextAlign.Center)
-                                Text(spacedCode(p.code), style = FsType.Code)
-                            }
-                            Text(t(R.string.code_15), style = FsType.Small, textAlign = TextAlign.Center)
-                            FsButton(t(R.string.new_code), vm::restart, actionFocus, kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, compact = true, padH = 18)
-                        }
+                        Text(t(R.string.code_15), style = FsType.Small, textAlign = TextAlign.Center)
+                        FsButton(t(R.string.new_code), onRestart, actionFocus, kind = ButtonKind.Ghost, icon = Icons.Rounded.Refresh, compact = true, padH = 18)
                     }
                 }
             }
         }
     }
-}
+    }
 
 @Composable
 private fun Step(n: Int, text: String) {
