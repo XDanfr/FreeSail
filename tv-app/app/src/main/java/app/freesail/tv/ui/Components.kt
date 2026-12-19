@@ -639,7 +639,7 @@ fun WorkingChip(pct: Double?) {
             tint = c,
             modifier = Modifier.size(16.px),
         )
-        Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = c), maxLines = 1)
+        Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = c), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -701,12 +701,13 @@ fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Mod
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
-                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1)
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     pct?.let { "${it.toInt()}%" } ?: "–",
                     style = FsType.Small.copy(fontWeight = FontWeight(500), color = pct?.let(::workingColor) ?: FsColors.TextFaint),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             SplitBar(pct, 4, single = true)
@@ -807,7 +808,7 @@ fun AppBannerCard(
                             tint = workingColor(pct),
                             modifier = Modifier.size(15.px),
                         )
-                        Text("${pct.toInt()}%", style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)), maxLines = 1)
+                        Text("${pct.toInt()}%", style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -833,7 +834,7 @@ fun AppBannerCard(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
-                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1)
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1386,7 +1387,7 @@ fun FsRecoverySurface(
                                             }
                                             Text(
                                                 chip.label,
-                                                style = inter(15, 600, FsColors.Text),
+                                                style = FsType.Button.copy(color = FsColors.Text),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )

@@ -377,8 +377,9 @@ class MainActivity : ComponentActivity() {
                                         onChoose = { category = it },
                                         focusFirstCard = focusAppsGrid,
                                         onFocusedFirstCard = { focusAppsGrid = false },
-                                        onSeePopular = { tab = Tab.Charts },
+                                        onMyApps = { tab = Tab.MyApps },
                                         onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                        onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; nav.clear(); nav.push(Route.Search) } },
                                     )
                                     Tab.Charts -> LeaderboardScreen(
                                         onOpenApp = open,

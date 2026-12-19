@@ -116,6 +116,7 @@ class SizingTest {
                 if (rawSp.containsMatchIn(line)) add("$fileName:${i + 1}: raw sp: ${line.trim()}")
             }
         }
+    }
 
     /** 10-foot readability floor: no UI text literal below 16 design px (12sp at Sizing.STANDARD = 0.75f). */
     @Test fun noTextBelow12spFloor() {

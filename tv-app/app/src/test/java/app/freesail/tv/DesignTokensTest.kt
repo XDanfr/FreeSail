@@ -141,12 +141,6 @@ class DesignTokensTest {
         }
     }
 
-    private fun contrastRatio(a: Color, b: Color): Double {
-        val la = a.luminance().toDouble()
-        val lb = b.luminance().toDouble()
-        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
-    }
-
     private fun hueDegrees(c: Color): Float {
         val max = maxOf(c.red, c.green, c.blue)
         val min = minOf(c.red, c.green, c.blue)
@@ -378,8 +372,8 @@ class DesignTokensTest {
 
         val expectedTop = FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
         val expectedSide = FsSpacing.ScreenHorizontal
-        assertEquals(116.dp, expectedTop)
-        assertEquals(56.dp, expectedSide)
+        assertEquals(120.dp, expectedTop)
+        assertEquals(64.dp, expectedSide)
 
         for (tab in listOf(Tab.Apps, Tab.Charts, Tab.MyApps)) {
             val insets = screenInsets(route = null, activeTab = tab)

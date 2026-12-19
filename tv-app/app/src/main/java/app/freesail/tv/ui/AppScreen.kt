@@ -370,7 +370,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 if (developerName.isNotEmpty()) {
                     Text(
                         t(R.string.by_developer, developerName),
-                        style = inter(14, 500, FsColors.TextNav),
+                        style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.TextNav),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 760.px),
@@ -401,7 +401,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                             horizontalArrangement = Arrangement.spacedBy(6.px),
                         ) {
                             Icon(Icons.Rounded.Info, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
-                            Text(t(R.string.read_more), style = inter(13, 600, FsColors.TextNav))
+                            Text(t(R.string.read_more), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav))
                         }
                     }
                 }
@@ -497,7 +497,7 @@ private fun DescriptionDialog(
             }
             Text(appName, style = grotesk(36, 700, tracking = -0.02f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (developerName.isNotEmpty()) {
-                Text(t(R.string.by_developer, developerName), style = inter(15, 600, FsColors.TextNav))
+                Text(t(R.string.by_developer, developerName), style = FsType.Button.copy(color = FsColors.TextNav))
             }
             Column(
                 Modifier
@@ -835,7 +835,7 @@ private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
                 horizontalArrangement = Arrangement.spacedBy(6.px),
             ) {
                 Icon(Icons.Rounded.Security, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
-                Text(triggerLabel, style = inter(13, 600, FsColors.TextNav), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(triggerLabel, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -356,7 +356,7 @@ internal fun tvTypography(): Typography = Typography(
     bodyLarge = FsType.Body,
     bodyMedium = FsType.Body,
     bodySmall = FsType.Small,
-    labelLarge = FsType.Button,
+    labelLarge = FsType.Label,
     labelMedium = FsType.Button,
     labelSmall = FsType.Small,
 )

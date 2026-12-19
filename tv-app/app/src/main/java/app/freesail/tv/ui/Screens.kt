@@ -187,6 +187,7 @@ fun AppsScreen(
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
         val firstAppFocus = remember { FocusRequester() }
+        val chipRowFocus = remember { FocusRequester() }
         val chipRowState = rememberLazyListState()
         val canScrollChipsForward by remember { derivedStateOf { chipRowState.canScrollForward } }
         val chipFadeAlpha by animateFloatAsState(
@@ -802,7 +803,7 @@ private fun CodeStatusPill(
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.px))
         Text(
             text = text,
-            style = inter(14, 500, contentColor),
+            style = FsType.Small.copy(fontWeight = FontWeight(500), color = contentColor),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

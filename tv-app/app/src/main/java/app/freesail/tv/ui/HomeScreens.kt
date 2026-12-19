@@ -358,21 +358,19 @@ fun HomeScreen(
     Loaded(
         loader = vm.loader,
         skeleton = { HomeLoadingSkeleton() },
-        modifier = Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal),
         errorShortcuts = listOf(
-            RecoveryAction(t(R.string.tab_my_apps), Icons.Rounded.Apps, onMyApps),
+            RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
             RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
             RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
         ),
-        registerTopBarDownTarget = true,
         upToTopBar = true,
     ) { data ->
         if (data.rows.isEmpty() || data.featured.isEmpty()) {
             FsRecoverySurface(
                 RecoveryConfig(
                     icon = Icons.Rounded.Apps,
-                    title = t(R.string.recovery_empty_title),
-                    body = t(R.string.none_all),
+                    title = t(R.string.none_all),
+                    body = t(R.string.recovery_apps_empty_body),
                     primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.loader::retry),
                     shortcuts = listOf(
                         RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
@@ -1277,7 +1275,6 @@ fun LeaderboardScreen(
                         RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
                     ),
                     upToTopBar = false,
-            onRetry = vm::retry,
                 )
             },
             errorShortcuts = listOf(
@@ -1469,7 +1466,6 @@ private fun LeaderPanel(
                     modifier = Modifier.fillMaxWidth(),
                     kind = ButtonKind.Ghost,
                     icon = Icons.Rounded.Info,
-                    sizePx = 14,
                     padH = 12,
                 )
                 if (appsLoading) {
@@ -1477,6 +1473,7 @@ private fun LeaderPanel(
                         t(R.string.upd_checking),
                         style = FsType.Small.copy(color = FsColors.TextDim),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
