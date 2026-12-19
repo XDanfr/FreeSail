@@ -915,9 +915,13 @@ fun TopBar(
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
 
-        val selectedIdx = current?.ordinal ?: 0
+        val selectedIdx = when {
+            searchSelected -> 0
+            current != null -> current.ordinal + 1
+            else -> 1
+        }
         val tabRowFocus = remember { FocusRequester() }
-        var focusedTabIndex by remember { mutableIntStateOf(0) }
+        var focusedTabIndex by remember { mutableIntStateOf(selectedIdx) }
         var tabRowHasFocus by remember { mutableStateOf(false) }
         var lastSelectedByTabRow by remember { mutableStateOf<Tab?>(null) }
         LaunchedEffect(current) {
@@ -926,9 +930,9 @@ fun TopBar(
                 if (current == selectedByTabRow) lastSelectedByTabRow = null
                 return@LaunchedEffect
             }
-            if (tabRowHasFocus && current != null && focusedTabIndex != current.ordinal) {
+            if (tabRowHasFocus && current != null && focusedTabIndex != current.ordinal + 1) {
                 yield()
-                if (tabRowHasFocus && lastSelectedByTabRow == null && focusedTabIndex != current.ordinal) {
+                if (tabRowHasFocus && lastSelectedByTabRow == null && focusedTabIndex != current.ordinal + 1) {
                     runCatching { tabRowFocus.requestFocus() }
                 }
             }
@@ -955,7 +959,11 @@ fun TopBar(
                     .focusRestorer(tabRowFocus),
                 separator = { Spacer(Modifier.width(4.px)) },
                 indicator = { tabPositions, doesTabRowHaveFocus ->
-                    val indicatorIdx = if (current != null) selectedIdx else if (doesTabRowHaveFocus) focusedTabIndex else -1
+                    val indicatorIdx = when {
+                        doesTabRowHaveFocus -> focusedTabIndex
+                        searchSelected || current != null -> selectedIdx
+                        else -> -1
+                    }
                     if (indicatorIdx >= 0) {
                         tabPositions.getOrNull(indicatorIdx)?.let { pos ->
                             FsPillIndicator(
@@ -968,14 +976,50 @@ fun TopBar(
                     }
                 },
             ) {
+                val attachSearchUp = upTarget != null && upTargetOwner == TopBarFocusTarget.Search
+                Tab(
+                    selected = searchSelected,
+                    onFocus = { focusedTabIndex = 0 },
+                    onClick = onSearch,
+                    modifier = Modifier
+                        .then(if (searchSelected) Modifier.focusRequester(tabRowFocus) else Modifier)
+                        .then(if (attachSearchUp) Modifier.focusRequester(upTarget) else Modifier)
+                        .focusProperties { downTarget?.let { down = it } },
+                    colors = TabDefaults.pillIndicatorTabColors(
+                        contentColor = FsColors.TextNav,
+                        inactiveContentColor = FsColors.TextNav,
+                        selectedContentColor = FsColors.OnPrimaryContainer,
+                        focusedContentColor = FsColors.Background,
+                        focusedSelectedContentColor = FsColors.Background,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.px, vertical = 10.px),
+                        horizontalArrangement = Arrangement.spacedBy(7.px),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.px),
+                        )
+                        Text(
+                            text = t(R.string.tab_search),
+                            style = FsType.Button.copy(fontWeight = FontWeight(if (searchSelected) 600 else 500), color = Color.Unspecified),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Tab.entries.forEach { tab ->
+                    val tabIndex = tab.ordinal + 1
                     val selected = tab == current
-                    val isFallbackTab = tab.ordinal == selectedIdx
+                    val isFallbackTab = !searchSelected && tabIndex == selectedIdx
                     val attachUpTarget = upTarget != null && upTargetOwner == TopBarFocusTarget.Tab && isFallbackTab
                     Tab(
                         selected = selected,
                         onFocus = {
-                            focusedTabIndex = tab.ordinal
+                            focusedTabIndex = tabIndex
                             if (tabRowHasFocus && current != null && current != tab) {
                                 lastSelectedByTabRow = tab
                                 onSelect(tab)
@@ -1014,28 +1058,6 @@ fun TopBar(
             horizontalArrangement = Arrangement.spacedBy(10.px),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onSearch,
-                modifier = Modifier
-                    .size(44.px)
-                    .then(if (upTarget != null && upTargetOwner == TopBarFocusTarget.Search) Modifier.focusRequester(upTarget) else Modifier)
-                    .focusProperties { downTarget?.let { down = it } },
-                shape = IconButtonDefaults.shape(CircleShape),
-                colors = IconButtonDefaults.colors(
-                    containerColor = if (searchSelected) FsColors.PrimaryContainer else trackFill,
-                    contentColor = if (searchSelected) FsColors.OnPrimaryContainer else FsColors.TextNav,
-                    focusedContainerColor = FsColors.Text,
-                    focusedContentColor = FsColors.Background,
-                ),
-                border = IconButtonDefaults.border(
-                    border = Border.None,
-                    focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = CircleShape),
-                ),
-                scale = IconButtonDefaults.scale(focusedScale = 1.06f),
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = t(R.string.tab_search), modifier = Modifier.size(20.px))
-            }
-
             FsButton(
                 text = t(R.string.tab_code),
                 onClick = onCode,
