@@ -958,7 +958,6 @@ private fun ImmersiveHeroSlide(
                         interactionSource = likeInteraction,
                         modifier = Modifier
                             .height(48.px)
-                            .animateContentSize(animationSpec = FsMotion.spatial())
                             .upToTopBar(),
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
@@ -974,7 +973,10 @@ private fun ImmersiveHeroSlide(
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxHeight().padding(horizontal = 18.px),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .animateContentSize(animationSpec = FsMotion.spatial())
+                                .padding(horizontal = 18.px),
                             horizontalArrangement = Arrangement.spacedBy(8.px),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
