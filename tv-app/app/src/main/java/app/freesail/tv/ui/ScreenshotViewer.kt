@@ -66,7 +66,7 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                     }
                 },
         ) {
-            Crossfade(targetState = index, animationSpec = FsMotion.fastEffects(), label = "screenshot") { current ->
+            Crossfade(targetState = index, animationSpec = FsTheme.motion.fastEffects(), label = "screenshot") { current ->
                 AsyncImage(
                     resolveStorageUrl(urls[current], BuildConfig.SUPABASE_URL),
                     null,

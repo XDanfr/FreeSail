@@ -60,8 +60,8 @@ import app.freesail.tv.ui.AppsScreen
 import app.freesail.tv.ui.EnterCodeScreen
 import app.freesail.tv.ui.FreeSailTheme
 import app.freesail.tv.ui.FsColors
-import app.freesail.tv.ui.FsMotion
 import app.freesail.tv.ui.FsSpacing
+import app.freesail.tv.ui.FsTheme
 import app.freesail.tv.ui.HomeScreen
 import app.freesail.tv.ui.LaunchOverlay
 import app.freesail.tv.ui.LeaderboardScreen
@@ -263,6 +263,7 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .padding(start = sideInset, end = sideInset, top = topInset),
                 ) {
+                    val motion = FsTheme.motion
                     AnimatedContent(
                         targetState = Triple(screenKey, topEntry, tab),
                         transitionSpec = {
@@ -272,16 +273,18 @@ class MainActivity : ComponentActivity() {
                             val targetTab = targetState.third
                             if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
                                 val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
-                                (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
-                                    fadeIn(FsMotion.screenEnter()))
+                                (slideInHorizontally(motion.screenEnter()) { dir * it / 5 } +
+                                    fadeIn(motion.screenEnter()))
                                     .togetherWith(
-                                        slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
-                                            fadeOut(FsMotion.screenExit()),
+                                        slideOutHorizontally(motion.screenExit()) { -dir * it / 5 } +
+                                            fadeOut(motion.screenExit()),
                                     )
+                            } else if (motion.reduced) {
+                                fadeIn(motion.fastEffects()).togetherWith(fadeOut(motion.fastEffects()))
                             } else {
-                                (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
-                                    scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
-                                    .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
+                                (fadeIn(tween(240, easing = motion.emphasized)) +
+                                    scaleIn(animationSpec = tween(240, easing = motion.emphasized), initialScale = 0.985f))
+                                    .togetherWith(fadeOut(tween(140, easing = motion.emphasizedAccelerate)))
                             }
                         },
                         contentKey = { it.first },
@@ -338,9 +341,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val scrimMotion = FsTheme.motion
                 val scrimAlpha by animateFloatAsState(
                     targetValue = if (isImmersiveHome && homeScrolled) 1f else 0f,
-                    animationSpec = tween(180, easing = FsMotion.Emphasized),
+                    animationSpec = if (scrimMotion.reduced) scrimMotion.fastEffects() else tween(180, easing = scrimMotion.emphasized),
                     label = "topBarScrim",
                 )
                 if (scrimAlpha > 0.01f) {

@@ -135,9 +135,10 @@ fun PostScreen() {
                 .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
                 .padding(30.px),
         ) {
+            val motion = FsTheme.motion
             AnimatedContent(
                 targetState = cardPhase,
-                transitionSpec = { fadeIn(FsMotion.fastEffects()) togetherWith fadeOut(FsMotion.fastEffects()) },
+                transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
                 label = "postCard",
             ) { phase ->
                 Column(

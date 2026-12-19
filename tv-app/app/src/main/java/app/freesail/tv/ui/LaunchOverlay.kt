@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 fun LaunchOverlay(
     onFinished: () -> Unit,
 ) {
+    val motion = FsTheme.motion
     val finished = rememberUpdatedState(onFinished)
     val logoScale = remember { Animatable(0.90f) }
     val logoAlpha = remember { Animatable(0f) }
@@ -45,17 +46,17 @@ fun LaunchOverlay(
 
     LaunchedEffect(Unit) {
         coroutineScope {
-            launch { logoAlpha.animateTo(1f, FsMotion.fastEffects()) }
-            launch { logoScale.animateTo(1f, FsMotion.spatial()) }
+            launch { logoAlpha.animateTo(1f, motion.fastEffects()) }
+            launch { logoScale.animateTo(1f, motion.spatial()) }
             launch {
                 delay(70)
-                wordmarkAlpha.animateTo(1f, FsMotion.effects())
+                wordmarkAlpha.animateTo(1f, motion.effects())
             }
         }
         delay(170)
         coroutineScope {
-            launch { exitScale.animateTo(1.03f, FsMotion.fastEffects()) }
-            launch { curtainAlpha.animateTo(0f, FsMotion.fastEffects()) }
+            launch { exitScale.animateTo(1.03f, motion.fastEffects()) }
+            launch { curtainAlpha.animateTo(0f, motion.fastEffects()) }
         }
         finished.value()
     }

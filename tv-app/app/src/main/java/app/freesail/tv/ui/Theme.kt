@@ -1,12 +1,15 @@
 package app.freesail.tv.ui
 
+import android.content.Context
 import android.content.res.Configuration
+import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,8 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +40,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.tv.material3.MaterialTheme
@@ -138,15 +148,6 @@ object FsColors {
     val Scrim = Color(0xCC000000)
     val SkeletonBase = SurfaceContainerLow
     val SkeletonHighlight = SurfaceContainerHigh
-
-    // Compatibility aliases mapping upstream glass/control tokens to M3E tonal surfaces.
-    val Glass = SurfaceContainerLow
-    val GlassFocused = SurfaceContainerHigh
-    val GlassBorder = OutlineVariant
-    val GlassHero = SurfaceContainer
-    val HeroBorder = OutlineVariant
-    val Control = SurfaceContainer
-    val ControlBorder = OutlineVariant
 }
 
 @Immutable
@@ -203,59 +204,103 @@ object FsSpacing {
     val FocusSafePadding: Dp get() = 8.px
 }
 
+/**
+ * Motion tokens with Android TV reduced-motion support.
+ *
+ * When `Settings.Global.ANIMATOR_DURATION_SCALE` is `0` (Developer options or accessibility
+ * "Remove animations"), spatial animations snap and color/alpha effects use a short crossfade.
+ * Read the active instance from [LocalFsMotion] (or [FsTheme.motion]).
+ */
 @Immutable
-class FsMotionTokens {
+class FsMotionTokens private constructor(val reduced: Boolean) {
     val emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val emphasizedAccelerate: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
-    fun <T> focusSpatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 450f,
-    )
+    fun <T> focusSpatial(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else spring(
+            dampingRatio = 0.78f,
+            stiffness = 450f,
+        )
 
-    fun <T> spatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 360f,
-    )
+    fun <T> spatial(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else spring(
+            dampingRatio = 0.82f,
+            stiffness = 360f,
+        )
 
-    fun <T> effects(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 500f,
-    )
+    fun <T> effects(): FiniteAnimationSpec<T> =
+        if (reduced) tween(SHORT_MS) else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 500f,
+        )
 
-    fun <T> fastEffects(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 160,
-        easing = emphasized,
-    )
+    fun <T> fastEffects(): FiniteAnimationSpec<T> =
+        if (reduced) tween(SHORT_MS) else tween(
+            durationMillis = 160,
+            easing = emphasized,
+        )
 
-    fun <T> screenEnter(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 180,
-        easing = emphasized,
-    )
+    fun <T> screenEnter(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else tween(
+            durationMillis = 180,
+            easing = emphasized,
+        )
 
-    fun <T> screenExit(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 130,
-        easing = emphasizedAccelerate,
-    )
+    fun <T> screenExit(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else tween(
+            durationMillis = 130,
+            easing = emphasizedAccelerate,
+        )
 
-    fun pillSpring(): FiniteAnimationSpec<Dp> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
-    )
+    fun pillSpring(): FiniteAnimationSpec<Dp> =
+        if (reduced) snap() else spring(
+            dampingRatio = 0.82f,
+            stiffness = 460f,
+        )
 
-    fun focusGlowEnter(): FiniteAnimationSpec<Float> = tween(
-        durationMillis = 180,
-        easing = emphasized,
-    )
+    fun focusGlowEnter(): FiniteAnimationSpec<Float> =
+        if (reduced) snap() else tween(
+            durationMillis = 180,
+            easing = emphasized,
+        )
 
-    fun focusGlowExit(): FiniteAnimationSpec<Float> = tween(
-        durationMillis = 260,
-        easing = emphasized,
-    )
+    fun focusGlowExit(): FiniteAnimationSpec<Float> =
+        if (reduced) snap() else tween(
+            durationMillis = 260,
+            easing = emphasized,
+        )
+
+    fun carouselEnter(): EnterTransition =
+        if (reduced) fadeIn(tween(SHORT_MS))
+        else fadeIn(tween(420, easing = emphasized)) +
+            scaleIn(animationSpec = tween(480, easing = emphasized), initialScale = 1.03f)
+
+    fun carouselExit(): ExitTransition =
+        if (reduced) fadeOut(tween(SHORT_MS))
+        else fadeOut(tween(240, easing = emphasizedAccelerate))
+
+    /** Delay before the [index]th item of a list appears: 30 ms apart, capped at [STAGGER_CAP]. */
+    fun staggerMillis(index: Int): Int =
+        if (reduced) 0 else index.coerceIn(0, STAGGER_CAP) * STAGGER_MS
+
+    companion object {
+        const val SHORT_MS = 150
+        const val STAGGER_MS = 30
+        const val STAGGER_CAP = 8
+
+        val Standard = FsMotionTokens(reduced = false)
+        val Reduced = FsMotionTokens(reduced = true)
+
+        /** [scale] is Settings.Global.ANIMATOR_DURATION_SCALE: 0 turns animations off. */
+        fun forAnimatorScale(scale: Float): FsMotionTokens = if (scale == 0f) Reduced else Standard
+
+        fun animatorScale(context: Context): Float =
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }
 }
 
 object FsMotion {
-    private val tokens = FsMotionTokens()
+    private val tokens = FsMotionTokens.Standard
     val Emphasized: Easing get() = tokens.emphasized
     val EmphasizedAccelerate: Easing get() = tokens.emphasizedAccelerate
     fun <T> focusSpatial(): FiniteAnimationSpec<T> = tokens.focusSpatial()
@@ -267,10 +312,8 @@ object FsMotion {
     fun pillSpring(): FiniteAnimationSpec<Dp> = tokens.pillSpring()
     fun focusGlowEnter(): FiniteAnimationSpec<Float> = tokens.focusGlowEnter()
     fun focusGlowExit(): FiniteAnimationSpec<Float> = tokens.focusGlowExit()
-    fun carouselEnter(): EnterTransition =
-        fadeIn(tween(420, easing = Emphasized)) + scaleIn(animationSpec = tween(480, easing = Emphasized), initialScale = 1.03f)
-    fun carouselExit(): ExitTransition =
-        fadeOut(tween(240, easing = EmphasizedAccelerate))
+    fun carouselEnter(): EnterTransition = tokens.carouselEnter()
+    fun carouselExit(): ExitTransition = tokens.carouselExit()
 }
 
 @OptIn(ExperimentalTextApi::class)
@@ -336,7 +379,18 @@ private val FsTypography
 
 val LocalFsShapes = staticCompositionLocalOf { FsShapeTokens() }
 val LocalFsSpacing = staticCompositionLocalOf { FsSpacingTokens() }
-val LocalFsMotion = staticCompositionLocalOf { FsMotionTokens() }
+val LocalFsMotion = staticCompositionLocalOf { FsMotionTokens.Standard }
+
+/** The motion set for the TV's current setting, checked again each time the app comes back. */
+@Composable
+fun rememberFsMotion(): FsMotionTokens {
+    val context = LocalContext.current
+    var motion by remember { mutableStateOf(FsMotionTokens.forAnimatorScale(FsMotionTokens.animatorScale(context))) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        motion = FsMotionTokens.forAnimatorScale(FsMotionTokens.animatorScale(context))
+    }
+    return motion
+}
 
 object FsTheme {
     val shapes: FsShapeTokens
@@ -349,11 +403,11 @@ object FsTheme {
 
 @Composable
 fun FreeSailTheme(content: @Composable () -> Unit) {
+    val motion = rememberFsMotion()
     CompositionLocalProvider(
         LocalFsShapes provides FsShapeTokens(),
         LocalFsSpacing provides FsSpacingTokens(),
-        LocalFsMotion provides FsMotionTokens(),
-        app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
+        LocalFsMotion provides motion,
     ) {
         val m3Colors = m3DarkColorScheme(
             primary = FsColors.Accent,

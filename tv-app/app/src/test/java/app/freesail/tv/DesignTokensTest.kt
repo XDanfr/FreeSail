@@ -1,150 +1,160 @@
 package app.freesail.tv
 
 import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.freesail.tv.ui.FsColors
+import app.freesail.tv.ui.FsMotionTokens
+import app.freesail.tv.ui.FsShapeTokens
+import app.freesail.tv.ui.FsShapes
+import app.freesail.tv.ui.FsSpacing
+import app.freesail.tv.ui.FsSpacingTokens
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Sizing
-import app.freesail.tv.ui.components.ButtonKind
-import app.freesail.tv.ui.components.buttonStyle
-import app.freesail.tv.ui.theme.FsMotion
-import app.freesail.tv.ui.theme.FsRadius
-import app.freesail.tv.ui.theme.FsRoles
-import app.freesail.tv.ui.theme.FsSpace
-import app.freesail.tv.ui.theme.FsTypeScale
-import app.freesail.tv.ui.theme.PressAction
-import app.freesail.tv.ui.theme.PressTracker
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Design tokens, motion and press handling (roadmap PR 14). */
+/** Consolidated Material 3 Expressive design tokens and reduced-motion behavior. */
 class DesignTokensTest {
     @After fun reset() = Sizing.update(960, 540)
 
-    // ------------------------------------------------------------ tokens
+    // ------------------------------------------------------------ spacing
 
-    @Test fun scalesAreThePlansValues() {
-        assertEquals(listOf(4, 8, 12, 16, 20, 24, 32, 48), FsSpace.scalePx)
-        assertEquals(listOf(12, 16, 22, 28), FsRadius.scalePx)
-        // A focused card grows from the card corner to the large one.
-        assertEquals(FsRadius.LARGE, FsRadius.CARD + FsRadius.FOCUS_GROWTH)
+    @Test fun spacingFollowsSizingScale() {
+        Sizing.update(960, 540) // scale = 0.75
+        assertEquals(3.dp, FsSpacing.Xxs)
+        assertEquals(6.dp, FsSpacing.Xs)
+        assertEquals(9.dp, FsSpacing.Sm)
+        assertEquals(12.dp, FsSpacing.Md)
+        assertEquals(18.dp, FsSpacing.Lg)
+        assertEquals(24.dp, FsSpacing.Xl)
+        assertEquals(36.dp, FsSpacing.Xxl)
+
+        Sizing.update(1280, 720) // scale = 1.0
+        val tokens = FsSpacingTokens()
+        assertEquals(4.dp, FsSpacing.Xxs)
+        assertEquals(16.dp, FsSpacing.Md)
+        assertEquals(48.dp, FsSpacing.Xxl)
+        assertEquals(56.dp, FsSpacing.ScreenHorizontal)
+        assertEquals(FsSpacing.Md, tokens.md)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
     }
 
-    @Test fun spacingFollowsTheSizingScale() {
-        Sizing.update(960, 540)
-        assertEquals(12.dp, FsSpace.md)
+    // ------------------------------------------------------------ shapes
+
+    @Test fun shapesUsePillButtonsAndScaledCorners() {
+        Sizing.update(1280, 720) // scale = 1.0
+        val tokens = FsShapeTokens()
+        assertEquals(RoundedCornerShape(50), FsShapes.Pill)
+        assertEquals(RoundedCornerShape(50), FsShapes.Button)
+        assertEquals(CornerSize(12.dp), FsShapes.Small.topStart)
+        assertEquals(CornerSize(16.dp), FsShapes.Media.topStart)
+        assertEquals(CornerSize(20.dp), FsShapes.Tile.topStart)
+        assertEquals(CornerSize(24.dp), FsShapes.Card.topStart)
+        assertEquals(CornerSize(28.dp), FsShapes.Hero.topStart)
+        assertEquals(CornerSize(32.dp), FsShapes.Dialog.topStart)
+        assertEquals(FsShapes.Card, tokens.card)
+        assertEquals(FsShapes.Button, tokens.button)
+
+        Sizing.update(960, 540) // scale = 0.75
+        assertEquals(CornerSize(18.dp), FsShapes.Card.topStart)
+    }
+
+    // ------------------------------------------------------------ colors
+
+    @Test fun tonalSurfacesAndSemanticColorsAreDistinct() {
+        val surfaces = listOf(
+            FsColors.SurfaceContainerLowest,
+            FsColors.Background,
+            FsColors.SurfaceContainerLow,
+            FsColors.SurfaceContainer,
+            FsColors.SurfaceContainerHigh,
+            FsColors.SurfaceContainerHighest,
+        )
+        assertEquals(surfaces.size, surfaces.toSet().size)
+
+        // Working / Broken are strictly reserved for report status (SPEC §7), distinct from Accent/Warning/Destructive.
+        assertNotEquals(FsColors.Working, FsColors.Broken)
+        assertNotEquals(FsColors.Working, FsColors.Accent)
+        assertNotEquals(FsColors.Broken, FsColors.Destructive)
+        assertNotEquals(FsColors.Broken, FsColors.Warning)
+        assertNotEquals(FsColors.Accent, FsColors.OnAccent)
+    }
+
+    // ------------------------------------------------------------ typography
+
+    @Test fun typographyScaleIsOrdered() {
         Sizing.update(1280, 720)
-        assertEquals(16.dp, FsSpace.md)
-        assertEquals(48.dp, FsSpace.xxxl)
+        assertTrue(FsType.Display.fontSize.value > FsType.Title.fontSize.value)
+        assertTrue(FsType.Title.fontSize.value > FsType.SectionTitle.fontSize.value)
+        assertTrue(FsType.SectionTitle.fontSize.value > FsType.Heading.fontSize.value)
+        assertTrue(FsType.Heading.fontSize.value > FsType.CardTitle.fontSize.value)
+        assertTrue(FsType.CardTitle.fontSize.value >= FsType.Body.fontSize.value)
+        assertTrue(FsType.Body.fontSize.value > FsType.Small.fontSize.value)
     }
 
-    @Test fun rolesUseTodaysColours() {
-        assertEquals(FsColors.Accent, FsRoles.primary)
-        assertEquals(FsColors.Background, FsRoles.surface)
-        assertEquals(FsColors.TextDim, FsRoles.onSurfaceVariant)
-        assertEquals(FsColors.GlassBorder, FsRoles.outline)
-        assertEquals(listOf(FsColors.Glass, FsColors.Control, FsColors.GlassFocused),
-            listOf(FsRoles.surfaceContainerLow, FsRoles.surfaceContainer, FsRoles.surfaceContainerHigh))
-        // Green and red only for working / broken (SPEC §7).
-        assertEquals(FsColors.Working, FsRoles.working)
-        assertEquals(FsColors.Broken, FsRoles.broken)
+    // ------------------------------------------------------------ motion & reduced motion
+
+    @Test fun reducedMotionOnlyWhenAnimatorScaleIsZero() {
+        assertSame(FsMotionTokens.Reduced, FsMotionTokens.forAnimatorScale(0f))
+        assertTrue(FsMotionTokens.Reduced.reduced)
+        assertSame(FsMotionTokens.Standard, FsMotionTokens.forAnimatorScale(0.5f))
+        assertSame(FsMotionTokens.Standard, FsMotionTokens.forAnimatorScale(1f))
+        assertSame(FsMotionTokens.Standard, FsMotionTokens.forAnimatorScale(10f))
+        assertFalse(FsMotionTokens.Standard.reduced)
     }
 
-    @Test fun theOldTypeNamesAreTheTypeScale() {
-        assertEquals(FsTypeScale.Title, FsType.Title)
-        assertEquals(FsTypeScale.Body, FsType.Body)
-        assertEquals(FsTypeScale.LabelSmall, FsType.Small)
-        assertTrue(FsTypeScale.Display.fontSize.value > FsTypeScale.Headline.fontSize.value)
-        assertTrue(FsTypeScale.Headline.fontSize.value > FsTypeScale.Title.fontSize.value)
-    }
-
-    // ------------------------------------------------------------ motion
-
-    @Test fun reducedMotionOnlyWhenAnimationsAreOff() {
-        assertSame(FsMotion.Reduced, FsMotion.forAnimatorScale(0f))
-        assertSame(FsMotion.Standard, FsMotion.forAnimatorScale(0.5f))
-        assertSame(FsMotion.Standard, FsMotion.forAnimatorScale(1f))
-        assertSame(FsMotion.Standard, FsMotion.forAnimatorScale(10f))
-    }
-
-    @Test fun springValues() {
-        val m = FsMotion.Standard
+    @Test fun standardMotionSpringAndTweenValues() {
+        val m = FsMotionTokens.Standard
         fun spring(s: Any?) = s as SpringSpec<*>
-        assertEquals(0.9f, spring(m.spatialFast<Float>()).dampingRatio, 0f)
-        assertEquals(1400f, spring(m.spatialFast<Float>()).stiffness, 0f)
-        assertEquals(700f, spring(m.spatialDefault<Float>()).stiffness, 0f)
-        assertEquals(300f, spring(m.spatialSlow<Float>()).stiffness, 0f)
-        assertEquals(0.6f, spring(m.spatialBouncy<Float>()).dampingRatio, 0f)
-        // Colour and alpha never overshoot.
-        assertEquals(1f, spring(m.effectsFast<Float>()).dampingRatio, 0f)
-        assertEquals(1f, spring(m.effectsDefault<Float>()).dampingRatio, 0f)
-        assertEquals(FsMotion.MEDIUM_MS, (m.medium<Float>() as TweenSpec<*>).durationMillis)
+
+        assertEquals(0.78f, spring(m.focusSpatial<Float>()).dampingRatio, 0f)
+        assertEquals(450f, spring(m.focusSpatial<Float>()).stiffness, 0f)
+        assertEquals(0.82f, spring(m.spatial<Float>()).dampingRatio, 0f)
+        assertEquals(360f, spring(m.spatial<Float>()).stiffness, 0f)
+        assertEquals(0.82f, spring(m.pillSpring()).dampingRatio, 0f)
+        assertEquals(460f, spring(m.pillSpring()).stiffness, 0f)
+
+        // Color and alpha effects never overshoot.
+        assertEquals(Spring.DampingRatioNoBouncy, spring(m.effects<Float>()).dampingRatio, 0f)
+        assertEquals(500f, spring(m.effects<Float>()).stiffness, 0f)
+
+        assertEquals(160, (m.fastEffects<Float>() as TweenSpec<*>).durationMillis)
+        assertEquals(180, (m.screenEnter<Float>() as TweenSpec<*>).durationMillis)
+        assertEquals(130, (m.screenExit<Float>() as TweenSpec<*>).durationMillis)
+        assertEquals(180, (m.focusGlowEnter() as TweenSpec<*>).durationMillis)
+        assertEquals(260, (m.focusGlowExit() as TweenSpec<*>).durationMillis)
     }
 
-    @Test fun reducedMotionSnapsMovesAndKeepsAShortFade() {
-        val m = FsMotion.Reduced
-        assertTrue(m.spatialFast<Float>() is SnapSpec<*>)
-        assertTrue(m.spatialBouncy<Float>() is SnapSpec<*>)
-        assertTrue(m.long<Float>() is SnapSpec<*>)
-        assertEquals(FsMotion.SHORT_MS, (m.effectsFast<Float>() as TweenSpec<*>).durationMillis)
+    @Test fun reducedMotionSnapsSpatialAndUsesShortFadeForEffects() {
+        val m = FsMotionTokens.Reduced
+        assertTrue(m.focusSpatial<Float>() is SnapSpec<*>)
+        assertTrue(m.spatial<Float>() is SnapSpec<*>)
+        assertTrue(m.pillSpring() is SnapSpec<Dp>)
+        assertTrue(m.screenEnter<Float>() is SnapSpec<*>)
+        assertTrue(m.screenExit<Float>() is SnapSpec<*>)
+        assertTrue(m.focusGlowEnter() is SnapSpec<*>)
+        assertTrue(m.focusGlowExit() is SnapSpec<*>)
+
+        assertEquals(FsMotionTokens.SHORT_MS, (m.effects<Float>() as TweenSpec<*>).durationMillis)
+        assertEquals(FsMotionTokens.SHORT_MS, (m.fastEffects<Float>() as TweenSpec<*>).durationMillis)
     }
 
-    @Test fun stagger() {
-        val m = FsMotion.Standard
+    @Test fun staggerCapsAtEightAndDisablesWhenReduced() {
+        val m = FsMotionTokens.Standard
         assertEquals(listOf(0, 30, 60), (0..2).map(m::staggerMillis))
         assertEquals(240, m.staggerMillis(8))
-        assertEquals(240, m.staggerMillis(50)) // capped at 8 items
-        assertEquals(0, FsMotion.Reduced.staggerMillis(5))
-    }
-
-    // ------------------------------------------------------------ press
-
-    @Test fun aClickIsKeyUpAfterThisItemsKeyDown() {
-        val p = PressTracker()
-        assertEquals(PressAction.Press, p.onKey(down = true, repeat = false))
-        assertEquals(PressAction.Hold, p.onKey(down = true, repeat = true)) // held: repeats
-        assertEquals(PressAction.Click, p.onKey(down = false, repeat = false))
-        assertEquals(false, p.pressed)
-    }
-
-    @Test fun aStrayKeyUpDoesNothing() {
-        // The press that opened this screen ends here: not a click.
-        val p = PressTracker()
-        assertEquals(PressAction.Ignore, p.onKey(down = false, repeat = false))
-        // A key held down before focus arrived only sends repeats: no press.
-        assertEquals(PressAction.Hold, p.onKey(down = true, repeat = true))
-        assertEquals(PressAction.Ignore, p.onKey(down = false, repeat = false))
-    }
-
-    @Test fun focusLeavingCancelsThePress() {
-        val p = PressTracker()
-        p.onKey(down = true, repeat = false)
-        p.cancel()
-        assertEquals(PressAction.Ignore, p.onKey(down = false, repeat = false))
-    }
-
-    // ------------------------------------------------------------ buttons
-
-    @Test fun buttonStyles() {
-        val primary = buttonStyle(ButtonKind.Primary)
-        assertEquals(FsColors.Accent, primary.colors.container)
-        assertEquals(Color.White, primary.colors.focusedBorder) // blue on blue can't be seen
-        assertEquals(FsColors.OnAccent, primary.text)
-        assertEquals(FsColors.Accent, buttonStyle(ButtonKind.Tonal).colors.focusedBorder)
-        assertEquals(Color.Transparent, buttonStyle(ButtonKind.Ghost).colors.container)
-        assertEquals(FsColors.TextFaint, buttonStyle(ButtonKind.Primary, enabled = false).text)
-        assertNotEquals(FsColors.Accent, buttonStyle(ButtonKind.Primary, enabled = false).colors.container)
-    }
-
-    @Test fun aToggleLooksPrimaryWhenOn() {
-        assertEquals(buttonStyle(ButtonKind.Primary), buttonStyle(ButtonKind.Toggle, selected = true))
-        assertEquals(buttonStyle(ButtonKind.Tonal), buttonStyle(ButtonKind.Toggle, selected = false))
+        assertEquals(240, m.staggerMillis(50))
+        assertEquals(0, FsMotionTokens.Reduced.staggerMillis(5))
     }
 }

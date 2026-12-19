@@ -47,7 +47,7 @@ fun ShareDialog(code: String, appName: String, onClose: () -> Unit) {
     val close = remember { FocusRequester() }
 
     FsDialogShell(onDismissRequest = onClose) {
-        Crossfade(targetState = ready, animationSpec = FsMotion.fastEffects(), label = "shareQr") { isReady ->
+        Crossfade(targetState = ready, animationSpec = FsTheme.motion.fastEffects(), label = "shareQr") { isReady ->
             if (isReady) {
                 Box(Modifier.size(300.px).clip(FsShapes.Card).background(Color.White).padding(20.px)) {
                     QrCodeImage(link, Modifier.fillMaxSize())

@@ -178,7 +178,7 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
 
             Crossfade(
                 targetState = activeGroup?.first?.name ?: "all",
-                animationSpec = FsMotion.fastEffects(),
+                animationSpec = FsTheme.motion.fastEffects(),
                 label = "appsGrid",
             ) {
                 LazyVerticalGrid(
@@ -371,18 +371,19 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
             Icon(Icons.Rounded.Dialpad, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
             Text(t(R.string.enter_code_title), style = FsType.Title)
         }
+        val motion = FsTheme.motion
         Row(horizontalArrangement = Arrangement.spacedBy(12.px)) {
             repeat(CodeEntry.MAX) { i ->
                 val ch = entry.digits.getOrNull(i)?.toString()
                 val isCurrent = i == entry.digits.length && entry.digits.length < CodeEntry.MAX
                 val slotFill by animateColorAsState(
                     if (ch != null) FsColors.PrimaryContainer else FsColors.SurfaceContainer,
-                    FsMotion.effects(),
+                    motion.effects(),
                     label = "slotFill",
                 )
                 val slotScale by animateFloatAsState(
                     if (ch != null) 1.03f else 1f,
-                    FsMotion.focusSpatial(),
+                    motion.focusSpatial(),
                     label = "slotScale",
                 )
                 Box(
@@ -414,7 +415,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                             primary -> FsColors.SurfaceContainer
                             else -> FsColors.SurfaceContainerHigh
                         },
-                        FsMotion.effects(),
+                        motion.effects(),
                         label = "keyBg",
                     )
                     val labelColor by animateColorAsState(
@@ -423,7 +424,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                             primary -> FsColors.TextFaint
                             else -> FsColors.Text
                         },
-                        FsMotion.effects(),
+                        motion.effects(),
                         label = "keyFg",
                     )
                     TonalSurface(

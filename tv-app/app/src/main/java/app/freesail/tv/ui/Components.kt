@@ -126,9 +126,10 @@ fun Modifier.fsFocusGlow(
     shape: Shape = FsShapes.Card,
     color: Color = FsColors.Accent,
 ): Modifier {
+    val motion = FsTheme.motion
     val progress by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = if (isFocused) FsMotion.focusGlowEnter() else FsMotion.focusGlowExit(),
+        animationSpec = if (isFocused) motion.focusGlowEnter() else motion.focusGlowExit(),
         label = "fsFocusGlow",
     )
     if (progress <= 0.01f) return this
@@ -339,10 +340,11 @@ fun FsButton(
         }
     }
 
-    val container by animateColorAsState(targetContainer, FsMotion.effects(), label = "m3BtnBg")
-    val content by animateColorAsState(targetContent, FsMotion.effects(), label = "m3BtnFg")
-    val focusedContainer by animateColorAsState(targetFocusedContainer, FsMotion.effects(), label = "m3BtnFocusBg")
-    val focusedContent by animateColorAsState(targetFocusedContent, FsMotion.effects(), label = "m3BtnFocusFg")
+    val motion = FsTheme.motion
+    val container by animateColorAsState(targetContainer, motion.effects(), label = "m3BtnBg")
+    val content by animateColorAsState(targetContent, motion.effects(), label = "m3BtnFg")
+    val focusedContainer by animateColorAsState(targetFocusedContainer, motion.effects(), label = "m3BtnFocusBg")
+    val focusedContent by animateColorAsState(targetFocusedContent, motion.effects(), label = "m3BtnFocusFg")
 
     Button(
         onClick = { if (enabled) onClick() },
@@ -401,32 +403,6 @@ fun FreeSailBrandMark(
         }
     }
 }
-/** Non-focusable tonal container (compatibility shim for upstream `glass` modifier). */
-fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.SurfaceContainer, border: Color = Color.Transparent): Modifier =
-    this.clip(shape).background(fill)
-
-/** Tonal focusable surface compatibility shim for upstream `GlassSurface` call sites. */
-@Composable
-fun GlassSurface(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    shape: Shape = CardShape,
-    container: Color = FsColors.SurfaceContainerLow,
-    focusedContainer: Color = FsColors.SurfaceContainerHigh,
-    border: Color = Color.Transparent,
-    focusedBorder: Color = FsColors.Accent,
-    focusedScale: Float = 1.04f,
-    content: @Composable BoxScope.() -> Unit,
-) = TonalSurface(
-    onClick = onClick,
-    modifier = modifier,
-    shape = shape,
-    container = container,
-    focusedContainer = focusedContainer,
-    focusedBorder = focusedBorder,
-    focusedScale = focusedScale,
-    content = content,
-)
 
 private val TILE_COLORS = listOf(
     Color(0xFFE5484D) to Color.White, Color(0xFF3B82F6) to Color.White, Color(0xFF8B5CF6) to Color.White,
@@ -527,8 +503,9 @@ fun FsStatusBadge(
 /** Green/red split bar with smooth spring fill. */
 @Composable
 fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single: Boolean = false) {
+    val motion = FsTheme.motion
     val targetFraction = if (pct == null) 0f else (pct / 100.0).toFloat().coerceIn(0f, 1f)
-    val animatedFraction by animateFloatAsState(targetValue = targetFraction, animationSpec = FsMotion.spatial(), label = "splitBar")
+    val animatedFraction by animateFloatAsState(targetValue = targetFraction, animationSpec = motion.spatial(), label = "splitBar")
     Row(modifier.fillMaxWidth().height(heightPx.px).clip(FsShapes.Pill).background(FsColors.Track)) {
         if (pct == null) return@Row
         if (animatedFraction > 0.001f) {
@@ -931,9 +908,14 @@ private fun FsPillIndicator(
     activeColor: Color,
     inactiveColor: Color,
 ) {
-    val width by animateDpAsState(currentTabPosition.width, FsMotion.pillSpring(), label = "pillW")
-    val leftOffset by animateDpAsState(currentTabPosition.left, FsMotion.pillSpring(), label = "pillL")
-    val pillColor by animateColorAsState(if (doesTabRowHaveFocus) activeColor else inactiveColor, tween(110), label = "pillC")
+    val motion = FsTheme.motion
+    val width by animateDpAsState(currentTabPosition.width, motion.pillSpring(), label = "pillW")
+    val leftOffset by animateDpAsState(currentTabPosition.left, motion.pillSpring(), label = "pillL")
+    val pillColor by animateColorAsState(
+        if (doesTabRowHaveFocus) activeColor else inactiveColor,
+        if (motion.reduced) motion.fastEffects() else tween(110),
+        label = "pillC",
+    )
     Box(
         Modifier
             .fillMaxWidth()
@@ -1066,10 +1048,11 @@ fun FsDialogShell(
     width: Dp = 980.px,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val motion = FsTheme.motion
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    val alpha by animateFloatAsState(if (visible) 1f else 0f, FsMotion.fastEffects(), label = "dialogAlpha")
-    val scale by animateFloatAsState(if (visible) 1f else 0.96f, FsMotion.spatial(), label = "dialogScale")
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, motion.fastEffects(), label = "dialogAlpha")
+    val scale by animateFloatAsState(if (visible) 1f else 0.96f, motion.spatial(), label = "dialogScale")
 
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(

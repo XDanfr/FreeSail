@@ -75,7 +75,7 @@ fun NoteDialog(
     FsDialogShell(onDismissRequest = onClose) {
         val p = pairing
         if (!done) {
-            Crossfade(targetState = p?.token, animationSpec = FsMotion.fastEffects(), label = "noteQr") { token ->
+            Crossfade(targetState = p?.token, animationSpec = FsTheme.motion.fastEffects(), label = "noteQr") { token ->
                 if (token != null) {
                     Box(Modifier.size(300.px).clip(FsShapes.Card).background(Color.White).padding(20.px)) {
                         QrCodeImage(pairingLink(BuildConfig.NOTE_PAGE_URL, token), Modifier.fillMaxSize())

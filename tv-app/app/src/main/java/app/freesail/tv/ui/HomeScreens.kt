@@ -234,9 +234,10 @@ fun HomeScreen(
         }
     }
 
+    val motion = FsTheme.motion
     val carouselHeight by animateDpAsState(
         targetValue = if (carouselHasFocus) 608.px else 418.px,
-        animationSpec = FsMotion.spatial(),
+        animationSpec = motion.spatial(),
         label = "carouselHeight",
     )
 
@@ -252,8 +253,8 @@ fun HomeScreen(
                     itemCount = vm.featured.size,
                     carouselState = carouselState,
                     autoScrollDurationMillis = 7_500L,
-                    contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
-                    contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
+                    contentTransformStartToEnd = motion.carouselEnter() togetherWith motion.carouselExit(),
+                    contentTransformEndToStart = motion.carouselEnter() togetherWith motion.carouselExit(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(carouselHeight)
@@ -527,18 +528,19 @@ private fun ImmersiveHeroSlide(
 ) {
     val context = LocalContext.current
     val cover = resolveStorageUrl(app.coverUrl, BuildConfig.SUPABASE_URL)
+    val motion = FsTheme.motion
     val (fallbackTint, _) = remember(app.name) { tileColors(app.name) }
     var extractedTint by remember(app.id) { mutableStateOf<Color?>(null) }
     val ambientTarget = extractedTint ?: fallbackTint
     val ambient by animateColorAsState(
         targetValue = ambientTarget,
-        animationSpec = tween(420, easing = FsMotion.Emphasized),
+        animationSpec = if (motion.reduced) motion.fastEffects() else tween(420, easing = motion.emphasized),
         label = "heroAmbient",
     )
 
-    val bannerWidth by animateDpAsState(if (expanded) 500.px else 430.px, FsMotion.spatial(), label = "heroBannerW")
-    val bannerHeight by animateDpAsState(if (expanded) 281.px else 242.px, FsMotion.spatial(), label = "heroBannerH")
-    val iconSize by animateDpAsState(if (expanded) 96.px else 80.px, FsMotion.spatial(), label = "heroIconSize")
+    val bannerWidth by animateDpAsState(if (expanded) 500.px else 430.px, motion.spatial(), label = "heroBannerW")
+    val bannerHeight by animateDpAsState(if (expanded) 281.px else 242.px, motion.spatial(), label = "heroBannerH")
+    val iconSize by animateDpAsState(if (expanded) 96.px else 80.px, motion.spatial(), label = "heroIconSize")
 
     Box(Modifier.fillMaxSize().background(FsColors.Background)) {
         // Clean ambient radial backdrop tinted by the banner's dominant color.
@@ -637,7 +639,7 @@ private fun ImmersiveHeroSlide(
                         onClick = onToggleLike,
                         modifier = Modifier
                             .height(48.px)
-                            .animateContentSize(animationSpec = FsMotion.spatial())
+                            .animateContentSize(animationSpec = motion.spatial())
                             .upToTopBar(),
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
@@ -666,11 +668,11 @@ private fun ImmersiveHeroSlide(
                                 targetState = app.likeCount,
                                 transitionSpec = {
                                     val up = targetState > initialState
-                                    val enter = slideInVertically(animationSpec = FsMotion.spatial()) { h -> if (up) h / 2 else -h / 2 } +
-                                        fadeIn(animationSpec = FsMotion.effects())
-                                    val exit = slideOutVertically(animationSpec = FsMotion.spatial()) { h -> if (up) -h / 2 else h / 2 } +
-                                        fadeOut(animationSpec = FsMotion.fastEffects())
-                                    (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> FsMotion.spatial() })
+                                    val enter = slideInVertically(animationSpec = motion.spatial()) { h -> if (up) h / 2 else -h / 2 } +
+                                        fadeIn(animationSpec = motion.effects())
+                                    val exit = slideOutVertically(animationSpec = motion.spatial()) { h -> if (up) -h / 2 else h / 2 } +
+                                        fadeOut(animationSpec = motion.fastEffects())
+                                    (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> motion.spatial() })
                                 },
                                 label = "likeCount",
                             ) { count ->
@@ -875,7 +877,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                     }
                 }
                 vm.focused?.let { f ->
-                    Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
+                    Crossfade(targetState = f.appId, animationSpec = FsTheme.motion.fastEffects(), label = "leaderPanel") { id ->
                         val current = rows.firstOrNull { it.appId == id } ?: f
                         LeaderPanel(current, vm.apps[id], vm.period, vm.liked, { onInstall(id) }, vm::toggleLike)
                     }
@@ -893,9 +895,10 @@ private fun LeaderRowItem(
     onFocus: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val motion = FsTheme.motion
     var focused by remember { mutableStateOf(false) }
-    val rankColor by animateColorAsState(if (focused || selected) FsColors.Text else FsColors.RankDim, FsMotion.effects(), label = "rankColor")
-    val countColor by animateColorAsState(if (focused) FsColors.Accent else FsColors.Text, FsMotion.effects(), label = "countColor")
+    val rankColor by animateColorAsState(if (focused || selected) FsColors.Text else FsColors.RankDim, motion.effects(), label = "rankColor")
+    val countColor by animateColorAsState(if (focused) FsColors.Accent else FsColors.Text, motion.effects(), label = "countColor")
 
     ListItem(
         selected = selected,

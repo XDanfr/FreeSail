@@ -93,10 +93,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusable
 import app.freesail.tv.R
 import app.freesail.tv.Services
-import app.freesail.tv.ui.components.ButtonKind
-import app.freesail.tv.ui.components.ChipRow
-import app.freesail.tv.ui.components.FsButton
-import app.freesail.tv.ui.components.FsChip
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.SearchModel
 import app.freesail.tv.util.SearchQuery
@@ -134,7 +130,7 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
         }
         when (val s = m.state) {
             SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
-            SearchState.Loading -> TileGridSkeleton(rows = 2)
+            SearchState.Loading -> FsLoadingGrid(columns = 4, count = 8)
             is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
             is SearchState.Failed -> Column(
                 Modifier.fillMaxWidth().padding(top = 64.px),
@@ -196,7 +192,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
     val active = pillFocused || editing
     val shape = RoundedCornerShape(50)
     Row(
-        modifier.height(56.px).glass(shape, if (active) FsColors.GlassFocused else FsColors.Control)
+        modifier.height(56.px).tonalCard(shape, if (active) FsColors.SurfaceContainerHigh else FsColors.SurfaceContainer)
             .border(FocusBorder, if (active) FsColors.Accent else Color.Transparent, shape)
             .onPreviewKeyEvent { e ->
                 // OK on the pill starts typing (key-up, so the press doesn't reach the keyboard).
