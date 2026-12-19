@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.freesail.tv.ui.px
@@ -43,7 +44,7 @@ fun FsButton(
     kind: ButtonKind = if (primary) ButtonKind.Primary else ButtonKind.Tonal,
     enabled: Boolean = true,
     selected: Boolean = false,
-    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+    textStyle: TextStyle = MaterialTheme.typography.labelMedium,
     padH: Int = if (kind == ButtonKind.Primary) 30 else 24,
 ) {
     val style = buttonStyle(kind, enabled, selected)
@@ -52,7 +53,7 @@ fun FsButton(
         radius = FsRadius.BUTTON, enabled = enabled, contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, style = textStyle.copy(fontWeight = FontWeight(style.weight), color = style.text), maxLines = 1,
+            text, style = textStyle.copy(fontWeight = FontWeight(style.weight), color = style.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = padH.px, vertical = 14.px),
         )
     }

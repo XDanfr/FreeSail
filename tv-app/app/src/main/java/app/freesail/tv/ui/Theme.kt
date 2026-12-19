@@ -32,8 +32,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.ColorScheme as M3ColorScheme
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
+import androidx.compose.material3.Shapes as M3Shapes
+import androidx.compose.material3.Typography as M3Typography
 import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
+import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Shapes
 import androidx.tv.material3.Typography
@@ -90,10 +94,10 @@ val FocusBorder: Dp get() = (2 * Sizing.scale / Sizing.STANDARD).dp
 object FsColors {
     val Background = Color(0xFF0B0D11)
     val SurfaceContainerLowest = Color(0xFF07090C)
-    val SurfaceContainerLow = Color(0xFF11161F)
-    val SurfaceContainer = Color(0xFF161C27)
-    val SurfaceContainerHigh = Color(0xFF1E2634)
-    val SurfaceContainerHighest = Color(0xFF273142)
+    val SurfaceContainerLow = Color(0xFF141A24)
+    val SurfaceContainer = Color(0xFF1D2533)
+    val SurfaceContainerHigh = Color(0xFF273143)
+    val SurfaceContainerHighest = Color(0xFF323E54)
 
     val Accent = Color(0xFF3D9BFF)
     val OnAccent = Color(0xFF04172E)
@@ -117,6 +121,22 @@ object FsColors {
     val Broken = Color(0xFFF2555A)
     val BrokenContainer = Color(0xFF3C1619)
 
+    // Trust check status (isolated from report green/red, SPEC §7)
+    val TrustClean = Color(0xFF7DD3FC)
+    val TrustWarn = Color(0xFFF5A623)
+    val TrustFlagged = Color(0xFFF28B82)
+
+    // Fallback app tile and hero ambient swatches (cool & neutral only; excludes red/green hues, SPEC §7)
+    val TilePalette: List<Pair<Color, Color>> = listOf(
+        Color(0xFF3B82F6) to Color.White,
+        Color(0xFF6366F1) to Color.White,
+        Color(0xFF8B5CF6) to Color.White,
+        Color(0xFF0EA5E9) to Color(0xFF031A26),
+        Color(0xFF0284C7) to Color.White,
+        Color(0xFF64748B) to Color.White,
+        Color(0xFF475569) to Color.White,
+    )
+
     // System feedback (non-report warnings & destructive actions)
     val Warning = Color(0xFFF5A623)
     val Destructive = Color(0xFFF28B82)
@@ -127,14 +147,14 @@ object FsColors {
     val Text = Color(0xFFE8EAED)
     val TextNav = Color(0xFFC4CAD4)
     val TextDim = Color(0xFF9AA3AE)
-    val TextFaint = Color(0xFF7C8592)
-    val RankDim = Color(0xFF5A616C)
+    val TextFaint = Color(0xFF8F99A8)
+    val RankDim = Color(0xFF68717F)
 
     // Outlines & overlays
     val Outline = Color(0xFF475366)
     val OutlineVariant = Color(0xFF232B38)
     val Track = SurfaceContainerHighest
-    val Chip = Color(0xEB161C27)
+    val Chip = Color(0xEB1D2533)
     val Scrim = Color(0xCC000000)
     val SkeletonBase = SurfaceContainerLow
     val SkeletonHighlight = SurfaceContainerHigh
@@ -183,10 +203,11 @@ class FsSpacingTokens {
     val lg: Dp get() = 24.px
     val xl: Dp get() = 32.px
     val xxl: Dp get() = 48.px
-    val screenHorizontal: Dp get() = 56.px
-    val screenTop: Dp get() = 32.px
+    val screenHorizontal: Dp get() = 64.px
+    val screenTop: Dp get() = 36.px
+    val screenBottom: Dp get() = 36.px
     val topBarGap: Dp get() = 24.px
-    val focusSafePadding: Dp get() = 8.px
+    val focusSafePadding: Dp get() = 20.px
 }
 
 object FsSpacing {
@@ -197,10 +218,11 @@ object FsSpacing {
     val Lg: Dp get() = 24.px
     val Xl: Dp get() = 32.px
     val Xxl: Dp get() = 48.px
-    val ScreenHorizontal: Dp get() = 56.px
-    val ScreenTop: Dp get() = 32.px
+    val ScreenHorizontal: Dp get() = 64.px
+    val ScreenTop: Dp get() = 36.px
+    val ScreenBottom: Dp get() = 36.px
     val TopBarGap: Dp get() = 24.px
-    val FocusSafePadding: Dp get() = 8.px
+    val FocusSafePadding: Dp get() = 20.px
 }
 
 @Immutable
@@ -228,14 +250,14 @@ class FsMotionTokens {
         easing = emphasized,
     )
 
-    fun <T> screenEnter(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 180,
-        easing = emphasized,
+    fun <T> screenEnter(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 460f,
     )
 
-    fun <T> screenExit(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 130,
-        easing = emphasizedAccelerate,
+    fun <T> screenExit(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 460f,
     )
 
     fun pillSpring(): FiniteAnimationSpec<Dp> = spring(
@@ -280,6 +302,9 @@ private fun variable(res: Int, weight: Int) =
 val SpaceGrotesk = FontFamily(listOf(500, 600, 700).map { variable(R.font.space_grotesk, it) })
 val Inter = FontFamily(listOf(400, 500, 600, 700).map { variable(R.font.inter, it) })
 
+/** Minimum text size in design px: 16 design px = 12sp at Sizing.STANDARD (0.75f). */
+const val MIN_TEXT_SIZE_PX = 16
+
 private fun grotesk(sizePx: Int, weight: Int = 700, color: Color = FsColors.Text, tracking: Float = 0f, lineHeight: Float? = null) =
     TextStyle(
         fontFamily = SpaceGrotesk,
@@ -301,43 +326,142 @@ private fun inter(sizePx: Int, weight: Int = 400, color: Color = FsColors.Text, 
         lineHeight = lineHeight?.let { (sizePx * it * Sizing.scale).sp } ?: TextUnit.Unspecified,
     )
 
-internal val FsTypography: Typography
-    get() = Typography(
-        displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
-        displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
-        displaySmall = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f),
-        headlineLarge = grotesk(34, 700, tracking = -0.02f),
-        headlineMedium = grotesk(28, 700, tracking = -0.01f),
-        headlineSmall = grotesk(24, 700),
-        titleLarge = inter(20, 600),
-        titleMedium = inter(17, 600),
-        titleSmall = inter(15, 600),
-        bodyLarge = inter(16, 400, FsColors.Text, lineHeight = 1.5f),
-        bodyMedium = inter(15, 400, FsColors.TextDim, lineHeight = 1.45f),
-        bodySmall = inter(13, 400, FsColors.TextFaint, lineHeight = 1.4f),
-        labelLarge = inter(15, 600),
-        labelMedium = inter(14, 600),
-        labelSmall = inter(13, 600),
-    )
-
 /**
- * Specialized TV typography roles not represented by standard Material 3 slots.
- * All sizes are computed via getters so dynamic [Sizing.scale] updates apply immediately.
+ * Semantic typography roles not covered by standard Material 3 slots.
+ * All properties stay dynamic getters so [Sizing.scale] updates apply immediately.
  */
 @Immutable
 class FsExtendedTypography {
-    /** Uppercase accent eyebrow above hero and dialog titles ("#1 THIS WEEK · MEDIA"). */
-    val eyebrow: TextStyle get() = inter(13, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
-
-    /** Wide-tracked pairing code for 10-foot legibility (e.g. "A7K 92M"). */
+    /** Uppercase accent eyebrow above big titles ("#1 THIS WEEK · MEDIA"). */
+    val eyebrow: TextStyle get() = inter(16, 600, FsColors.Accent).copy(letterSpacing = 0.08.em)
+    /** Wide-tracked pairing / upload code display ("AB34"). */
     val pairingCode: TextStyle get() = grotesk(34, 700, tracking = 0.18f)
-
-    /** Oversized 76px hero stat on the leaderboard side panel. */
+    /** Oversized leaderboard rank / download stat numeral. */
     val leaderboardStat: TextStyle get() = grotesk(76, 700, tracking = -0.03f, lineHeight = 0.95f)
-
-    /** Fixed-width tabular digits for progress percentages and live counters. */
+    /** Returns [style] with tabular numerals enabled for counters and progress readouts. */
     fun tabular(style: TextStyle): TextStyle = style.copy(fontFeatureSettings = "tnum")
 }
+
+internal fun tvTypography(): Typography = Typography(
+    displayLarge = grotesk(64, 700, tracking = -0.02f, lineHeight = 1.02f),
+    displayMedium = grotesk(52, 700, tracking = -0.02f, lineHeight = 1.05f),
+    displaySmall = grotesk(40, 700, tracking = -0.02f, lineHeight = 1.08f),
+    headlineLarge = grotesk(34, 700, tracking = -0.02f),
+    headlineMedium = grotesk(28, 700, tracking = -0.01f),
+    headlineSmall = grotesk(24, 700),
+    titleLarge = inter(20, 600),
+    titleMedium = inter(18, 600),
+    titleSmall = inter(17, 600),
+    bodyLarge = inter(17, color = FsColors.TextDim, lineHeight = 1.5f),
+    bodyMedium = inter(17, color = FsColors.TextDim, lineHeight = 1.5f),
+    bodySmall = inter(16, color = FsColors.TextFaint, lineHeight = 1.4f),
+    labelLarge = inter(17, 600),
+    labelMedium = inter(16, 600),
+    labelSmall = inter(16, color = FsColors.TextFaint, lineHeight = 1.4f),
+)
+
+internal val FsTypography: Typography get() = tvTypography()
+
+internal fun m3Typography(): M3Typography = tvTypography().let { t ->
+    M3Typography(
+        displayLarge = t.displayLarge,
+        displayMedium = t.displayMedium,
+        displaySmall = t.displaySmall,
+        headlineLarge = t.headlineLarge,
+        headlineMedium = t.headlineMedium,
+        headlineSmall = t.headlineSmall,
+        titleLarge = t.titleLarge,
+        titleMedium = t.titleMedium,
+        titleSmall = t.titleSmall,
+        bodyLarge = t.bodyLarge,
+        bodyMedium = t.bodyMedium,
+        bodySmall = t.bodySmall,
+        labelLarge = t.labelLarge,
+        labelMedium = t.labelMedium,
+        labelSmall = t.labelSmall,
+    )
+}
+
+internal fun tvShapes(): Shapes = Shapes(
+    extraSmall = FsShapes.Small,
+    small = FsShapes.Media,
+    medium = FsShapes.Tile,
+    large = FsShapes.Card,
+    extraLarge = FsShapes.Hero,
+)
+
+internal fun m3Shapes(): M3Shapes = M3Shapes(
+    extraSmall = FsShapes.Small,
+    small = FsShapes.Media,
+    medium = FsShapes.Tile,
+    large = FsShapes.Card,
+    extraLarge = FsShapes.Hero,
+)
+
+internal fun m3ColorScheme(): M3ColorScheme = m3DarkColorScheme(
+    primary = FsColors.Accent,
+    onPrimary = FsColors.OnAccent,
+    primaryContainer = FsColors.PrimaryContainer,
+    onPrimaryContainer = FsColors.OnPrimaryContainer,
+    secondary = FsColors.Secondary,
+    onSecondary = FsColors.OnSecondary,
+    secondaryContainer = FsColors.SecondaryContainer,
+    onSecondaryContainer = FsColors.OnSecondaryContainer,
+    tertiary = FsColors.Tertiary,
+    onTertiary = FsColors.OnTertiary,
+    tertiaryContainer = FsColors.TertiaryContainer,
+    onTertiaryContainer = FsColors.OnTertiaryContainer,
+    background = FsColors.Background,
+    onBackground = FsColors.Text,
+    surface = FsColors.Background,
+    onSurface = FsColors.Text,
+    surfaceVariant = FsColors.SurfaceContainerHigh,
+    onSurfaceVariant = FsColors.TextDim,
+    surfaceContainerLowest = FsColors.SurfaceContainerLowest,
+    surfaceContainerLow = FsColors.SurfaceContainerLow,
+    surfaceContainer = FsColors.SurfaceContainer,
+    surfaceContainerHigh = FsColors.SurfaceContainerHigh,
+    surfaceContainerHighest = FsColors.SurfaceContainerHighest,
+    inverseSurface = FsColors.Text,
+    inverseOnSurface = FsColors.Background,
+    outline = FsColors.Outline,
+    outlineVariant = FsColors.OutlineVariant,
+    error = FsColors.Destructive,
+    onError = FsColors.Background,
+    errorContainer = FsColors.DestructiveContainer,
+    onErrorContainer = FsColors.OnDestructiveContainer,
+    scrim = FsColors.Scrim,
+)
+
+internal fun tvColorScheme(): ColorScheme = darkColorScheme(
+    primary = FsColors.Accent,
+    onPrimary = FsColors.OnAccent,
+    primaryContainer = FsColors.PrimaryContainer,
+    onPrimaryContainer = FsColors.OnPrimaryContainer,
+    secondary = FsColors.Secondary,
+    onSecondary = FsColors.OnSecondary,
+    secondaryContainer = FsColors.SecondaryContainer,
+    onSecondaryContainer = FsColors.OnSecondaryContainer,
+    tertiary = FsColors.Tertiary,
+    onTertiary = FsColors.OnTertiary,
+    tertiaryContainer = FsColors.TertiaryContainer,
+    onTertiaryContainer = FsColors.OnTertiaryContainer,
+    background = FsColors.Background,
+    onBackground = FsColors.Text,
+    surface = FsColors.Background,
+    onSurface = FsColors.Text,
+    surfaceVariant = FsColors.SurfaceContainerHigh,
+    onSurfaceVariant = FsColors.TextDim,
+    inverseSurface = FsColors.Text,
+    inverseOnSurface = FsColors.Background,
+    error = FsColors.Destructive,
+    onError = FsColors.Background,
+    errorContainer = FsColors.DestructiveContainer,
+    onErrorContainer = FsColors.OnDestructiveContainer,
+    border = FsColors.Outline,
+    borderVariant = FsColors.OutlineVariant,
+    scrim = FsColors.Scrim,
+)
 
 val LocalFsShapes = staticCompositionLocalOf { FsShapeTokens() }
 val LocalFsSpacing = staticCompositionLocalOf { FsSpacingTokens() }
@@ -364,77 +488,15 @@ fun FreeSailTheme(content: @Composable () -> Unit) {
         LocalFsTypography provides FsExtendedTypography(),
         app.freesail.tv.ui.theme.LocalFsMotion provides app.freesail.tv.ui.theme.rememberFsMotion(),
     ) {
-        val m3Colors = m3DarkColorScheme(
-            primary = FsColors.Accent,
-            onPrimary = FsColors.OnAccent,
-            primaryContainer = FsColors.PrimaryContainer,
-            onPrimaryContainer = FsColors.OnPrimaryContainer,
-            secondary = FsColors.Secondary,
-            onSecondary = FsColors.OnSecondary,
-            secondaryContainer = FsColors.SurfaceContainerHigh,
-            onSecondaryContainer = FsColors.Text,
-            tertiary = FsColors.Tertiary,
-            onTertiary = FsColors.OnTertiary,
-            tertiaryContainer = FsColors.TertiaryContainer,
-            onTertiaryContainer = FsColors.OnTertiaryContainer,
-            background = FsColors.Background,
-            onBackground = FsColors.Text,
-            surface = FsColors.Background,
-            onSurface = FsColors.Text,
-            surfaceVariant = FsColors.SurfaceContainerHigh,
-            onSurfaceVariant = FsColors.TextDim,
-            surfaceContainerLowest = FsColors.SurfaceContainerLowest,
-            surfaceContainerLow = FsColors.SurfaceContainerLow,
-            surfaceContainer = FsColors.SurfaceContainer,
-            surfaceContainerHigh = FsColors.SurfaceContainerHigh,
-            surfaceContainerHighest = FsColors.SurfaceContainerHighest,
-            outline = FsColors.Outline,
-            outlineVariant = FsColors.OutlineVariant,
-            error = FsColors.Destructive,
-            onError = FsColors.Background,
-            errorContainer = FsColors.DestructiveContainer,
-            onErrorContainer = FsColors.OnDestructiveContainer,
-            scrim = FsColors.Scrim,
-        )
-        M3MaterialTheme(colorScheme = m3Colors) {
+        M3MaterialTheme(
+            colorScheme = m3ColorScheme(),
+            shapes = m3Shapes(),
+            typography = m3Typography(),
+        ) {
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = FsColors.Accent,
-                    onPrimary = FsColors.OnAccent,
-                    primaryContainer = FsColors.PrimaryContainer,
-                    onPrimaryContainer = FsColors.OnPrimaryContainer,
-                    secondary = FsColors.Secondary,
-                    onSecondary = FsColors.OnSecondary,
-                    secondaryContainer = FsColors.SecondaryContainer,
-                    onSecondaryContainer = FsColors.OnSecondaryContainer,
-                    tertiary = FsColors.Tertiary,
-                    onTertiary = FsColors.OnTertiary,
-                    tertiaryContainer = FsColors.TertiaryContainer,
-                    onTertiaryContainer = FsColors.OnTertiaryContainer,
-                    background = FsColors.Background,
-                    onBackground = FsColors.Text,
-                    surface = FsColors.Background,
-                    onSurface = FsColors.Text,
-                    surfaceVariant = FsColors.SurfaceContainerHigh,
-                    onSurfaceVariant = FsColors.TextDim,
-                    inverseSurface = FsColors.Text,
-                    inverseOnSurface = FsColors.Background,
-                    error = FsColors.Destructive,
-                    onError = FsColors.Background,
-                    errorContainer = FsColors.DestructiveContainer,
-                    onErrorContainer = FsColors.OnDestructiveContainer,
-                    border = FsColors.Outline,
-                    borderVariant = FsColors.OutlineVariant,
-                    scrim = FsColors.Scrim,
-                ),
-                shapes = Shapes(
-                    extraSmall = FsShapes.Small,
-                    small = FsShapes.Media,
-                    medium = FsShapes.Tile,
-                    large = FsShapes.Card,
-                    extraLarge = FsShapes.Hero,
-                ),
-                typography = FsTypography,
+                colorScheme = tvColorScheme(),
+                shapes = tvShapes(),
+                typography = tvTypography(),
                 content = content,
             )
         }

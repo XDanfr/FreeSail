@@ -96,17 +96,13 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                                 Modifier
                                     .size(if (i == index) 8.px else 6.px)
                                     .clip(CircleShape)
-                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint.copy(alpha = 0.5f)),
+                                    .background(if (i == index) FsColors.Accent else FsColors.TextFaint),
                             )
                         }
                     }
-                    Text("${index + 1} / ${urls.size}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                    Text("${index + 1} / ${urls.size}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(700), color = FsColors.Text))
                 }
-                Text(
-                    if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close),
-                    color = FsColors.TextDim,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
-                )
+                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = MaterialTheme.typography.labelSmall.copy(color = FsColors.TextDim))
             }
         }
     }

@@ -1,17 +1,33 @@
 package app.freesail.tv
 
 import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.freesail.tv.ui.FsColors
 import app.freesail.tv.ui.FsExtendedTypography
+import app.freesail.tv.ui.FsMotion as UiFsMotion
+import app.freesail.tv.ui.FsSpacing
+import app.freesail.tv.ui.FsSpacingTokens
 import app.freesail.tv.ui.FsTypography
-import app.freesail.tv.ui.Inter
+import app.freesail.tv.ui.MIN_TEXT_SIZE_PX
 import app.freesail.tv.ui.Sizing
-import app.freesail.tv.ui.SpaceGrotesk
+import app.freesail.tv.ui.Tab
+import app.freesail.tv.ui.m3ColorScheme
+import app.freesail.tv.ui.m3Shapes
+import app.freesail.tv.ui.m3Typography
+import app.freesail.tv.ui.px
+import app.freesail.tv.ui.tvColorScheme
+import app.freesail.tv.ui.tvShapes
+import app.freesail.tv.ui.tvTypography
 import app.freesail.tv.ui.components.ButtonKind
 import app.freesail.tv.ui.components.buttonStyle
 import app.freesail.tv.ui.theme.FsMotion
@@ -20,9 +36,15 @@ import app.freesail.tv.ui.theme.FsRoles
 import app.freesail.tv.ui.theme.FsSpace
 import app.freesail.tv.ui.theme.PressAction
 import app.freesail.tv.ui.theme.PressTracker
+import app.freesail.tv.ui.tileColors
+import app.freesail.tv.ui.toneColor
+import app.freesail.tv.ui.toneIcon
+import app.freesail.tv.util.Tone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +71,19 @@ class DesignTokensTest {
         assertEquals(48.dp, FsSpace.xxxl)
     }
 
+    @Test fun focusSafePaddingIsWideEnoughForGlowAndScales() {
+        val tokens = FsSpacingTokens()
+        Sizing.update(960, 540)
+        assertEquals(15.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
+        Sizing.update(1280, 720)
+        assertEquals(20.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
+        Sizing.update(1920, 1080)
+        assertEquals(30.dp, FsSpacing.FocusSafePadding)
+        assertEquals(FsSpacing.FocusSafePadding, tokens.focusSafePadding)
+    }
+
     @Test fun rolesUseTodaysColours() {
         assertEquals(FsColors.Accent, FsRoles.primary)
         assertEquals(FsColors.Background, FsRoles.surface)
@@ -59,95 +94,207 @@ class DesignTokensTest {
         // Green and red only for working / broken (SPEC §7).
         assertEquals(FsColors.Working, FsRoles.working)
         assertEquals(FsColors.Broken, FsRoles.broken)
+        // Trust roles mirror FsColors and stay isolated from report green/red.
+        assertEquals(FsColors.TrustClean, FsRoles.trustClean)
+        assertEquals(FsColors.TrustWarn, FsRoles.trustWarn)
+        assertEquals(FsColors.TrustFlagged, FsRoles.trustFlagged)
     }
 
-    @Test fun fsTypographyDefinesAll15Material3Slots() {
-        Sizing.update(1280, 720)
-        val t = FsTypography
-        val displayAndHeadline = listOf(
-            t.displayLarge, t.displayMedium, t.displaySmall,
-            t.headlineLarge, t.headlineMedium, t.headlineSmall,
-        )
-        val titleBodyLabel = listOf(
-            t.titleLarge, t.titleMedium, t.titleSmall,
-            t.bodyLarge, t.bodyMedium, t.bodySmall,
-            t.labelLarge, t.labelMedium, t.labelSmall,
-        )
-        assertEquals(15, displayAndHeadline.size + titleBodyLabel.size)
-        displayAndHeadline.forEach { assertEquals(SpaceGrotesk, it.fontFamily) }
-        titleBodyLabel.forEach { assertEquals(Inter, it.fontFamily) }
+    @Test fun trustTokensAreIsolatedFromReportColoursAndMeetContrast() {
+        val trustTokens = listOf(FsColors.TrustClean, FsColors.TrustWarn, FsColors.TrustFlagged)
+        assertEquals(3, trustTokens.toSet().size)
+        for (token in trustTokens) {
+            assertNotEquals(FsColors.Working, token)
+            assertNotEquals(FsColors.Broken, token)
+            assertNotEquals(FsColors.Accent, token)
+            assertTrue("Contrast against SurfaceContainer must be >= 4.5:1", contrastRatio(token, FsColors.SurfaceContainer) >= 4.5)
+        }
 
-        // Monotonic hierarchy within each Material 3 role family.
-        assertTrue(t.displayLarge.fontSize.value > t.displayMedium.fontSize.value)
-        assertTrue(t.displayMedium.fontSize.value > t.displaySmall.fontSize.value)
-        assertTrue(t.displaySmall.fontSize.value > t.headlineLarge.fontSize.value)
-        assertTrue(t.headlineLarge.fontSize.value > t.headlineMedium.fontSize.value)
-        assertTrue(t.headlineMedium.fontSize.value > t.headlineSmall.fontSize.value)
-        assertTrue(t.titleLarge.fontSize.value > t.titleMedium.fontSize.value)
-        assertTrue(t.titleMedium.fontSize.value > t.titleSmall.fontSize.value)
-        assertTrue(t.bodyLarge.fontSize.value > t.bodyMedium.fontSize.value)
-        assertTrue(t.bodyMedium.fontSize.value > t.bodySmall.fontSize.value)
-        assertTrue(t.labelLarge.fontSize.value > t.labelMedium.fontSize.value)
-        assertTrue(t.labelMedium.fontSize.value > t.labelSmall.fontSize.value)
+        assertEquals(FsColors.TrustClean, toneColor(Tone.Good))
+        assertEquals(FsColors.TrustWarn, toneColor(Tone.Warn))
+        assertEquals(FsColors.TrustFlagged, toneColor(Tone.Bad))
+        assertEquals(FsColors.TextDim, toneColor(Tone.Neutral))
+        for (tone in Tone.entries) {
+            assertNotEquals(FsColors.Working, toneColor(tone))
+            assertNotEquals(FsColors.Broken, toneColor(tone))
+            assertNotEquals(FsColors.Accent, toneColor(tone))
+        }
+
+        assertEquals(Icons.Rounded.VerifiedUser, toneIcon(Tone.Good))
+        assertEquals(Icons.Rounded.WarningAmber, toneIcon(Tone.Warn))
+        assertEquals(Icons.Rounded.GppBad, toneIcon(Tone.Bad))
+        assertNull(toneIcon(Tone.Neutral))
+    }
+
+    @Test fun tilePaletteExcludesReportColoursAndRedGreenHues() {
+        assertTrue(FsColors.TilePalette.isNotEmpty())
+        for ((bg, fg) in FsColors.TilePalette) {
+            assertNotEquals(FsColors.Working, bg)
+            assertNotEquals(FsColors.Broken, bg)
+            assertNotEquals(FsColors.Working, fg)
+            assertNotEquals(FsColors.Broken, fg)
+            val hue = hueDegrees(bg)
+            assertFalse("Tile swatch should not use red hue ($hue°)", hue <= 30f || hue >= 330f)
+            assertFalse("Tile swatch should not use green/teal hue ($hue°)", hue in 80f..175f)
+        }
+        for (name in listOf("FreeSail", "Kodi", "SmartTube", "VLC", "Jellyfin", "Stremio")) {
+            assertTrue(tileColors(name) in FsColors.TilePalette)
+        }
+    }
+
+    private fun hueDegrees(c: Color): Float {
+        val max = maxOf(c.red, c.green, c.blue)
+        val min = minOf(c.red, c.green, c.blue)
+        val delta = max - min
+        if (delta == 0f) return 0f
+        val h = when (max) {
+            c.red -> ((c.green - c.blue) / delta) % 6f
+            c.green -> ((c.blue - c.red) / delta) + 2f
+            else -> ((c.red - c.green) / delta) + 4f
+        } * 60f
+        return if (h < 0f) h + 360f else h
+    }
+
+    @Test fun darkSurfaceRampSeparatesCleanlyForTenFootViewing() {
+        val ramp = listOf(
+            FsColors.Background,
+            FsColors.SurfaceContainerLow,
+            FsColors.SurfaceContainer,
+            FsColors.SurfaceContainerHigh,
+            FsColors.SurfaceContainerHighest,
+        )
+        for (i in 0 until ramp.lastIndex) {
+            val dL = cieLStar(ramp[i + 1]) - cieLStar(ramp[i])
+            val ratio = contrastRatio(ramp[i], ramp[i + 1])
+            assertTrue("Expected CIE dL* >= 5.0 at step $i, got $dL", dL >= 5.0)
+            assertTrue("Expected contrast >= 1.11 at step $i, got $ratio", ratio >= 1.11)
+        }
+        // Translucent Chip matches SurfaceContainer's RGB.
+        assertEquals(FsColors.SurfaceContainer.copy(alpha = FsColors.Chip.alpha), FsColors.Chip)
+    }
+
+    @Test fun foregroundTokensMeetWcagAAOnContainers() {
+        val containers = listOf(
+            FsColors.Background,
+            FsColors.SurfaceContainerLow,
+            FsColors.SurfaceContainer,
+            FsColors.SurfaceContainerHigh,
+        )
+        val normalTextTokens = listOf(
+            "Text" to FsColors.Text,
+            "TextNav" to FsColors.TextNav,
+            "TextDim" to FsColors.TextDim,
+            "TextFaint" to FsColors.TextFaint,
+            "Accent" to FsColors.Accent,
+            "Working" to FsColors.Working,
+        )
+        for ((name, fg) in normalTextTokens) {
+            for (bg in containers) {
+                val ratio = contrastRatio(fg, bg)
+                assertTrue("Expected $name contrast >= 4.5 on $bg, got $ratio", ratio >= 4.5)
+            }
+        }
+        // Broken is used on Background, SurfaceContainerLow, SurfaceContainer, and BrokenContainer.
+        for (bg in listOf(FsColors.Background, FsColors.SurfaceContainerLow, FsColors.SurfaceContainer, FsColors.BrokenContainer)) {
+            val ratio = contrastRatio(FsColors.Broken, bg)
+            assertTrue("Expected Broken contrast >= 4.5 on $bg, got $ratio", ratio >= 4.5)
+        }
+    }
+
+    private fun linearChannel(c: Float): Double =
+        if (c <= 0.04045f) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+
+    private fun relativeLuminance(color: Color): Double =
+        0.2126 * linearChannel(color.red) +
+            0.7152 * linearChannel(color.green) +
+            0.0722 * linearChannel(color.blue)
+
+    private fun contrastRatio(a: Color, b: Color): Double {
+        val l1 = relativeLuminance(a)
+        val l2 = relativeLuminance(b)
+        return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+    }
+
+    private fun cieLStar(color: Color): Double {
+        val y = relativeLuminance(color)
+        val threshold = Math.pow(6.0 / 29.0, 3.0)
+        return if (y > threshold) 116.0 * Math.cbrt(y) - 16.0 else Math.pow(29.0 / 3.0, 3.0) * y
+    }
+
+    @Test fun allTypeTokensMeet12spFloorAtStandardScale() {
+        Sizing.update(960, 540) // Sizing.STANDARD = 0.75f
+        val minSp = MIN_TEXT_SIZE_PX * Sizing.STANDARD // 12.0sp
+
+        val typo = FsTypography
+        val typographySlots = listOf(
+            "displayLarge" to typo.displayLarge,
+            "displayMedium" to typo.displayMedium,
+            "displaySmall" to typo.displaySmall,
+            "headlineLarge" to typo.headlineLarge,
+            "headlineMedium" to typo.headlineMedium,
+            "headlineSmall" to typo.headlineSmall,
+            "titleLarge" to typo.titleLarge,
+            "titleMedium" to typo.titleMedium,
+            "titleSmall" to typo.titleSmall,
+            "bodyLarge" to typo.bodyLarge,
+            "bodyMedium" to typo.bodyMedium,
+            "bodySmall" to typo.bodySmall,
+            "labelLarge" to typo.labelLarge,
+            "labelMedium" to typo.labelMedium,
+            "labelSmall" to typo.labelSmall,
+        )
+        typographySlots.forEach { (name, style) ->
+            assertTrue("FsTypography.$name (${style.fontSize.value}sp) is below ${minSp}sp floor", style.fontSize.value >= minSp)
+        }
+
+        val extended = FsExtendedTypography()
+        val extendedSlots = listOf(
+            "eyebrow" to extended.eyebrow,
+            "pairingCode" to extended.pairingCode,
+            "leaderboardStat" to extended.leaderboardStat,
+        )
+        extendedSlots.forEach { (name, style) ->
+            assertTrue("FsExtendedTypography.$name (${style.fontSize.value}sp) is below ${minSp}sp floor", style.fontSize.value >= minSp)
+        }
+
+        // Verify clean step hierarchy above the 12sp floor.
+        assertEquals(minSp, typo.labelSmall.fontSize.value, 0.001f)
+        assertEquals(minSp, typo.bodySmall.fontSize.value, 0.001f)
+        assertEquals(minSp, typo.labelMedium.fontSize.value, 0.001f)
+        assertEquals(minSp, extended.eyebrow.fontSize.value, 0.001f)
+        assertTrue(typo.displayLarge.fontSize.value > typo.displayMedium.fontSize.value)
+        assertTrue(typo.displayMedium.fontSize.value > typo.displaySmall.fontSize.value)
+        assertTrue(typo.displaySmall.fontSize.value > typo.headlineLarge.fontSize.value)
+        assertTrue(typo.headlineLarge.fontSize.value > typo.headlineMedium.fontSize.value)
+        assertTrue(typo.headlineMedium.fontSize.value > typo.headlineSmall.fontSize.value)
+        assertTrue(typo.headlineSmall.fontSize.value > typo.titleLarge.fontSize.value)
+        assertTrue(typo.titleLarge.fontSize.value > typo.titleMedium.fontSize.value)
+        assertTrue(typo.titleMedium.fontSize.value > typo.bodyLarge.fontSize.value)
+        assertTrue(typo.titleMedium.fontSize.value > typo.labelLarge.fontSize.value)
+        assertTrue(typo.bodyLarge.fontSize.value > typo.labelSmall.fontSize.value)
+        assertTrue(typo.labelLarge.fontSize.value > typo.labelSmall.fontSize.value)
     }
 
     @Test fun extendedTypographyCoversSpecializedTvRoles() {
         Sizing.update(1280, 720)
         val ext = FsExtendedTypography()
-        assertEquals(Inter, ext.eyebrow.fontFamily)
-        assertEquals(FsColors.Accent, ext.eyebrow.color)
-        assertEquals(0.08.em, ext.eyebrow.letterSpacing)
-
-        assertEquals(SpaceGrotesk, ext.pairingCode.fontFamily)
-        assertEquals(0.18.em, ext.pairingCode.letterSpacing)
-
-        assertEquals(SpaceGrotesk, ext.leaderboardStat.fontFamily)
-        assertEquals(76f, ext.leaderboardStat.fontSize.value, 0.001f)
-        assertTrue(ext.leaderboardStat.fontSize.value > FsTypography.displayLarge.fontSize.value)
-
-        val tab = ext.tabular(FsTypography.labelMedium)
-        assertEquals("tnum", tab.fontFeatureSettings)
-        assertEquals(FsTypography.labelMedium.fontSize, tab.fontSize)
+        assertEquals(16.sp, ext.eyebrow.fontSize)
+        assertEquals(34.sp, ext.pairingCode.fontSize)
+        assertEquals(76.sp, ext.leaderboardStat.fontSize)
+        assertEquals("tnum", ext.tabular(FsTypography.labelMedium).fontFeatureSettings)
     }
 
-    @Test fun typographyFollowsDynamicSizingScale() {
-        val ext = FsExtendedTypography()
-        Sizing.update(960, 540)
-        assertEquals(64f * 0.75f, FsTypography.displayLarge.fontSize.value, 0.001f)
-        assertEquals(16f * 0.75f, FsTypography.bodyLarge.fontSize.value, 0.001f)
-        assertEquals(76f * 0.75f, ext.leaderboardStat.fontSize.value, 0.001f)
-        assertEquals(34f * 0.75f, ext.pairingCode.fontSize.value, 0.001f)
-
-        Sizing.update(1280, 720)
-        assertEquals(64f, FsTypography.displayLarge.fontSize.value, 0.001f)
-        assertEquals(16f, FsTypography.bodyLarge.fontSize.value, 0.001f)
-        assertEquals(76f, ext.leaderboardStat.fontSize.value, 0.001f)
-        assertEquals(34f, ext.pairingCode.fontSize.value, 0.001f)
-    }
-
-    /** Guard: all UI files outside Theme.kt must use MaterialTheme.typography or FsTheme.typography. */
     @Test fun noInlineFontHelpersOutsideTheme() {
         val uiDir = File("src/main/java/app/freesail/tv/ui")
         assertTrue("run from the app module", uiDir.isDirectory)
-        val forbiddenLine = Regex("""\b(inter|grotesk)\(|\bFsType\b|\bFsTypeScale\b""")
-        val forbiddenTextStyle = Regex("""TextStyle\s*\([^)]*fontFamily\s*=""", setOf(RegexOption.DOT_MATCHES_ALL))
+        val forbidden = Regex("""\b(inter|grotesk)\s*\(|\bFsType\b|\bFsTypeScale\b|\bfontFamily\s*=""")
         val violations = uiDir.walk()
             .filter { it.extension == "kt" && it.name != "Theme.kt" }
             .flatMap { f ->
-                val rel = f.relativeTo(uiDir).path
-                val lines = f.readLines()
-                val lineHits = lines.withIndex()
-                    .filter { (_, line) ->
-                        val trimmed = line.trim()
-                        !trimmed.startsWith("//") && !trimmed.startsWith("*") && forbiddenLine.containsMatchIn(line)
-                    }
-                    .map { (i, line) -> "$rel:${i + 1}: forbidden inline typography helper: ${line.trim()}" }
-                val text = f.readText()
-                val textStyleHits = forbiddenTextStyle.findAll(text).map { m ->
-                    val lineNum = text.substring(0, m.range.first).count { it == '\n' } + 1
-                    "$rel:$lineNum: forbidden TextStyle(fontFamily = ...)"
-                }.toList()
-                lineHits + textStyleHits
+                f.readLines().withIndex().mapNotNull { (idx, rawLine) ->
+                    val code = rawLine.substringBefore("//")
+                    if (forbidden.containsMatchIn(code)) "${f.name}:${idx + 1}: ${rawLine.trim()}" else null
+                }
             }
             .toList()
         assertEquals("", violations.joinToString("\n"))
@@ -192,6 +339,55 @@ class DesignTokensTest {
         assertEquals(0, FsMotion.Reduced.staggerMillis(5))
     }
 
+    @Test fun screenSlideMotionUsesSpringsAlignedWithPillSpring() {
+        val pill = UiFsMotion.pillSpring() as SpringSpec<*>
+        val enter = UiFsMotion.screenEnter<Int>() as SpringSpec<*>
+        val exit = UiFsMotion.screenExit<Int>() as SpringSpec<*>
+        val effects = UiFsMotion.effects<Float>() as SpringSpec<*>
+
+        assertEquals(0.82f, pill.dampingRatio, 0f)
+        assertEquals(pill.dampingRatio, enter.dampingRatio, 0f)
+        assertEquals(pill.stiffness, enter.stiffness, 0f)
+        assertEquals(pill.dampingRatio, exit.dampingRatio, 0f)
+        assertEquals(pill.stiffness, exit.stiffness, 0f)
+        assertEquals(Spring.DampingRatioNoBouncy, effects.dampingRatio, 0f)
+    }
+
+    // ------------------------------------------------------------ screen insets
+
+    @Test fun screenInsetsAreZeroForImmersiveHomeAndPaddedOtherwise() {
+        Sizing.update(1280, 720)
+
+        val home = screenInsets(route = null, activeTab = Tab.Home)
+        assertEquals(0.px, home.top)
+        assertEquals(0.px, home.side)
+
+        val expectedTop = FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
+        val expectedSide = FsSpacing.ScreenHorizontal
+        assertEquals(120.dp, expectedTop)
+        assertEquals(64.dp, expectedSide)
+
+        for (tab in listOf(Tab.Apps, Tab.Charts, Tab.MyApps)) {
+            val insets = screenInsets(route = null, activeTab = tab)
+            assertEquals(expectedTop, insets.top)
+            assertEquals(expectedSide, insets.side)
+        }
+
+        val routes = listOf(
+            Route.App("sample-app"),
+            Route.Search,
+            Route.Code,
+            Route.Setup,
+            Route.Post,
+            Route.Settings,
+        )
+        for (route in routes) {
+            val insets = screenInsets(route = route, activeTab = Tab.Home)
+            assertEquals(expectedTop, insets.top)
+            assertEquals(expectedSide, insets.side)
+        }
+    }
+
     // ------------------------------------------------------------ press
 
     @Test fun aClickIsKeyUpAfterThisItemsKeyDown() {
@@ -234,5 +430,97 @@ class DesignTokensTest {
     @Test fun aToggleLooksPrimaryWhenOn() {
         assertEquals(buttonStyle(ButtonKind.Primary), buttonStyle(ButtonKind.Toggle, selected = true))
         assertEquals(buttonStyle(ButtonKind.Tonal), buttonStyle(ButtonKind.Toggle, selected = false))
+    }
+
+    // ------------------------------------------------------------ M3 / TV theme parity
+
+    @Test fun m3AndTvColorSchemesMatchAcrossSharedRoles() {
+        val m3 = m3ColorScheme()
+        val tv = tvColorScheme()
+
+        assertEquals(FsColors.SecondaryContainer, m3.secondaryContainer)
+        assertEquals(FsColors.OnSecondaryContainer, m3.onSecondaryContainer)
+        assertEquals(FsColors.Text, m3.inverseSurface)
+        assertEquals(FsColors.Background, m3.inverseOnSurface)
+
+        assertEquals(tv.primary, m3.primary)
+        assertEquals(tv.onPrimary, m3.onPrimary)
+        assertEquals(tv.primaryContainer, m3.primaryContainer)
+        assertEquals(tv.onPrimaryContainer, m3.onPrimaryContainer)
+        assertEquals(tv.secondary, m3.secondary)
+        assertEquals(tv.onSecondary, m3.onSecondary)
+        assertEquals(tv.secondaryContainer, m3.secondaryContainer)
+        assertEquals(tv.onSecondaryContainer, m3.onSecondaryContainer)
+        assertEquals(tv.tertiary, m3.tertiary)
+        assertEquals(tv.onTertiary, m3.onTertiary)
+        assertEquals(tv.tertiaryContainer, m3.tertiaryContainer)
+        assertEquals(tv.onTertiaryContainer, m3.onTertiaryContainer)
+        assertEquals(tv.background, m3.background)
+        assertEquals(tv.onBackground, m3.onBackground)
+        assertEquals(tv.surface, m3.surface)
+        assertEquals(tv.onSurface, m3.onSurface)
+        assertEquals(tv.surfaceVariant, m3.surfaceVariant)
+        assertEquals(tv.onSurfaceVariant, m3.onSurfaceVariant)
+        assertEquals(tv.inverseSurface, m3.inverseSurface)
+        assertEquals(tv.inverseOnSurface, m3.inverseOnSurface)
+        assertEquals(tv.error, m3.error)
+        assertEquals(tv.onError, m3.onError)
+        assertEquals(tv.errorContainer, m3.errorContainer)
+        assertEquals(tv.onErrorContainer, m3.onErrorContainer)
+        assertEquals(tv.border, m3.outline)
+        assertEquals(tv.borderVariant, m3.outlineVariant)
+        assertEquals(tv.scrim, m3.scrim)
+    }
+
+    @Test fun m3AndTvShapesMatchAcrossScreenScales() {
+        fun assertShapesMatch() {
+            val m3 = m3Shapes()
+            val tv = tvShapes()
+            assertEquals(tv.extraSmall, m3.extraSmall)
+            assertEquals(tv.small, m3.small)
+            assertEquals(tv.medium, m3.medium)
+            assertEquals(tv.large, m3.large)
+            assertEquals(tv.extraLarge, m3.extraLarge)
+        }
+
+        Sizing.update(960, 540)
+        assertShapesMatch()
+        val shapes960 = m3Shapes()
+
+        Sizing.update(1280, 720)
+        assertShapesMatch()
+        val shapes1280 = m3Shapes()
+
+        assertNotEquals(shapes960.large, shapes1280.large)
+    }
+
+    @Test fun m3AndTvTypographyMatchAcrossScreenScales() {
+        fun assertTypographyMatch() {
+            val m3 = m3Typography()
+            val tv = tvTypography()
+            assertEquals(tv.displayLarge, m3.displayLarge)
+            assertEquals(tv.displayMedium, m3.displayMedium)
+            assertEquals(tv.displaySmall, m3.displaySmall)
+            assertEquals(tv.headlineLarge, m3.headlineLarge)
+            assertEquals(tv.headlineMedium, m3.headlineMedium)
+            assertEquals(tv.headlineSmall, m3.headlineSmall)
+            assertEquals(tv.titleLarge, m3.titleLarge)
+            assertEquals(tv.titleMedium, m3.titleMedium)
+            assertEquals(tv.titleSmall, m3.titleSmall)
+            assertEquals(tv.bodyLarge, m3.bodyLarge)
+            assertEquals(tv.bodyMedium, m3.bodyMedium)
+            assertEquals(tv.bodySmall, m3.bodySmall)
+            assertEquals(tv.labelLarge, m3.labelLarge)
+            assertEquals(tv.labelMedium, m3.labelMedium)
+            assertEquals(tv.labelSmall, m3.labelSmall)
+        }
+
+        Sizing.update(960, 540)
+        assertTypographyMatch()
+        assertEquals(48.sp, m3Typography().displayLarge.fontSize)
+
+        Sizing.update(1280, 720)
+        assertTypographyMatch()
+        assertEquals(64.sp, m3Typography().displayLarge.fontSize)
     }
 }

@@ -83,7 +83,10 @@ fun NoteDialog(
                         QrCodeImage(pairingLink(BuildConfig.NOTE_PAGE_URL, token), Modifier.fillMaxSize())
                     }
                 } else {
-                    FsSkeletonBox(Modifier.size(300.px), FsShapes.Card)
+                    Box(Modifier.size(300.px), contentAlignment = Alignment.Center) {
+                        FsSkeletonBox(Modifier.fillMaxSize(), FsShapes.Card)
+                        if (error == null) FsContainedLoadingIndicator(size = 56.px)
+                    }
                 }
             }
         }
@@ -95,26 +98,23 @@ fun NoteDialog(
             Text(appName, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 done -> {
-                    Text(
-                        if (saved != null) t(R.string.note_up) else t(R.string.note_removed),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    )
+                    Text(if (saved != null) t(R.string.note_up) else t(R.string.note_removed), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight(700)))
                     saved?.let {
-                        Text("“$it”", color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        Text("“$it”", style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 error != null -> {
-                    Text(error!!, color = FsColors.Warning, style = MaterialTheme.typography.bodyLarge)
+                    Text(error!!, style = MaterialTheme.typography.bodySmall.copy(color = FsColors.Warning))
                     FsButton(t(R.string.try_again), { attempt++ }, kind = ButtonKind.Primary, icon = Icons.Rounded.Refresh)
                 }
-                p == null -> Text(t(R.string.getting_code), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+                p == null -> Text(t(R.string.getting_code), style = MaterialTheme.typography.bodyLarge)
                 else -> {
-                    Text(t(R.string.note_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+                    Text(t(R.string.note_text), style = MaterialTheme.typography.bodyLarge)
                     Text(
                         t(R.string.note_no_camera, typeableAddress(BuildConfig.NOTE_PAGE_URL)),
-                        color = FsColors.TextDim,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelSmall.copy(color = FsColors.TextDim),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(spacedCode(p.code), style = FsTheme.typography.pairingCode)
                 }

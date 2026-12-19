@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -36,14 +37,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -61,12 +64,32 @@ import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.install.UnknownSources
+import app.freesail.tv.update.UpdateInfo
 import app.freesail.tv.util.Lang
 import app.freesail.tv.util.t
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // =============================================================== Settings (M3 Expressive)
+
+internal enum class UpdateMessageTone { Error, Neutral }
+
+internal data class UpdateMessagePresentation(
+    val text: String,
+    val tone: UpdateMessageTone,
+)
+
+internal fun updateMessagePresentation(
+    available: UpdateInfo?,
+    message: String?,
+    failed: Boolean,
+): UpdateMessagePresentation? {
+    val text = message?.takeIf { it.isNotBlank() } ?: return null
+    return UpdateMessagePresentation(
+        text = text,
+        tone = if (failed) UpdateMessageTone.Error else UpdateMessageTone.Neutral,
+    )
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -76,6 +99,9 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var confirmReset by remember { mutableStateOf(false) }
+    var focusResetCancel by remember { mutableStateOf(false) }
+    var focusResetButton by remember { mutableStateOf(false) }
+    val resetButton = remember { FocusRequester() }
 
     var allowed by remember { mutableStateOf(UnknownSources.allowed(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -85,7 +111,10 @@ fun SettingsScreen() {
     // A failed self-update (also one from before a restart) shows below; once seen, it's forgotten.
     LaunchedEffect(up.message, up.failed) { if (up.message != null && up.failed) up.failureShown() }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl)) {
+    Row(
+        Modifier.fillMaxWidth().topBarDownTarget(first),
+        horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xxl),
+    ) {
         Column(Modifier.widthIn(max = 360.px), verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                 Icon(Icons.Rounded.Settings, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(32.px))
@@ -93,27 +122,17 @@ fun SettingsScreen() {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
                 Icon(Icons.Rounded.Info, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(18.px))
-                Text(
-                    "FreeSail ${up.installedName}",
-                    color = FsColors.TextDim,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                )
+                Text("FreeSail ${up.installedName}", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(500)))
             }
             Text(
                 t(R.string.no_hosting),
-                color = FsColors.TextFaint,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelSmall,
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.px)) {
-                Text(t(R.string.open_source), style = MaterialTheme.typography.bodySmall)
+                Text(t(R.string.open_source), style = MaterialTheme.typography.labelSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                     Icon(Icons.Rounded.Code, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                    Text(
-                        "github.com/gitzero-io/FreeSail",
-                        color = FsColors.TextNav,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        maxLines = 1,
-                    )
+                    Text("github.com/gitzero-io/FreeSail", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(500), color = FsColors.TextNav), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -122,7 +141,7 @@ fun SettingsScreen() {
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = FsSpacing.FocusSafePadding, end = FsSpacing.FocusSafePadding, top = FsSpacing.Xxs, bottom = 40.px),
+                .padding(start = FsSpacing.Xs, end = FsSpacing.Xs, top = FsSpacing.Xxs, bottom = 40.px),
             verticalArrangement = Arrangement.spacedBy(18.px),
         ) {
             // ---- Updates (with native M3 Switch)
@@ -132,16 +151,44 @@ fun SettingsScreen() {
                     up.progress != null -> t(R.string.upd_downloading, u?.versionName.orEmpty(), ((up.progress ?: 0f) * 100).toInt())
                     up.checking -> t(R.string.upd_checking)
                     u != null -> t(R.string.upd_available, u.versionName) + (if (u.notes.isNotBlank()) " ${u.notes}" else "")
-                    else -> up.message ?: t(R.string.upd_have, up.installedName)
+                    else -> t(R.string.upd_have, up.installedName)
                 }
-                Text(status, color = if (u != null) FsColors.Text else FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+                Text(status, style = MaterialTheme.typography.bodySmall.copy(color = if (u != null) FsColors.Text else FsColors.TextDim))
                 if (up.checking || up.progress != null) {
                     FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
                 }
-                up.message?.takeIf { u != null }?.let {
-                    Text(it, color = if (up.failed) FsColors.Destructive else FsColors.TextNav, style = MaterialTheme.typography.bodyMedium)
+                updateMessagePresentation(u, up.message, up.failed)?.let { presentation ->
+                    when (presentation.tone) {
+                        UpdateMessageTone.Error -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tonalCard(FsShapes.Small, FsColors.DestructiveContainer)
+                                .padding(horizontal = 14.px, vertical = 10.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.px),
+                        ) {
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = FsColors.OnDestructiveContainer,
+                                modifier = Modifier.size(18.px),
+                            )
+                            Text(
+                                text = presentation.text,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(500), color = FsColors.OnDestructiveContainer),
+                            )
+                        }
+                        UpdateMessageTone.Neutral -> Text(
+                            text = presentation.text,
+                            style = MaterialTheme.typography.labelSmall.copy(color = FsColors.TextNav),
+                        )
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                val primaryActionEnabled = u != null || !up.checking
+                Row(
+                    Modifier.topBarDownTarget(existing = first),
+                    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                ) {
                     if (u != null) {
                         // While downloading, the same button cancels: press once to arm, again to confirm.
                         val downloading = up.progress != null
@@ -167,7 +214,7 @@ fun SettingsScreen() {
                         FsButton(
                             text = t(R.string.check_updates),
                             onClick = { scope.launch { up.check() } },
-                            modifier = Modifier.focusRequester(first),
+                            modifier = if (primaryActionEnabled) Modifier.focusRequester(first) else Modifier,
                             enabled = !up.checking,
                             icon = Icons.Rounded.Refresh,
                         )
@@ -177,11 +224,12 @@ fun SettingsScreen() {
                 ListItem(
                     selected = false,
                     onClick = { up.changeAutoCheck(!up.autoCheck) },
+                    modifier = if (!primaryActionEnabled) Modifier.focusRequester(first) else Modifier,
                     shape = ListItemDefaults.shape(FsShapes.Media),
                     colors = ListItemDefaults.colors(
-                        containerColor = FsColors.SurfaceContainerLow,
+                        containerColor = FsColors.SurfaceContainerHigh,
                         contentColor = FsColors.Text,
-                        focusedContainerColor = FsColors.SurfaceContainerHigh,
+                        focusedContainerColor = FsColors.SurfaceContainerHighest,
                         focusedContentColor = FsColors.Text,
                     ),
                     border = ListItemDefaults.border(
@@ -193,10 +241,10 @@ fun SettingsScreen() {
                         Icon(Icons.Rounded.Autorenew, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
                     },
                     headlineContent = {
-                        Text(t(R.string.auto_check), style = MaterialTheme.typography.titleMedium)
+                        Text(t(R.string.auto_check), style = MaterialTheme.typography.labelMedium)
                     },
                     supportingContent = {
-                        Text(t(R.string.upd_note), style = MaterialTheme.typography.bodySmall)
+                        Text(t(R.string.upd_note), style = MaterialTheme.typography.labelSmall)
                     },
                     trailingContent = {
                         Switch(
@@ -252,13 +300,7 @@ fun SettingsScreen() {
                             ),
                             scale = FilterChipDefaults.scale(focusedScale = 1.04f),
                         ) {
-                            Text(
-                                name,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = Color.Unspecified,
-                                ),
-                            )
+                            Text(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(if (selected) 700 else 500), color = Color.Unspecified))
                         }
                     }
                 }
@@ -282,31 +324,53 @@ fun SettingsScreen() {
 
             // ---- This TV / reset
             Section(t(R.string.this_tv), Icons.Rounded.Tv) {
-                Text(t(R.string.this_tv_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+                Text(t(R.string.this_tv_text), style = MaterialTheme.typography.bodyLarge)
                 if (!confirmReset) {
                     FsButton(
                         text = t(R.string.reset_data),
-                        onClick = { confirmReset = true },
+                        onClick = {
+                            confirmReset = true
+                            focusResetCancel = true
+                        },
+                        modifier = Modifier.focusRequester(resetButton),
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.DeleteOutline,
                     )
+                    LaunchedEffect(focusResetButton) {
+                        if (!focusResetButton) return@LaunchedEffect
+                        focusResetButton = false
+                        withFrameNanos { }
+                        runCatching { resetButton.requestFocus() }
+                    }
                 } else {
                     val cancel = remember { FocusRequester() }
                     Text(
                         t(R.string.reset_confirm),
-                        color = FsColors.Destructive,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(500), color = FsColors.Destructive),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
-                        FsButton(t(R.string.cancel), { confirmReset = false }, Modifier.focusRequester(cancel), icon = Icons.Rounded.Close)
+                        FsButton(
+                            t(R.string.cancel),
+                            {
+                                confirmReset = false
+                                focusResetCancel = false
+                                focusResetButton = true
+                            },
+                            Modifier.focusRequester(cancel),
+                            icon = Icons.Rounded.Close,
+                        )
                         FsButton(t(R.string.erase_close), { resetAppData(context) }, destructive = true, icon = Icons.Rounded.DeleteOutline)
                     }
-                    LaunchedEffect(Unit) { delay(50); runCatching { cancel.requestFocus() } }
+                    LaunchedEffect(focusResetCancel) {
+                        if (!focusResetCancel) return@LaunchedEffect
+                        focusResetCancel = false
+                        withFrameNanos { }
+                        runCatching { cancel.requestFocus() }
+                    }
                 }
             }
         }
     }
-    LaunchedEffect(Unit) { delay(50); runCatching { first.requestFocus() } }
 }
 
 @Composable

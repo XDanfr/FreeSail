@@ -5,6 +5,7 @@
     <string name="language">Lingua</string>
     <string name="language_system">Come la TV</string>
     <string name="offline">Impossibile raggiungere FreeSail. Controlla la connessione.</string>
+    <string name="offline_installed_subtitle">Mostra le app installate su questa TV</string>
     <string name="install">Installa</string>
     <string name="like">Mi piace</string>
     <string name="liked">Ti piace</string>
@@ -64,6 +65,7 @@
     <string name="code_stack">È una raccolta. Le raccolte arriveranno presto.</string>
     <string name="enter_code_title">Inserisci codice</string>
     <string name="code_length">5–7 cifre</string>
+    <string name="code_clear">Cancella</string>
     <string name="go">Vai</string>
     <string name="setup_title">Consenti a FreeSail di installare app</string>
     <string name="setup_text">Android TV installa solo dal Play Store, a meno che tu non autorizzi un\'altra app. Basta farlo una volta.</string>
@@ -258,6 +260,16 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">aggiornata %1$s fa</string>
     <string name="trust_updated_now">aggiornata proprio ora</string>
+    <string name="read_more">Leggi di più</string>
+    <string name="trust_more_details">+%1$d altri · Dettagli</string>
+    <string name="recovery_offline_title">Impossibile raggiungere FreeSail</string>
+    <string name="recovery_try_instead">Prova invece</string>
+    <string name="recovery_clear_search">Cancella ricerca</string>
+    <string name="recovery_search_empty_body">Prova un nome più corto o scegli una ricerca popolare.</string>
+    <string name="recovery_browse_all">Sfoglia tutte le app</string>
+    <string name="recovery_home_empty_body">Torna presto o esplora le tue app installate e i codici brevi.</string>
+    <string name="recovery_apps_empty_body">Nessuna app elencata al momento. Riprova o inserisci un codice breve.</string>
+    <string name="recovery_charts_empty_body">Prova un intervallo più ampio o sfoglia tutte le app.</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s mi piace</item>
         <item quantity="other">%1$s mi piace</item>

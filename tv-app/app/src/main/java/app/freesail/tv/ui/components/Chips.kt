@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -32,9 +33,11 @@ fun FsChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     ) {
         Text(
             text,
-            color = if (selected) FsRoles.onPrimary else FsRoles.onSurfaceMuted,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-            maxLines = 1,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight(if (selected) 700 else 500),
+                color = if (selected) FsRoles.onPrimary else FsRoles.onSurfaceMuted,
+            ),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.px, vertical = 8.px),
         )
     }

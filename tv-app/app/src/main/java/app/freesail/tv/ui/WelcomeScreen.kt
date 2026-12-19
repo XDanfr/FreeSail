@@ -69,7 +69,12 @@ fun WelcomeScreen(onDone: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FsSpacing.Lg)) {
-            FreeSailBrandMark(iconSize = 48.px, iconRadius = 12.px, textStyle = MaterialTheme.typography.headlineMedium, gap = 14.px)
+            FreeSailBrandMark(
+                iconSize = 48.px,
+                iconRadius = 12.px,
+                textStyle = MaterialTheme.typography.headlineSmall,
+                gap = 14.px,
+            )
             Text(t(R.string.tagline), style = MaterialTheme.typography.displaySmall)
             Column(verticalArrangement = Arrangement.spacedBy(18.px), modifier = Modifier.widthIn(max = 760.px)) {
                 Point(Icons.Rounded.Explore, t(R.string.point1_title), t(R.string.point1_text))
@@ -78,8 +83,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
             }
             Text(
                 t(R.string.no_hosting),
-                color = FsColors.TextFaint,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
 
@@ -92,11 +96,11 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 Text(t(R.string.one_setting), style = FsTheme.typography.eyebrow)
             }
             Text(t(R.string.let_install), style = MaterialTheme.typography.headlineLarge)
-            Text(t(R.string.let_install_text), color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+            Text(t(R.string.let_install_text), style = MaterialTheme.typography.bodyLarge)
             if (allowed) {
                 FsStatusBadge(t(R.string.can_install), FsColors.PrimaryContainer, FsColors.OnPrimaryContainer, icon = Icons.Rounded.CheckCircle)
             } else {
-                Text(t(R.string.do_later), style = MaterialTheme.typography.bodySmall)
+                Text(t(R.string.do_later), style = MaterialTheme.typography.labelSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), modifier = Modifier.padding(top = 6.px)) {
                 FsButton(
@@ -122,8 +126,8 @@ private fun Point(icon: ImageVector, title: String, text: String) {
             Icon(icon, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(18.px))
         }
         Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xxs)) {
-            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-            Text(text, color = FsColors.TextDim, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight(700)))
+            Text(text, style = MaterialTheme.typography.bodySmall.copy(color = FsColors.TextDim))
         }
     }
 }
