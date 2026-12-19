@@ -125,7 +125,7 @@ This fork brings **Material 3 Expressive** engineering and a Play-Store-like bro
 to FreeSail while preserving the app's identity, logo, colors, and functionality:
 
 - **Tonal surface hierarchy, not glass or resting outlines.** Background `#0B0D11` steps through
-  opaque tonal containers (`#11161F` → `#161C27` → `#1E2634` → `#273142`) so cards, chips, and
+  opaque tonal containers (`#141A24` → `#1D2533` → `#273143` → `#323E54`) so cards, chips, and
   lists separate cleanly at 10-foot TV viewing distance without noisy grey borders.
 - **Brand identity & semantic color restraint.** FreeSail's `#3D9BFF` accent, Space Grotesk
   headings/numbers, and Inter body text stay consistent everywhere. Green (`#2BD67B`) and red
