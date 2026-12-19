@@ -192,6 +192,9 @@ class HomeVm : ViewModel() {
     }
 }
 
+internal fun isHomeScrolled(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Boolean =
+    firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
+
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
@@ -225,7 +228,7 @@ fun HomeScreen(
     var carouselBoxFocused by remember { mutableStateOf(false) }
     var carouselHasFocus by remember { mutableStateOf(false) }
     val scrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 36 }
+        derivedStateOf { isHomeScrolled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
     LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
     LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex) {
