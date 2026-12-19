@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -69,6 +74,7 @@ import app.freesail.tv.ui.LocalDownTargets
 import app.freesail.tv.ui.LocalReturnFocus
 import app.freesail.tv.ui.LocalScreenKey
 import app.freesail.tv.ui.LocalTopBarFocus
+import app.freesail.tv.ui.LocalTopBarHasFocus
 import app.freesail.tv.ui.MyAppsScreen
 import app.freesail.tv.ui.PostScreen
 import app.freesail.tv.ui.RouteStack
@@ -157,6 +163,20 @@ sealed interface Route {
     data object Settings : Route
 }
 
+internal data class ScreenInsets(val top: Dp, val side: Dp)
+
+internal fun screenInsets(route: Route?, activeTab: Tab, topBarHeight: Dp = 60.px): ScreenInsets {
+    val isItemImmersiveHome = route == null && activeTab == Tab.Home
+    return if (isItemImmersiveHome) {
+        ScreenInsets(top = 0.px, side = 0.px)
+    } else {
+        ScreenInsets(
+            top = FsSpacing.ScreenTop + topBarHeight + FsSpacing.TopBarGap,
+            side = FsSpacing.ScreenHorizontal,
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         private var hasPlayedLaunchReveal = false
@@ -173,6 +193,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FreeSailTheme {
                 var showLaunch by rememberSaveable { mutableStateOf(!hasPlayedLaunchReveal) }
+                var homeReady by remember { mutableStateOf(false) }
                 val dismissLaunch = {
                     hasPlayedLaunchReveal = true
                     showLaunch = false
@@ -189,9 +210,9 @@ class MainActivity : ComponentActivity() {
                             false
                         },
                 ) {
-                    MainContent()
+                    MainContent(onHomeReady = { homeReady = true })
                     if (showLaunch) {
-                        LaunchOverlay(onFinished = dismissLaunch)
+                        LaunchOverlay(ready = homeReady, onFinished = dismissLaunch)
                     }
                 }
             }
@@ -206,21 +227,23 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun MainContent() {
+    private fun MainContent(onHomeReady: () -> Unit) {
         var welcomed by remember { mutableStateOf(Welcome.seen(this)) }
         if (!welcomed) {
+            LaunchedEffect(Unit) { onHomeReady() }
             WelcomeScreen(onDone = { welcomed = true })
             return
         }
 
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
         var category by rememberSaveable { mutableStateOf<String?>(null) }
+        var focusAppsGrid by rememberSaveable { mutableStateOf(false) }
         // App pages get their own view models, released when they leave the stack (RouteStack).
         val nav: RouteStack<Route> = viewModel { RouteStack { it is Route.App } }
         val returnFocus = remember { mutableStateOf<String?>(null) }
         val topBarFocus = remember { FocusRequester() }
         val downTargets = remember { mutableStateMapOf<String, FocusRequester>() }
-        var tabRowHasFocus by remember { mutableStateOf(false) }
+        val topBarHasFocus = remember { mutableStateOf(false) }
         var homeScrolled by remember { mutableStateOf(false) }
 
         val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
@@ -228,12 +251,13 @@ class MainActivity : ComponentActivity() {
         val back: () -> Unit = { nav.pop() }
 
         BackHandler(enabled = !nav.isEmpty) { nav.pop() }
-        BackHandler(enabled = nav.isEmpty && !tabRowHasFocus) {
+        BackHandler(enabled = nav.isEmpty && !topBarHasFocus.value) {
             runCatching { topBarFocus.requestFocus() }
         }
-        BackHandler(enabled = nav.isEmpty && tabRowHasFocus && tab != Tab.Home) {
+        BackHandler(enabled = nav.isEmpty && topBarHasFocus.value && tab != Tab.Home) {
             tab = Tab.Home
             category = null
+            focusAppsGrid = false
             homeScrolled = false
         }
 
@@ -252,41 +276,46 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(
             LocalReturnFocus provides returnFocus,
             LocalTopBarFocus provides topBarFocus,
+            LocalTopBarHasFocus provides topBarHasFocus,
             LocalDownTargets provides downTargets,
             LocalScreenKey provides screenKey,
         ) {
             Box(Modifier.fillMaxSize().background(FsColors.Background)) {
-                val topInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
-                val sideInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenHorizontal
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(start = sideInset, end = sideInset, top = topInset),
-                ) {
-                    AnimatedContent(
-                        targetState = Triple(screenKey, topEntry, tab),
-                        transitionSpec = {
-                            val initialEntry = initialState.second
-                            val targetEntry = targetState.second
-                            val initialTab = initialState.third
-                            val targetTab = targetState.third
-                            if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
-                                val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
-                                (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
-                                    fadeIn(FsMotion.screenEnter()))
-                                    .togetherWith(
-                                        slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
-                                            fadeOut(FsMotion.screenExit()),
-                                    )
-                            } else {
-                                (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
-                                    scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
-                                    .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
-                            }
-                        },
-                        contentKey = { it.first },
-                        label = "mainContent",
-                    ) { (itemKey, entry, activeTab) ->
+                val density = LocalDensity.current
+                val minTopBarHeight = 60.px
+                var topBarHeightPx by remember { mutableIntStateOf(0) }
+                val topBarHeight = if (topBarHeightPx > 0) with(density) { topBarHeightPx.toDp() } else minTopBarHeight
+                AnimatedContent(
+                    targetState = Triple(screenKey, topEntry, tab),
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val initialEntry = initialState.second
+                        val targetEntry = targetState.second
+                        val initialTab = initialState.third
+                        val targetTab = targetState.third
+                        if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
+                            val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
+                            (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
+                                fadeIn(FsMotion.effects()))
+                                .togetherWith(
+                                    slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
+                                        fadeOut(FsMotion.effects()),
+                                )
+                        } else {
+                            (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
+                                scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
+                                .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
+                        }
+                    },
+                    contentKey = { it.first },
+                    label = "mainContent",
+                ) { (itemKey, entry, activeTab) ->
+                    val insets = screenInsets(entry?.route, activeTab, topBarHeight)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(start = insets.side, end = insets.side, top = insets.top),
+                    ) {
                         CompositionLocalProvider(LocalScreenKey provides itemKey) {
                             if (entry != null) {
                                 key(entry.key) {
@@ -306,9 +335,21 @@ class MainActivity : ComponentActivity() {
                                             onOpenApp = open,
                                             onCategory = { cat: Category ->
                                                 category = cat.name
+                                                focusAppsGrid = true
                                                 homeScrolled = false
                                                 nav.clear()
                                                 tab = Tab.Apps
+                                            },
+                                            onBrowseAll = {
+                                                category = null
+                                                homeScrolled = false
+                                                nav.clear()
+                                                tab = Tab.Apps
+                                            },
+                                            onEnterCode = {
+                                                homeScrolled = false
+                                                nav.clear()
+                                                nav.push(Route.Code)
                                             },
                                         )
                                         Route.Code -> EnterCodeScreen(open)
@@ -323,15 +364,35 @@ class MainActivity : ComponentActivity() {
                                         onOpenApp = open,
                                         onInstall = install,
                                         onSeeAll = { homeScrolled = false; tab = Tab.Charts },
-                                        onChooseCategory = { category = it; homeScrolled = false; tab = Tab.Apps },
+                                        onChooseCategory = { category = it; focusAppsGrid = true; homeScrolled = false; tab = Tab.Apps },
                                         onScrolledChanged = { homeScrolled = it },
+                                        onReady = onHomeReady,
+                                        onMyApps = { homeScrolled = false; tab = Tab.MyApps },
+                                        onEnterCode = { homeScrolled = false; nav.clear(); nav.push(Route.Code) },
+                                        onBrowseApps = { category = null; homeScrolled = false; tab = Tab.Apps },
                                     )
-                                    Tab.Apps -> AppsScreen(open, category, onChoose = { category = it })
-                                    Tab.Charts -> LeaderboardScreen(open, install)
+                                    Tab.Apps -> AppsScreen(
+                                        onOpenApp = open,
+                                        chosen = category,
+                                        onChoose = { category = it },
+                                        focusFirstCard = focusAppsGrid,
+                                        onFocusedFirstCard = { focusAppsGrid = false },
+                                        onMyApps = { tab = Tab.MyApps },
+                                        onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                        onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; nav.clear(); nav.push(Route.Search) } },
+                                    )
+                                    Tab.Charts -> LeaderboardScreen(
+                                        onOpenApp = open,
+                                        onInstall = install,
+                                        onBrowseApps = { category = null; tab = Tab.Apps },
+                                        onMyApps = { tab = Tab.MyApps },
+                                        onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                    )
                                     Tab.MyApps -> MyAppsScreen(
                                         onOpenApp = open,
                                         onPopular = { tab = Tab.Charts },
                                         onEnterCode = { nav.clear(); nav.push(Route.Code) },
+                                        onBrowseApps = { category = null; tab = Tab.Apps },
                                     )
                                 }
                             }
@@ -344,16 +405,18 @@ class MainActivity : ComponentActivity() {
                     label = "topBarScrim",
                 )
                 if (scrimAlpha > 0.01f) {
+                    val scrim = homeTopBarScrimSpec(topBarHeight)
                     Box(
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(116.px)
+                            .height(scrim.totalHeight)
                             .alpha(scrimAlpha)
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to FsColors.Background,
-                                    0.68f to FsColors.Background.copy(alpha = 0.88f),
+                                    scrim.solidStop to FsColors.Background,
+                                    scrim.midFadeStop to FsColors.Background.copy(alpha = 0.45f),
                                     1.0f to Color.Transparent,
                                 ),
                             )
@@ -362,7 +425,7 @@ class MainActivity : ComponentActivity() {
                 }
                 TopBar(
                     current = if (nav.isEmpty) tab else null,
-                    onSelect = { tab = it; category = null; homeScrolled = false; nav.clear(); returnFocus.value = null },
+                    onSelect = { tab = it; category = null; focusAppsGrid = false; homeScrolled = false; nav.clear(); returnFocus.value = null },
                     onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; nav.clear(); nav.push(Route.Search) } },
                     searchSelected = nav.top?.route == Route.Search,
                     onCode = { if (nav.top?.route != Route.Code) { homeScrolled = false; nav.clear(); nav.push(Route.Code) } },
@@ -373,13 +436,28 @@ class MainActivity : ComponentActivity() {
                     settingsSelected = nav.top?.route == Route.Settings,
                     updateReady = Services.updates.highlight,
                     overlay = isImmersiveHome && !homeScrolled,
-                    onTabRowFocusChanged = { tabRowHasFocus = it },
+                    onTopBarFocusChanged = { topBarHasFocus.value = it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)
+                        .onSizeChanged { topBarHeightPx = it.height }
                         .zIndex(2f),
                 )
             }
         }
     }
 }
+
+internal data class HomeTopBarScrimSpec(
+    val solidHeight: Dp,
+    val fadeHeight: Dp,
+) {
+    val totalHeight: Dp get() = solidHeight + fadeHeight
+    val solidStop: Float get() = solidHeight / totalHeight
+    val midFadeStop: Float get() = solidStop + (1f - solidStop) * 0.5f
+}
+
+internal fun homeTopBarScrimSpec(topBarHeight: Dp = 60.px): HomeTopBarScrimSpec = HomeTopBarScrimSpec(
+    solidHeight = FsSpacing.ScreenTop + topBarHeight + FsSpacing.Sm,
+    fadeHeight = 44.px,
+)

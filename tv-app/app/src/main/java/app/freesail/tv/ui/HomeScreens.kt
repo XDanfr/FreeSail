@@ -6,7 +6,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,9 +18,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,11 +50,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tag
@@ -67,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -77,11 +91,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
@@ -105,8 +125,10 @@ import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
+import app.freesail.tv.data.repo.CatalogRepository
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.Lang
+import app.freesail.tv.util.LeaderboardModel
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
@@ -123,6 +145,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.offset
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -141,56 +166,174 @@ internal fun likeFailed(e: Throwable) {
 
 // =============================================================== Home (Immersive Carousel + Banner Rows)
 
-class HomeVm : ViewModel() {
-    var rows by mutableStateOf<List<LeaderRow>>(emptyList()); private set
-    var featured by mutableStateOf<List<AppDetail>>(emptyList()); private set
-    var allApps by mutableStateOf<List<AppSummary>>(emptyList()); private set
-    var likedIds by mutableStateOf<Set<String>>(emptySet()); private set
-    var error by mutableStateOf<String?>(null); private set
-    var weekly by mutableStateOf(true); private set
-    var loaded by mutableStateOf(false); private set
+data class HomeData(
+    val rows: List<LeaderRow>,
+    val featured: List<AppDetail>,
+    val allApps: List<AppSummary>,
+    val weekly: Boolean,
+    val categoriesFailed: Boolean = false,
+)
 
-    init {
-        viewModelScope.launch {
-            runCatching {
-                coroutineScope {
-                    val catalogJob = async { runCatching { Services.catalog.allApps() }.getOrDefault(emptyList()) }
-                    val week = Services.catalog.leaderboard(Period.Week)
-                    weekly = week.isNotEmpty()
-                    rows = week.ifEmpty { Services.catalog.leaderboard(Period.All) }
-                    allApps = catalogJob.await()
+internal fun cachedHomeData(catalog: CatalogRepository): HomeData? {
+    val week = catalog.cachedLeaderboard(Period.Week) ?: return null
+    val weekly = week.isNotEmpty()
+    val rows = if (weekly) week else (catalog.cachedLeaderboard(Period.All) ?: return null)
+    val featured = rows.take(5).mapNotNull { catalog.cachedApp(it.appId) }
+    if (rows.isNotEmpty() && featured.isEmpty()) return null
+    return HomeData(
+        rows = rows,
+        featured = featured,
+        allApps = catalog.cachedApps().orEmpty(),
+        weekly = weekly,
+        categoriesFailed = false,
+    )
+}
+
+internal class HomeController(
+    private val scope: CoroutineScope,
+    private val catalog: CatalogRepository,
+    private val isLiked: suspend (String) -> Boolean?,
+    describe: (Throwable) -> String = { OFFLINE },
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    var likedIds by mutableStateOf<Set<String>>(emptySet()); private set
+    var retryingCategories by mutableStateOf(false); private set
+    private var categoriesJob: Job? = null
+
+    val loader: Loader<HomeData> = Loader(
+        scope = scope,
+        describe = describe,
+        clock = clock,
+        cached = { cachedHomeData(catalog) },
+    ) {
+        val (rows, weekly, allApps, categoriesFailed) = coroutineScope {
+            val catalogJob = async {
+                try {
+                    Result.success(catalog.allApps())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
                 }
-                val details = coroutineScope {
-                    rows.take(5).map { r -> async { runCatching { Services.catalog.app(r.appId) }.getOrNull() } }.awaitAll().filterNotNull()
+            }
+            val week = catalog.leaderboard(Period.Week)
+            val isWeekly = week.isNotEmpty()
+            val boardRows = if (isWeekly) week else catalog.leaderboard(Period.All)
+            val allResult = catalogJob.await()
+            HomeFetchPart(
+                rows = boardRows,
+                weekly = isWeekly,
+                allApps = allResult.getOrNull() ?: catalog.cachedApps().orEmpty(),
+                categoriesFailed = allResult.isFailure,
+            )
+        }
+        val detailResults = coroutineScope {
+            rows.take(5).map { r ->
+                async {
+                    try {
+                        Result.success(catalog.app(r.appId))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
                 }
-                featured = details
-                likedIds = coroutineScope {
-                    details.map { d -> async { if (Services.account.isLiked(d.id) == true) d.id else null } }
-                        .awaitAll().filterNotNull().toSet()
-                }
-            }.onFailure { error = OFFLINE }
-            loaded = true
+            }.awaitAll()
+        }
+        val details = detailResults.mapNotNull { it.getOrNull() }
+        if (rows.isNotEmpty() && details.isEmpty()) {
+            detailResults.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        }
+        likedIds = coroutineScope {
+            details.map { d -> async { if (isLiked(d.id) == true) d.id else null } }
+                .awaitAll().filterNotNull().toSet()
+        }
+        HomeData(
+            rows = rows,
+            featured = details,
+            allApps = allApps,
+            weekly = weekly,
+            categoriesFailed = categoriesFailed,
+        )
+    }
+
+    fun load() = loader.load()
+
+    fun retry() = loader.retry()
+
+    fun refreshIfStale(maxAgeMs: Long = Loader.STALE_AFTER_MS) = loader.refreshIfStale(maxAgeMs)
+
+    fun retryCategories() {
+        if (categoriesJob?.isActive == true) return
+        retryingCategories = true
+        categoriesJob = scope.launch {
+            try {
+                val apps = catalog.allApps()
+                loader.update { it.copy(allApps = apps, categoriesFailed = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Keep hero visible and categoriesFailed = true so the user can retry again.
+            } finally {
+                retryingCategories = false
+            }
         }
     }
+
+    fun applyLikeChange(appId: String, currentlyLiked: Boolean) {
+        likedIds = if (currentlyLiked) likedIds - appId else likedIds + appId
+        val delta = if (currentlyLiked) -1 else 1
+        loader.update { data ->
+            data.copy(
+                featured = data.featured.map { if (it.id == appId) it.copy(likeCount = it.likeCount + delta) else it },
+                rows = data.rows.map {
+                    if (it.appId == appId) it.copy(likeCount = it.likeCount + delta, periodLikes = it.periodLikes + delta) else it
+                },
+            )
+        }
+    }
+
+    private data class HomeFetchPart(
+        val rows: List<LeaderRow>,
+        val weekly: Boolean,
+        val allApps: List<AppSummary>,
+        val categoriesFailed: Boolean,
+    )
+}
+
+class HomeVm : ViewModel() {
+    private val controller = HomeController(viewModelScope, Services.catalog, Services.account::isLiked)
+
+    val loader: Loader<HomeData> get() = controller.loader
+    val likedIds: Set<String> get() = controller.likedIds
+    val retryingCategories: Boolean get() = controller.retryingCategories
+
+    init {
+        controller.load()
+    }
+
+    fun retryCategories() = controller.retryCategories()
 
     fun toggleLike(appId: String) {
         val currentlyLiked = appId in likedIds
         viewModelScope.launch {
             if (toggleLike(appId, currentlyLiked)) {
-                likedIds = if (currentlyLiked) likedIds - appId else likedIds + appId
-                val delta = if (currentlyLiked) -1 else 1
-                featured = featured.map { if (it.id == appId) it.copy(likeCount = it.likeCount + delta) else it }
+                controller.applyLikeChange(appId, currentlyLiked)
             }
         }
     }
 }
+
+internal fun isHomeScrolled(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Boolean =
+    firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
 internal fun heroReturnFocusKey(appId: String): String = "hero-$appId"
 
 internal fun heroReturnSlideIndex(returnKey: String?, featuredIds: List<String>): Int {
     if (returnKey == null || !returnKey.startsWith("hero-")) return 0
     val appId = returnKey.removePrefix("hero-")
-    return featuredIds.indexOfFirst { it == appId }.takeIf { it >= 0 } ?: 0
+    val index = featuredIds.indexOf(appId)
+    return if (index >= 0) index else 0
 }
 
 internal fun shouldSuppressHomeBringIntoView(
@@ -207,34 +350,59 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     onChooseCategory: (String) -> Unit,
     onScrolledChanged: (Boolean) -> Unit = {},
+    onReady: () -> Unit = {},
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onBrowseApps: () -> Unit = {},
 ) {
     val vm: HomeVm = viewModel()
-    vm.error?.let {
-        Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(it) }
-        return
+    LaunchedEffect(vm.loader.state) {
+        if (vm.loader.state !is LoadState.Loading) onReady()
     }
-    if (!vm.loaded) {
-        HomeLoadingSkeleton()
-        return
-    }
-    if (vm.featured.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(t(R.string.none_all)) }
-        return
-    }
+    Loaded(
+        loader = vm.loader,
+        skeleton = { HomeLoadingSkeleton() },
+        errorShortcuts = listOf(
+            RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+            RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+            RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
+        ),
+        upToTopBar = true,
+    ) { data ->
+        if (data.rows.isEmpty() || data.featured.isEmpty()) {
+            FsRecoverySurface(
+                RecoveryConfig(
+                    icon = Icons.Rounded.Apps,
+                    title = t(R.string.none_all),
+                    body = t(R.string.recovery_apps_empty_body),
+                    primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.loader::retry),
+                    shortcuts = listOf(
+                        RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                        RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
+                    ),
+                ),
+                modifier = Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal),
+            )
+            return@Loaded
+        }
 
-    HomeContent(
-        featured = vm.featured,
-        rows = vm.rows,
-        allApps = vm.allApps,
-        likedIds = vm.likedIds,
-        weekly = vm.weekly,
-        onToggleLike = vm::toggleLike,
-        onOpenApp = onOpenApp,
-        onInstall = onInstall,
-        onSeeAll = onSeeAll,
-        onChooseCategory = onChooseCategory,
-        onScrolledChanged = onScrolledChanged,
-    )
+        HomeContent(
+            featured = data.featured,
+            rows = data.rows,
+            allApps = data.allApps,
+            likedIds = vm.likedIds,
+            weekly = data.weekly,
+            onToggleLike = vm::toggleLike,
+            onOpenApp = onOpenApp,
+            onInstall = onInstall,
+            onSeeAll = onSeeAll,
+            onChooseCategory = onChooseCategory,
+            onScrolledChanged = onScrolledChanged,
+            categoriesFailed = data.categoriesFailed,
+            retryingCategories = vm.retryingCategories,
+            onRetryCategories = vm::retryCategories,
+        )
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -251,6 +419,9 @@ internal fun HomeContent(
     onSeeAll: () -> Unit,
     onChooseCategory: (String) -> Unit,
     onScrolledChanged: (Boolean) -> Unit = {},
+    categoriesFailed: Boolean = false,
+    retryingCategories: Boolean = false,
+    onRetryCategories: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     carouselState: CarouselState = rememberCarouselState(
         initialActiveItemIndex = heroReturnSlideIndex(LocalReturnFocus.current.value, featured.map { it.id }),
@@ -258,12 +429,14 @@ internal fun HomeContent(
     autoScrollDurationMillis: Long = 7_500L,
 ) {
     val returnFocus = LocalReturnFocus.current
-    val slideFocusRequesters = remember(featured.size) { List(featured.size) { FocusRequester() } }
+    val slideFocusRequesters = remember(featured.map { it.id }) {
+        List(featured.size) { FocusRequester() }
+    }
     var carouselBoxFocused by remember { mutableStateOf(false) }
     var carouselHasFocus by remember { mutableStateOf(false) }
     var popularRowHasFocus by remember { mutableStateOf(false) }
     val scrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 36 }
+        derivedStateOf { isHomeScrolled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
     LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
     LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex, slideFocusRequesters) {
@@ -305,7 +478,7 @@ internal fun HomeContent(
                 .focusRestorer()
                 .topBarDownTarget(),
             state = listState,
-            contentPadding = PaddingValues(bottom = FsSpacing.Xl),
+            contentPadding = PaddingValues(bottom = FsSpacing.ScreenBottom),
             verticalArrangement = Arrangement.spacedBy(22.px),
         ) {
             item(key = "hero-carousel") {
@@ -429,7 +602,7 @@ internal fun HomeContent(
                 }
             }
 
-            if (groups.isNotEmpty()) {
+            if (groups.isNotEmpty() || categoriesFailed) {
                 item(key = "categories-row") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
                         Row(
@@ -440,14 +613,21 @@ internal fun HomeContent(
                             Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
                             Text(t(R.string.tab_categories), style = FsType.Heading)
                         }
-                        LazyRow(
-                            modifier = Modifier.focusRestorer(),
-                            contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                            horizontalArrangement = Arrangement.spacedBy(16.px),
-                        ) {
-                            items(groups, key = { it.first.name }) { (cat, apps) ->
-                                HomeCategoryCard(cat, apps.size, Modifier.testTag("category-card-${cat.name}")) { onChooseCategory(cat.name) }
+                        if (groups.isNotEmpty()) {
+                            LazyRow(
+                                modifier = Modifier.focusRestorer(),
+                                contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                horizontalArrangement = Arrangement.spacedBy(16.px),
+                            ) {
+                                items(groups, key = { it.first.name }) { (cat, apps) ->
+                                    HomeCategoryCard(cat, apps.size, Modifier.testTag("category-card-${cat.name}")) { onChooseCategory(cat.name) }
+                                }
                             }
+                        } else {
+                            CategoriesRetryRow(
+                                retrying = retryingCategories,
+                                onRetry = onRetryCategories,
+                            )
                         }
                     }
                 }
@@ -497,6 +677,53 @@ internal fun HomeContent(
 }
 
 @Composable
+private fun CategoriesRetryRow(retrying: Boolean, onRetry: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FsSpacing.ScreenHorizontal)
+            .tonalCard(FsShapes.Card, FsColors.SurfaceContainer)
+            .padding(horizontal = 24.px, vertical = 18.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.px),
+        ) {
+            Box(
+                Modifier.size(40.px).clip(CircleShape).background(FsColors.PrimaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = FsColors.OnPrimaryContainer,
+                    modifier = Modifier.size(20.px),
+                )
+            }
+            Text(
+                t(R.string.offline),
+                style = FsType.Body,
+                color = FsColors.TextNav,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(16.px))
+        FsButton(
+            text = t(R.string.try_again),
+            onClick = onRetry,
+            enabled = !retrying,
+            kind = ButtonKind.Secondary,
+            compact = true,
+            icon = Icons.Rounded.Refresh,
+        )
+    }
+}
+
+@Composable
 private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
     Column(Modifier.width(236.px), verticalArrangement = Arrangement.spacedBy(10.px)) {
         TonalSurface(
@@ -524,8 +751,8 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(10.px))
-                Text(title, style = inter(15, 600), maxLines = 1)
-                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(title, style = FsType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = FsType.Small.copy(color = FsColors.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -535,14 +762,14 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
 private fun HomeCategoryCard(category: Category, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     TonalSurface(
         onClick = onClick,
-        modifier = modifier.width(220.px).height(112.px),
+        modifier = modifier.width(220.px).heightIn(min = 112.px),
         shape = FsShapes.Card,
         container = FsColors.SurfaceContainerLow,
         focusedContainer = FsColors.SurfaceContainerHigh,
         focusedScale = 1.05f,
     ) {
         Column(
-            Modifier.fillMaxSize().padding(18.px),
+            Modifier.fillMaxWidth().heightIn(min = 112.px).padding(18.px),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(
@@ -552,8 +779,8 @@ private fun HomeCategoryCard(category: Category, count: Int, modifier: Modifier 
                 Icon(categoryIcon(category), contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(18.px))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.px)) {
-                Text(t(category.label), style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tn(R.plurals.count_apps, count), style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(t(category.label), style = FsType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tn(R.plurals.count_apps, count), style = FsType.Small.copy(color = FsColors.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -599,6 +826,10 @@ private fun sampleAmbientColor(bitmap: Bitmap): Color? {
     return Color(rAvg.coerceIn(0f, 1f), gAvg.coerceIn(0f, 1f), bAvg.coerceIn(0f, 1f))
 }
 
+internal const val HERO_AMBIENT_EXPANDED_BLEND = 0.44f
+internal const val HERO_AMBIENT_COLLAPSED_BLEND = 0.34f
+internal const val HERO_LEFT_SCRIM_ALPHA = 0.82f
+
 @Composable
 private fun ImmersiveHeroSlide(
     app: AppDetail,
@@ -635,7 +866,7 @@ private fun ImmersiveHeroSlide(
                 .drawBehind {
                     drawRect(
                         Brush.radialGradient(
-                            0.0f to lerp(FsColors.Background, ambient, if (expanded) 0.44f else 0.34f),
+                            0.0f to lerp(FsColors.Background, ambient, if (expanded) HERO_AMBIENT_EXPANDED_BLEND else HERO_AMBIENT_COLLAPSED_BLEND),
                             0.55f to lerp(FsColors.Background, ambient, if (expanded) 0.16f else 0.12f),
                             1.0f to FsColors.Background,
                             center = Offset(size.width * 0.74f, size.height * 0.50f),
@@ -643,6 +874,20 @@ private fun ImmersiveHeroSlide(
                         ),
                     )
                 },
+        )
+        // Localized dark scrim behind the left metadata column so Accent, Working, and
+        // Broken labels stay >= 4.5:1 during expanded radial glows while preserving the
+        // ambient glow behind the right banner artwork.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to FsColors.Background.copy(alpha = HERO_LEFT_SCRIM_ALPHA),
+                        0.50f to FsColors.Background.copy(alpha = HERO_LEFT_SCRIM_ALPHA),
+                        0.72f to Color.Transparent,
+                    ),
+                ),
         )
         // Subtle bottom fade into #0B0D11 page background so the row below separates cleanly.
         Box(
@@ -729,35 +974,148 @@ private fun ImmersiveHeroSlide(
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.Info,
                     )
+                    val likeInteraction = remember { MutableInteractionSource() }
+                    val likeFocused by likeInteraction.collectIsFocusedAsState()
+                    val likeHovered by likeInteraction.collectIsHoveredAsState()
+                    val likePressed by likeInteraction.collectIsPressedAsState()
+                    var prevLiked by remember(app.id) { mutableStateOf(liked) }
+                    val popScale = remember(app.id) { Animatable(1f) }
+                    val breakProgress = remember(app.id) { Animatable(0f) }
+
+                    LaunchedEffect(app.id, liked) {
+                        if (liked && !prevLiked) {
+                            breakProgress.snapTo(0f)
+                            popScale.snapTo(0.72f)
+                            popScale.animateTo(1.26f, FsMotion.fastEffects())
+                            popScale.animateTo(1f, FsMotion.spatial())
+                        } else if (!liked && prevLiked) {
+                            popScale.snapTo(1f)
+                            breakProgress.snapTo(0f)
+                            breakProgress.animateTo(1f, FsMotion.effects())
+                            breakProgress.snapTo(0f)
+                        }
+                        prevLiked = liked
+                    }
+
+                    val fillProgress by animateFloatAsState(
+                        targetValue = if (liked) 1f else 0f,
+                        animationSpec = FsMotion.spatial(),
+                        label = "heartFill",
+                    )
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (likePressed) 0.80f else 1f,
+                        animationSpec = FsMotion.spatial(),
+                        label = "heartPress",
+                    )
+                    val heartOutlineColor by animateColorAsState(
+                        targetValue = if (liked || likeFocused || likeHovered) FsColors.Accent else FsColors.Text,
+                        animationSpec = FsMotion.effects(),
+                        label = "heartOutlineColor",
+                    )
+
                     Surface(
                         onClick = onToggleLike,
+                        interactionSource = likeInteraction,
                         modifier = Modifier
                             .height(48.px)
-                            .animateContentSize(animationSpec = FsMotion.spatial())
                             .upToTopBar(),
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
-                            contentColor = if (liked) FsColors.Accent else FsColors.Text,
-                            focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
-                            focusedContentColor = FsColors.Background,
+                            contentColor = if (liked) FsColors.OnPrimaryContainer else FsColors.Text,
+                            focusedContainerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHighest,
+                            focusedContentColor = if (liked) FsColors.OnPrimaryContainer else FsColors.Text,
                         ),
                         border = ClickableSurfaceDefaults.border(
                             border = Border.None,
-                            focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
+                            focusedBorder = Border.None,
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxHeight().padding(horizontal = 18.px),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .animateContentSize(animationSpec = FsMotion.spatial())
+                                .padding(horizontal = 18.px),
                             horizontalArrangement = Arrangement.spacedBy(8.px),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = t(if (liked) R.string.liked else R.string.like),
-                                modifier = Modifier.size(20.px),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.px)
+                                    .graphicsLayer {
+                                        val s = popScale.value * pressScale
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.FavoriteBorder,
+                                    contentDescription = t(if (liked) R.string.liked else R.string.like),
+                                    tint = heartOutlineColor,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer {
+                                            alpha = if (breakProgress.value > 0.001f) 1f else (1f - fillProgress * 0.85f).coerceIn(0f, 1f)
+                                        },
+                                )
+                                Icon(
+                                    Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = FsColors.Accent,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer {
+                                            val hidden = breakProgress.value > 0.001f
+                                            scaleX = fillProgress
+                                            scaleY = fillProgress
+                                            alpha = if (hidden) 0f else fillProgress.coerceIn(0f, 1f)
+                                        },
+                                )
+                                if (breakProgress.value > 0.001f) {
+                                    Icon(
+                                        Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = FsColors.Accent,
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer {
+                                                val p = breakProgress.value
+                                                translationX = -size.width * 0.24f * p
+                                                translationY = size.height * 0.10f * p
+                                                rotationZ = -16f * p
+                                                val s = 1f - 0.16f * p
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - p).coerceIn(0f, 1f)
+                                            }
+                                            .drawWithContent {
+                                                clipRect(right = size.width / 2f) { this@drawWithContent.drawContent() }
+                                            },
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = FsColors.Accent,
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer {
+                                                val p = breakProgress.value
+                                                translationX = size.width * 0.24f * p
+                                                translationY = size.height * 0.10f * p
+                                                rotationZ = 16f * p
+                                                val s = 1f - 0.16f * p
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - p).coerceIn(0f, 1f)
+                                            }
+                                            .drawWithContent {
+                                                clipRect(left = size.width / 2f) { this@drawWithContent.drawContent() }
+                                            },
+                                    )
+                                }
+                            }
                             AnimatedContent(
                                 targetState = app.likeCount,
                                 transitionSpec = {
@@ -772,8 +1130,9 @@ private fun ImmersiveHeroSlide(
                             ) { count ->
                                 Text(
                                     formatCount(count),
-                                    style = inter(15, 600),
+                                    style = FsType.Button,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     softWrap = false,
                                 )
                             }
@@ -818,7 +1177,7 @@ private fun ImmersiveHeroSlide(
                             .align(Alignment.BottomStart)
                             .offset(y = (-4).px)
                             .size(iconSize + 8.px)
-                            .clip(RoundedCornerShape((iconSize.value * 0.29f + 4f).toInt().px))
+                            .clip(RoundedCornerShape(iconSize * 0.29f + 4.px))
                             .background(FsColors.Background)
                             .padding(4.px),
                     ) {
@@ -826,7 +1185,6 @@ private fun ImmersiveHeroSlide(
                             url = app.iconUrl,
                             name = app.name,
                             size = iconSize,
-                            radius = (iconSize.value * 0.29f).toInt().px,
                         )
                     }
                 }
@@ -879,91 +1237,134 @@ private fun HomeLoadingSkeleton() {
 // =============================================================== Leaderboard (M3 ListItem + TabRow)
 
 class LeaderboardVm : ViewModel() {
-    var period by mutableStateOf(Period.Week); private set
-    var focused by mutableStateOf<LeaderRow?>(null); private set
-    var liked by mutableStateOf(false); private set
-    /** The chart for [period]; a refresh keeps the focused app's panel if it's still listed. */
-    val rows = Loader(viewModelScope, { OFFLINE }, cached = { Services.catalog.cachedLeaderboard(period)?.also(::keepFocus) }) {
-        Services.catalog.leaderboard(period).also(::keepFocus)
-    }
+    val model = LeaderboardModel(
+        scope = viewModelScope,
+        describe = { OFFLINE },
+        cachedLeaderboard = { Services.catalog.cachedLeaderboard(it) },
+        fetchLeaderboard = { Services.catalog.leaderboard(it) },
+        cachedApps = { Services.catalog.cachedApps() },
+        fetchApps = { Services.catalog.allApps() },
+        fetchIsLiked = { Services.account.isLiked(it) },
+        toggleLikeRemote = { appId, wasLiked -> toggleLike(appId, wasLiked) },
+    ).also { it.load() }
 
-    /** Keeps the focused app's panel if it's still listed; otherwise the first app. */
-    private fun keepFocus(list: List<LeaderRow>) {
-        val keep = list.firstOrNull { it.appId == focused?.appId }
-        if (keep != null) focused = keep else { focused = null; focus(list.firstOrNull()) }
-    }
-    /** Package and version of each app, to show Install, Update or Open. */
-    var apps by mutableStateOf<Map<String, AppSummary>>(emptyMap()); private set
+    val period get() = model.period
+    val loadedPeriod get() = model.loadedPeriod
+    val focused get() = model.focused
+    val liked get() = model.liked
+    val rows get() = model.rows
+    val apps get() = model.apps
+    val isRefreshingRows get() = model.isRefreshingRows
+    val isLoadingApps get() = model.isLoadingApps
 
-    init {
-        rows.load()
-        Services.catalog.cachedApps()?.let { all -> apps = all.associateBy { it.id } }
-        viewModelScope.launch { runCatching { Services.catalog.allApps() }.onSuccess { all -> apps = all.associateBy { it.id } } }
-    }
-
-    fun select(p: Period) {
-        if (p == period && rows.state !is LoadState.Failed) return
-        period = p
-        focused = null
-        rows.reload()
-    }
-
-    fun focus(row: LeaderRow?) {
-        if (row == null || row.appId == focused?.appId) return
-        focused = row
-        liked = false
-        viewModelScope.launch { liked = Services.account.isLiked(row.appId) ?: false }
-    }
-
-    fun toggleLike() {
-        val f = focused ?: return
-        viewModelScope.launch {
-            if (toggleLike(f.appId, liked)) {
-                liked = !liked
-                val d = if (liked) 1 else -1
-                val updated = f.copy(likeCount = f.likeCount + d, periodLikes = f.periodLikes + d)
-                focused = updated
-                rows.update { list -> list.map { if (it.appId == f.appId) updated else it } }
-            }
-        }
-    }
+    fun select(p: Period, immediate: Boolean = true) = model.select(p, immediate)
+    fun retry() = model.retry()
+    fun onResume() = model.onResume()
+    fun focus(row: LeaderRow?) = model.focus(row)
+    fun toggleLike() = model.toggleLike()
 }
 
 private fun periodLabel(p: Period) = t(when (p) { Period.Week -> R.string.period_week; Period.Month -> R.string.period_month; Period.All -> R.string.period_all; Period.Rising -> R.string.period_rising })
 private fun periodPhrase(p: Period) = t(when (p) { Period.Week -> R.string.phrase_week; Period.Month -> R.string.phrase_month; Period.All -> R.string.phrase_all; Period.Rising -> R.string.phrase_rising })
 private fun noneYet(p: Period) = t(when (p) { Period.Week -> R.string.none_week; Period.Month -> R.string.none_month; Period.All -> R.string.none_all; Period.Rising -> R.string.none_rising })
 
+internal fun fallbackPeriods(current: Period): List<Period> =
+    listOf(Period.Month, Period.All, Period.Week).filter { it != current }.take(2)
+
 @Composable
-fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) {
+fun LeaderboardScreen(
+    onOpenApp: (String) -> Unit,
+    onInstall: (String) -> Unit,
+    onBrowseApps: () -> Unit = {},
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+) {
     val vm: LeaderboardVm = viewModel()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Lg)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
                 Text(t(R.string.leaderboard), style = FsType.Title)
             }
-            Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            var segmentedWidthPx by remember { mutableIntStateOf(0) }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.px),
+            ) {
+                Box(Modifier.onSizeChanged { segmentedWidthPx = it.width }) {
+                    Segmented(
+                        options = Period.entries,
+                        selected = vm.period,
+                        label = ::periodLabel,
+                        onSelect = { vm.select(it, immediate = true) },
+                        onFocusSelect = { vm.select(it, immediate = false) },
+                    )
+                }
+                Box(
+                    Modifier
+                        .width(with(density) { segmentedWidthPx.toDp() })
+                        .height(2.px),
+                ) {
+                    if (vm.isRefreshingRows) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxSize().clip(FsShapes.Pill),
+                            color = FsColors.Accent,
+                            trackColor = FsColors.SurfaceContainerHigh,
+                        )
+                    }
+                }
+            }
         }
         Loaded(
-            vm.rows,
-            {
+            loader = vm.rows,
+            skeleton = {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                     FsLoadingList(6, 76.px, Modifier.weight(1f))
-                    FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.Lg), FsShapes.Hero)
+                    FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.ScreenBottom), FsShapes.Hero)
                 }
             },
+            isEmpty = { it.isEmpty() },
+            emptyRecovery = {
+                val primary = if (vm.period != Period.All) {
+                    RecoveryAction(periodLabel(Period.All), Icons.Rounded.Leaderboard) { vm.select(Period.All) }
+                } else {
+                    RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps)
+                }
+                RecoveryConfig(
+                    icon = Icons.Rounded.Leaderboard,
+                    title = noneYet(vm.period),
+                    body = t(R.string.recovery_charts_empty_body),
+                    primaryAction = primary,
+                    alternativesTitle = t(R.string.recovery_try_instead),
+                    chips = fallbackPeriods(vm.period).map { p ->
+                        RecoveryAction(periodLabel(p), Icons.Rounded.Leaderboard) { vm.select(p) }
+                    },
+                    shortcuts = listOf(
+                        RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps),
+                        RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    ),
+                    upToTopBar = false,
+                )
+            },
+            errorShortcuts = listOf(
+                RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+                RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+            ),
+            upToTopBar = false,
+            onRetry = vm::retry,
         ) { rows ->
-            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                 LazyColumn(
                     Modifier.weight(1f).focusRestorer().topBarDownTarget(),
                     verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
-                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.Lg),
+                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
                 ) {
                     items(rows, key = { it.appId }) { row ->
                         LeaderRowItem(
                             row = row,
-                            period = vm.period,
+                            period = vm.loadedPeriod,
                             selected = vm.focused?.appId == row.appId,
                             onFocus = { vm.focus(row) },
                             onClick = { onOpenApp(row.appId) },
@@ -973,7 +1374,16 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                 vm.focused?.let { f ->
                     Crossfade(targetState = f.appId, animationSpec = FsMotion.fastEffects(), label = "leaderPanel") { id ->
                         val current = rows.firstOrNull { it.appId == id } ?: f
-                        LeaderPanel(current, vm.apps[id], vm.period, vm.liked, { onInstall(id) }, vm::toggleLike)
+                        LeaderPanel(
+                            f = current,
+                            app = vm.apps.value?.get(id),
+                            appsLoading = vm.isLoadingApps,
+                            period = vm.loadedPeriod,
+                            liked = vm.liked,
+                            onOpen = { onOpenApp(id) },
+                            onInstall = { onInstall(id) },
+                            onLike = vm::toggleLike,
+                        )
                     }
                 }
             }
@@ -1028,7 +1438,7 @@ private fun LeaderRowItem(
             Text(row.name, style = inter(17, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            Text(row.developerName, style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.developerName, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
@@ -1052,12 +1462,21 @@ private fun LeaderRowItem(
 }
 
 @Composable
-private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: Boolean, onInstall: () -> Unit, onLike: () -> Unit) {
+private fun LeaderPanel(
+    f: LeaderRow,
+    app: AppSummary?,
+    appsLoading: Boolean,
+    period: Period,
+    liked: Boolean,
+    onOpen: () -> Unit,
+    onInstall: () -> Unit,
+    onLike: () -> Unit,
+) {
     Column(
         Modifier
             .width(380.px)
             .fillMaxHeight()
-            .padding(bottom = FsSpacing.Lg)
+            .padding(bottom = FsSpacing.ScreenBottom)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(26.px),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Md),
@@ -1072,21 +1491,21 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Column {
             Text(formatCount(f.likeCount), style = grotesk(76, tracking = -0.03f, lineHeight = 0.95f))
             Row(Modifier.padding(top = 6.px), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
+                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
                 Spacer(Modifier.width(6.px))
-                Text(t(R.string.likes_word), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.likes_word), style = FsType.Small.copy(color = FsColors.TextDim))
                 if (period == Period.Week || period == Period.Month) {
-                    Text(" · ", style = inter(14, color = FsColors.TextDim))
-                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = inter(14, 600, FsColors.Accent))
+                    Text(" · ", style = FsType.Small.copy(color = FsColors.TextDim))
+                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent))
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
             val pct = f.workingPct
-            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = inter(14, color = FsColors.TextFaint))
+            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = FsType.Small)
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t(R.string.pct_working_label, pct.toInt()), style = inter(14, 600, FsColors.Working))
-                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = inter(14, 600, FsColors.Broken))
+                Text(t(R.string.pct_working_label, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Working))
+                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Broken))
             }
             SplitBar(pct, 8)
         }
@@ -1094,16 +1513,41 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                 Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(16.px))
-                Text(t(R.string.short_code), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.short_code), style = FsType.Small.copy(color = FsColors.TextDim))
             }
             Text(f.shortCode ?: "—", style = grotesk(26, tracking = 0.08f))
         }
         Spacer(Modifier.weight(1f))
         var sharing by rememberSaveable(f.appId) { mutableStateOf(false) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
-            val state = rememberInstallState(app?.packageName.orEmpty(), app?.latest?.versionCode ?: 0, app?.certSha256.orEmpty())
-            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), sizePx = 14, padH = 12)
-            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), sizePx = 14, padH = 12)
+        if (app != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
+                val state = rememberInstallState(app.packageName, app.latest?.versionCode ?: 0, app.certSha256.orEmpty())
+                MainActionButton(app.packageName, state, onInstall, Modifier.weight(1f), padH = 12)
+                UninstallButton(app.packageName, state, Modifier.weight(1f), padH = 12)
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.px),
+            ) {
+                FsButton(
+                    text = t(R.string.details),
+                    onClick = onOpen,
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = ButtonKind.Ghost,
+                    icon = Icons.Rounded.Info,
+                    padH = 12,
+                )
+                if (appsLoading) {
+                    Text(
+                        t(R.string.upd_checking),
+                        style = FsType.Small.copy(color = FsColors.TextDim),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             FsButton(
@@ -1112,7 +1556,6 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                 modifier = Modifier.weight(1f),
                 selected = liked,
                 icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                sizePx = 14,
                 padH = 12,
             )
             f.shortCode?.let {
@@ -1122,7 +1565,6 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.Ghost,
                     icon = Icons.Rounded.Share,
-                    sizePx = 14,
                     padH = 12,
                 )
             }
