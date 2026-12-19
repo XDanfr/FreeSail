@@ -167,9 +167,9 @@ fun SettingsScreen() {
                     onClick = { up.changeAutoCheck(!up.autoCheck) },
                     shape = ListItemDefaults.shape(FsShapes.Media),
                     colors = ListItemDefaults.colors(
-                        containerColor = FsColors.SurfaceContainerLow,
+                        containerColor = FsColors.SurfaceContainerHigh,
                         contentColor = FsColors.Text,
-                        focusedContainerColor = FsColors.SurfaceContainerHigh,
+                        focusedContainerColor = FsColors.SurfaceContainerHighest,
                         focusedContentColor = FsColors.Text,
                     ),
                     border = ListItemDefaults.border(

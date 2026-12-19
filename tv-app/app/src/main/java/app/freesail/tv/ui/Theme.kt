@@ -90,10 +90,10 @@ val FocusBorder: Dp get() = (2 * Sizing.scale / Sizing.STANDARD).dp
 object FsColors {
     val Background = Color(0xFF0B0D11)
     val SurfaceContainerLowest = Color(0xFF07090C)
-    val SurfaceContainerLow = Color(0xFF11161F)
-    val SurfaceContainer = Color(0xFF161C27)
-    val SurfaceContainerHigh = Color(0xFF1E2634)
-    val SurfaceContainerHighest = Color(0xFF273142)
+    val SurfaceContainerLow = Color(0xFF141A24)
+    val SurfaceContainer = Color(0xFF1D2533)
+    val SurfaceContainerHigh = Color(0xFF273143)
+    val SurfaceContainerHighest = Color(0xFF323E54)
 
     val Accent = Color(0xFF3D9BFF)
     val OnAccent = Color(0xFF04172E)
@@ -127,14 +127,14 @@ object FsColors {
     val Text = Color(0xFFE8EAED)
     val TextNav = Color(0xFFC4CAD4)
     val TextDim = Color(0xFF9AA3AE)
-    val TextFaint = Color(0xFF7C8592)
+    val TextFaint = Color(0xFF8F99A8)
     val RankDim = Color(0xFF5A616C)
 
     // Outlines & overlays
     val Outline = Color(0xFF475366)
     val OutlineVariant = Color(0xFF232B38)
     val Track = SurfaceContainerHighest
-    val Chip = Color(0xEB161C27)
+    val Chip = Color(0xEB1D2533)
     val Scrim = Color(0xCC000000)
     val SkeletonBase = SurfaceContainerLow
     val SkeletonHighlight = SurfaceContainerHigh
