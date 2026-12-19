@@ -1,6 +1,7 @@
 package app.freesail.tv.ui
 
 import android.app.Application
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -144,16 +145,14 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
         val chipRowFocus = remember { FocusRequester() }
-        val firstAppFocus = remember { FocusRequester() }
-        LaunchedEffect(chosen) {
-            if (chosen != null) {
-                runCatching { firstAppFocus.requestFocus() }
-            }
+        BackHandler(enabled = chosen != null) {
+            onChoose(null)
+            runCatching { chipRowFocus.requestFocus() }
         }
 
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
             LazyRow(
-                modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
+                modifier = Modifier.focusRequester(chipRowFocus).focusRestorer().topBarDownTarget(chipRowFocus),
                 contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
                 horizontalArrangement = Arrangement.spacedBy(10.px),
             ) {
@@ -197,9 +196,7 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
                             cover = a.coverUrl,
                             likes = a.likeCount,
                             pct = a.workingPct,
-                            modifier = Modifier
-                                .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
-                                .returnFocusTarget(a.id),
+                            modifier = Modifier.returnFocusTarget(a.id),
                             onClick = { onOpenApp(a.id) },
                         )
                     }

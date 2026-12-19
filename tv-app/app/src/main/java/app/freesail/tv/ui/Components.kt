@@ -746,7 +746,7 @@ fun TopBar(
     settingsSelected: Boolean,
     updateReady: Boolean,
     overlay: Boolean = false,
-    onTabRowFocusChanged: (Boolean) -> Unit = {},
+    onTopBarFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val downTargets = LocalDownTargets.current
@@ -759,6 +759,7 @@ fun TopBar(
         modifier
             .fillMaxWidth()
             .height(60.px)
+            .onFocusChanged { onTopBarFocusChanged(it.hasFocus) }
             .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
@@ -766,10 +767,18 @@ fun TopBar(
         val selectedIdx = current?.ordinal ?: 0
         var focusedTabIndex by remember { mutableIntStateOf(0) }
         var tabRowHasFocus by remember { mutableStateOf(false) }
+        var lastSelectedByTabRow by remember { mutableStateOf<Tab?>(null) }
         LaunchedEffect(current) {
-            if (tabRowHasFocus && current != null) {
+            val selectedByTabRow = lastSelectedByTabRow
+            if (selectedByTabRow != null) {
+                if (current == selectedByTabRow) lastSelectedByTabRow = null
+                return@LaunchedEffect
+            }
+            if (tabRowHasFocus && current != null && focusedTabIndex != current.ordinal) {
                 yield()
-                runCatching { upTarget?.requestFocus() }
+                if (tabRowHasFocus && lastSelectedByTabRow == null && focusedTabIndex != current.ordinal) {
+                    runCatching { upTarget?.requestFocus() }
+                }
             }
         }
         Box(
@@ -781,10 +790,7 @@ fun TopBar(
             TabRow(
                 selectedTabIndex = selectedIdx,
                 modifier = Modifier
-                    .onFocusChanged {
-                        tabRowHasFocus = it.hasFocus
-                        onTabRowFocusChanged(it.hasFocus)
-                    }
+                    .onFocusChanged { tabRowHasFocus = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                             val target = downTargets[activeScreenKey]
@@ -816,9 +822,15 @@ fun TopBar(
                         selected = selected,
                         onFocus = {
                             focusedTabIndex = tab.ordinal
-                            if (tabRowHasFocus && current != null && current != tab) onSelect(tab)
+                            if (current != null && current != tab) {
+                                lastSelectedByTabRow = tab
+                                onSelect(tab)
+                            }
                         },
-                        onClick = { onSelect(tab) },
+                        onClick = {
+                            if (current != tab) lastSelectedByTabRow = tab
+                            onSelect(tab)
+                        },
                         modifier = Modifier
                             .then(if (selected && upTarget != null) Modifier.focusRequester(upTarget) else Modifier)
                             .focusProperties { downTarget?.let { down = it } },

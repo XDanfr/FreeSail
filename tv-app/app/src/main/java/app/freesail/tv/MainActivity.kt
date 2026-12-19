@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
         val returnFocus = remember { mutableStateOf<String?>(null) }
         val topBarFocus = remember { FocusRequester() }
         val downTargets = remember { mutableStateMapOf<String, FocusRequester>() }
-        var tabRowHasFocus by remember { mutableStateOf(false) }
+        var topBarHasFocus by remember { mutableStateOf(false) }
         var homeScrolled by remember { mutableStateOf(false) }
 
         val open: (String) -> Unit = { returnFocus.value = it; nav.push(Route.App(it)) }
@@ -228,10 +228,10 @@ class MainActivity : ComponentActivity() {
         val back: () -> Unit = { nav.pop() }
 
         BackHandler(enabled = !nav.isEmpty) { nav.pop() }
-        BackHandler(enabled = nav.isEmpty && !tabRowHasFocus) {
+        BackHandler(enabled = nav.isEmpty && !topBarHasFocus) {
             runCatching { topBarFocus.requestFocus() }
         }
-        BackHandler(enabled = nav.isEmpty && tabRowHasFocus && tab != Tab.Home) {
+        BackHandler(enabled = nav.isEmpty && topBarHasFocus && tab != Tab.Home) {
             tab = Tab.Home
             category = null
             homeScrolled = false
@@ -373,7 +373,7 @@ class MainActivity : ComponentActivity() {
                     settingsSelected = nav.top?.route == Route.Settings,
                     updateReady = Services.updates.highlight,
                     overlay = isImmersiveHome && !homeScrolled,
-                    onTabRowFocusChanged = { tabRowHasFocus = it },
+                    onTopBarFocusChanged = { topBarHasFocus = it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)

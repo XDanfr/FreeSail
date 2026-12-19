@@ -366,8 +366,14 @@ private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: 
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= s.apps.size - 6) onEnd() }
     }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
-        horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(6),
+        state = grid,
+        modifier = Modifier.focusRestorer(),
+        contentPadding = PaddingValues(vertical = 16.px),
+        horizontalArrangement = Arrangement.spacedBy(27.px),
+        verticalArrangement = Arrangement.spacedBy(27.px),
+    ) {
         items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
     }
 }
