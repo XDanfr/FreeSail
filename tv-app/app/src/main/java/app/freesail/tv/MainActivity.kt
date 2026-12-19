@@ -1,5 +1,7 @@
 package app.freesail.tv
 
+import app.freesail.tv.ui.ReturnFocusScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -240,6 +242,9 @@ class MainActivity : ComponentActivity() {
         // App pages get their own view models, released when they leave the stack (RouteStack).
         val nav: RouteStack<Route> = viewModel { RouteStack { it is Route.App } }
         val returnFocus = remember { mutableStateOf<String?>(null) }
+        // A list keeps its place while an app opened from it is on screen.
+        val places = rememberSaveableStateHolder()
+        LaunchedEffect(tab) { Tab.entries.forEach { if (it != tab) places.removeState("tab-${it.name}") } }
         val topBarFocus = remember { FocusRequester() }
         val downTargets = remember { mutableStateMapOf<String, FocusRequester>() }
         val topBarHasFocus = remember { mutableStateOf(false) }
@@ -325,7 +330,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(start = insets.side, end = insets.side, top = insets.top),
                     ) {
-                        CompositionLocalProvider(LocalScreenKey provides itemKey) {
+                        ReturnFocusScope(itemKey == screenKey, returnFocus) { CompositionLocalProvider(LocalScreenKey provides itemKey) {
                             if (entry != null) {
                                 key(entry.key) {
                                     when (val top = entry.route) {
@@ -368,7 +373,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             } else {
-                                when (activeTab) {
+                                places.SaveableStateProvider(itemKey) { when (activeTab) {
                                     Tab.Home -> HomeScreen(
                                         onOpenApp = open,
                                         onInstall = install,
@@ -403,9 +408,9 @@ class MainActivity : ComponentActivity() {
                                         onEnterCode = { nav.clear(); nav.push(Route.Code) },
                                         onBrowseApps = { category = null; tab = Tab.Apps },
                                     )
-                                }
+                                } }
                             }
-                        }
+                        } }
                     }
                 }
                 val scrimAlpha by animateFloatAsState(
@@ -435,13 +440,13 @@ class MainActivity : ComponentActivity() {
                 TopBar(
                     current = if (nav.isEmpty) tab else null,
                     onSelect = { tab = it; category = null; focusAppsGrid = false; homeScrolled = false; nav.clear(); returnFocus.value = null },
-                    onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; nav.clear(); nav.push(Route.Search) } },
+                    onSearch = { if (nav.top?.route != Route.Search) { homeScrolled = false; returnFocus.value = null; nav.clear(); nav.push(Route.Search) } },
                     searchSelected = nav.top?.route == Route.Search,
-                    onCode = { if (nav.top?.route != Route.Code) { homeScrolled = false; nav.clear(); nav.push(Route.Code) } },
+                    onCode = { if (nav.top?.route != Route.Code) { homeScrolled = false; returnFocus.value = null; nav.clear(); nav.push(Route.Code) } },
                     codeSelected = nav.top?.route == Route.Code,
-                    onPost = { if (nav.top?.route != Route.Post) { homeScrolled = false; nav.clear(); nav.push(Route.Post) } },
+                    onPost = { if (nav.top?.route != Route.Post) { homeScrolled = false; returnFocus.value = null; nav.clear(); nav.push(Route.Post) } },
                     postSelected = nav.top?.route == Route.Post,
-                    onSettings = { if (nav.top?.route != Route.Settings) { homeScrolled = false; nav.clear(); nav.push(Route.Settings) } },
+                    onSettings = { if (nav.top?.route != Route.Settings) { homeScrolled = false; returnFocus.value = null; nav.clear(); nav.push(Route.Settings) } },
                     settingsSelected = nav.top?.route == Route.Settings,
                     updateReady = Services.updates.highlight,
                     overlay = isImmersiveHome && !homeScrolled,

@@ -144,163 +144,20 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
     Category.Kids -> Icons.Rounded.ChildCare
 }
 
-/**
- * Play Store style unified Apps catalog combining category FilterChips + 16:9 AppBannerCards.
- */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AppsScreen(
-    onOpenApp: (String) -> Unit,
-    chosen: String?,
-    onChoose: (String?) -> Unit,
-    onMyApps: () -> Unit = {},
-    onEnterCode: () -> Unit = {},
-    onSearch: () -> Unit = {},
-    focusFirstCard: Boolean = false,
-    onFocusedFirstCard: () -> Unit = {},
-) {
-    val vm: CatalogVm = viewModel()
-    Loaded(
-        loader = vm.apps,
-        skeleton = { FsLoadingGrid(4, 8) },
-        isEmpty = { it.isEmpty() },
-        emptyRecovery = {
-            RecoveryConfig(
-                icon = Icons.Rounded.Apps,
-                title = t(R.string.none_all),
-                body = t(R.string.recovery_apps_empty_body),
-                primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.apps::retry),
-                alternativesTitle = t(R.string.recovery_try_instead),
-                shortcuts = listOf(
-                    RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
-                    RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
-                    RecoveryAction(t(R.string.tab_search), Icons.Rounded.Search, onSearch),
-                ),
-            )
-        },
-        errorShortcuts = listOf(
-            RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
-            RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
-        ),
-    ) { appsList ->
-        val groups = remember(appsList) { byCategory(appsList) { it.tags } }
-        val activeGroup = groups.firstOrNull { it.first.name == chosen }
-        val displayed = activeGroup?.second ?: appsList
-        val firstAppFocus = remember { FocusRequester() }
-        val chipRowFocus = remember { FocusRequester() }
-        val chipRowState = rememberLazyListState()
-        val canScrollChipsForward by remember { derivedStateOf { chipRowState.canScrollForward } }
-        val chipFadeAlpha by animateFloatAsState(
-            targetValue = if (canScrollChipsForward) 1f else 0f,
-            animationSpec = FsMotion.fastEffects(),
-            label = "chipFadeAlpha",
-        )
-        LaunchedEffect(focusFirstCard, chosen) {
-            if (focusFirstCard) {
-                if (chosen != null && displayed.isNotEmpty()) {
-                    runCatching { firstAppFocus.requestFocus() }
-                }
-                onFocusedFirstCard()
-            }
-        }
-
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            Box(Modifier.fillMaxWidth()) {
-                LazyRow(
-                    state = chipRowState,
-                    modifier = Modifier.fillMaxWidth().focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(chipRowFocus),
-                    contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
-                    horizontalArrangement = Arrangement.spacedBy(10.px),
-                ) {
-                    item(key = "all") {
-                        CategoryFilterChip(
-                            label = t(R.string.filter_all),
-                            icon = Icons.Rounded.Apps,
-                            selected = activeGroup == null,
-                            onClick = { onChoose(null) },
-                        )
-                    }
-                    items(groups, key = { it.first.name }) { (cat, apps) ->
-                        val selected = activeGroup?.first == cat
-                        CategoryFilterChip(
-                            label = "${t(cat.label)} · ${apps.size}",
-                            icon = categoryIcon(cat),
-                            selected = selected,
-                            onClick = { onChoose(if (selected) null else cat.name) },
-                        )
-                    }
-                }
-                if (chipFadeAlpha > 0.01f) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .graphicsLayer { alpha = chipFadeAlpha },
-                    ) {
-                        Box(
-                            Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(72.px)
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, FsColors.Background),
-                                    ),
-                                ),
-                        )
-                    }
-                }
-            }
-
-            Crossfade(
-                targetState = activeGroup?.first?.name ?: "all",
-                animationSpec = FsMotion.fastEffects(),
-                label = "appsGrid",
-            ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier.focusRestorer(),
-                    contentPadding = PaddingValues(
-                        start = FsSpacing.FocusSafePadding,
-                        top = FsSpacing.FocusSafePadding,
-                        end = FsSpacing.FocusSafePadding,
-                        bottom = FsSpacing.ScreenBottom,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(22.px),
-                    verticalArrangement = Arrangement.spacedBy(22.px),
-                ) {
-                    items(displayed.size, key = { displayed[it].id }) { index ->
-                        val a = displayed[index]
-                        AppBannerCard(
-                            name = a.name,
-                            developer = a.developerName,
-                            icon = a.iconUrl,
-                            cover = a.coverUrl,
-                            likes = a.likeCount,
-                            pct = a.workingPct,
-                            modifier = Modifier
-                                .then(if (index == 0) Modifier.focusRequester(firstAppFocus) else Modifier)
-                                .returnFocusTarget(a.id),
-                            onClick = { onOpenApp(a.id) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun CategoryFilterChip(
+internal fun CategoryFilterChip(
     label: String,
-    icon: ImageVector,
+    icon: ImageVector?,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FilterChip(
         selected = selected,
         onClick = onClick,
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.px)) },
+        modifier = modifier,
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(16.px)) } },
         shape = FilterChipDefaults.shape(FsShapes.Pill),
         colors = FilterChipDefaults.colors(
             containerColor = FsColors.SurfaceContainer,

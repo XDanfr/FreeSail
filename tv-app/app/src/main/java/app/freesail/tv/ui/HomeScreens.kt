@@ -74,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -302,6 +303,10 @@ class HomeVm : ViewModel() {
 internal fun isHomeScrolled(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Boolean =
     firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
+/** Home draws under the top bar, so its error and empty screens start below it. */
+internal fun homeRecoveryInsets(): Modifier =
+    Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal)
+
 internal fun heroReturnFocusKey(appId: String): String = "hero-$appId"
 
 internal fun heroReturnSlideIndex(returnKey: String?, featuredIds: List<String>): Int {
@@ -345,6 +350,7 @@ fun HomeScreen(
             RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
         ),
         upToTopBar = true,
+        recoveryModifier = homeRecoveryInsets(),
     ) { data ->
         if (data.rows.isEmpty() || data.featured.isEmpty()) {
             FsRecoverySurface(
@@ -358,7 +364,7 @@ fun HomeScreen(
                         RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
                     ),
                 ),
-                modifier = Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal),
+                modifier = homeRecoveryInsets(),
             )
             return@Loaded
         }
@@ -415,6 +421,12 @@ internal fun HomeContent(
         List(featured.size) { FocusRequester() }
     }
     val activeHeroFocus = slideFocusRequesters.getOrNull(carouselState.activeItemIndex) ?: remember { FocusRequester() }
+    // Back from a banner's app: focus goes to the banner, not the first card below it.
+    LaunchedEffect(returnFocus, returnFocus.value) {
+        if (returnFocus.value?.startsWith("hero-") != true) return@LaunchedEffect
+        withFrameNanos { }
+        if (slideFocusRequesters.getOrNull(carouselState.activeItemIndex)?.requestWhenReady() == true) returnFocus.value = null
+    }
     var carouselBoxFocused by remember { mutableStateOf(false) }
     var carouselHasFocus by remember { mutableStateOf(false) }
     var popularRowHasFocus by remember { mutableStateOf(false) }

@@ -47,6 +47,8 @@ fun <T> Loaded(
     errorChips: List<RecoveryAction> = emptyList(),
     errorAlternativesTitle: String? = null,
     upToTopBar: Boolean = true,
+    /** For the error and empty screens, on a page that draws under the top bar. */
+    recoveryModifier: Modifier = Modifier,
     onRetry: () -> Unit = loader::retry,
     content: @Composable (T) -> Unit,
 ) {
@@ -61,10 +63,11 @@ fun <T> Loaded(
                 chips = errorChips,
                 alternativesTitle = errorAlternativesTitle,
                 upToTopBar = upToTopBar,
+                modifier = recoveryModifier,
             )
             is LoadState.Loaded -> {
                 if (emptyRecovery != null && isEmpty(s.value)) {
-                    FsRecoverySurface(emptyRecovery(s.value))
+                    FsRecoverySurface(emptyRecovery(s.value), recoveryModifier)
                 } else {
                     content(s.value)
                 }

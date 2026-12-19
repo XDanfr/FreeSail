@@ -1,5 +1,7 @@
 package app.freesail.tv.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -82,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -1689,14 +1692,34 @@ fun Modifier.topBarDownTarget(existing: FocusRequester? = null): Modifier {
     return if (existing != null) this else this.focusRequester(requester)
 }
 
+/**
+ * Around a page's content. Only the page being shown sees [returnFocus]: one that is
+ * fading out still has the card that was just opened, and would use the note up at once.
+ */
+@Composable
+internal fun ReturnFocusScope(showing: Boolean, returnFocus: MutableState<String?>, content: @Composable () -> Unit) {
+    val none = remember { mutableStateOf<String?>(null) }
+    CompositionLocalProvider(LocalReturnFocus provides (if (showing) returnFocus else none), content = content)
+}
+
+/** Asks for focus, waiting a few frames for the target to be on screen. False if it never was. */
+internal suspend fun FocusRequester.requestWhenReady(frames: Int = 10): Boolean {
+    repeat(frames) {
+        // False when refused, an exception when the target isn't on screen yet.
+        if (runCatching { requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return true
+        withFrameNanos { }
+    }
+    return false
+}
+
 @Composable
 fun Modifier.returnFocusTarget(key: String): Modifier {
     val target = LocalReturnFocus.current
     val requester = remember { FocusRequester() }
-    LaunchedEffect(target.value) {
+    LaunchedEffect(target, target.value) {
         if (target.value == key) {
             yield()
-            if (runCatching { requester.requestFocus() }.isSuccess) target.value = null
+            if (requester.requestWhenReady()) target.value = null
         }
     }
     return this.focusRequester(requester)
