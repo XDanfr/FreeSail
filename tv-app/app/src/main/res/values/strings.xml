@@ -65,6 +65,7 @@
     <string name="code_stack">That\'s a stack. Stacks are coming soon.</string>
     <string name="enter_code_title">Enter code</string>
     <string name="code_length">5–7 digits</string>
+    <string name="code_clear">Clear</string>
     <string name="go">Go</string>
     <string name="setup_title">Allow FreeSail to install apps</string>
     <string name="setup_text">Android TV only installs apps from the Play Store unless you allow another app to do it. You only need to do this once.</string>

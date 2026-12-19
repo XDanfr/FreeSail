@@ -64,6 +64,7 @@
     <string name="code_stack">Es una colección. Las colecciones llegarán pronto.</string>
     <string name="enter_code_title">Introducir código</string>
     <string name="code_length">5–7 dígitos</string>
+    <string name="code_clear">Borrar</string>
     <string name="go">Ir</string>
     <string name="setup_title">Permite que FreeSail instale apps</string>
     <string name="setup_text">Android TV solo instala apps desde Play Store, salvo que permitas hacerlo a otra app. Solo tienes que hacerlo una vez.</string>

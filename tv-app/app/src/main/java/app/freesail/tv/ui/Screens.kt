@@ -365,27 +365,36 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
 
 private const val GO = "go"
 
+private sealed interface CodeStatus {
+    data object Idle : CodeStatus
+    data class NotFound(val code: String) : CodeStatus
+    data object StackNotice : CodeStatus
+    data object Offline : CodeStatus
+}
+
 @Composable
 fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
     var entry by remember { mutableStateOf(CodeEntry()) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<CodeStatus>(CodeStatus.Idle) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
 
     fun submit() {
         if (!entry.canSubmit || busy) return
+        val submitted = entry.digits
+        status = CodeStatus.Idle
         busy = true
         scope.launch {
-            val hit = runCatching { Services.catalog.lookupCode(entry.digits) }
+            val hit = runCatching { Services.catalog.lookupCode(submitted) }
             busy = false
             hit.onSuccess { h ->
                 when {
-                    h == null -> message = t(R.string.code_not_found, entry.digits)
+                    h == null -> status = CodeStatus.NotFound(submitted)
                     h.kind == "app" -> onOpenApp(h.id)
-                    else -> message = t(R.string.code_stack)
+                    else -> status = CodeStatus.StackNotice
                 }
-            }.onFailure { message = OFFLINE }
+            }.onFailure { status = CodeStatus.Offline }
         }
     }
 
@@ -398,9 +407,21 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 in 144..153 -> native - 144
                 else -> -1
             }
+            val isCodeKey = digit in 0..9 ||
+                e.key == Key.Backspace || e.key == Key.Delete ||
+                e.key == Key.Enter || e.key == Key.NumPadEnter
+            if (busy && isCodeKey) return@onPreviewKeyEvent true
             when {
-                digit in 0..9 -> { entry = entry.press('0' + digit); message = null; true }
-                e.key == Key.Backspace || e.key == Key.Delete -> { entry = entry.backspace(); true }
+                digit in 0..9 -> { entry = entry.press('0' + digit); status = CodeStatus.Idle; true }
+                e.key == Key.Backspace || e.key == Key.Delete -> { entry = entry.backspace(); status = CodeStatus.Idle; true }
+                e.key == Key.Enter || e.key == Key.NumPadEnter -> {
+                    if (entry.canSubmit) {
+                        submit()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 else -> false
             }
         },
@@ -438,16 +459,65 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 }
             }
         }
-        Text(
-            message ?: t(R.string.code_length),
-            style = inter(14, if (message != null) 500 else 400, if (message != null) FsColors.Warning else FsColors.TextFaint),
-        )
+        Row(
+            modifier = Modifier.heightIn(min = 40.px),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.px),
+        ) {
+            when (val current = status) {
+                CodeStatus.Idle -> Text(
+                    t(R.string.code_length),
+                    style = inter(14, 400, FsColors.TextFaint),
+                )
+                is CodeStatus.NotFound -> CodeStatusPill(
+                    text = t(R.string.code_not_found, current.code),
+                    icon = Icons.Rounded.WarningAmber,
+                    containerColor = FsColors.DestructiveContainer,
+                    contentColor = FsColors.OnDestructiveContainer,
+                    iconTint = FsColors.Destructive,
+                )
+                CodeStatus.StackNotice -> CodeStatusPill(
+                    text = t(R.string.code_stack),
+                    icon = Icons.Rounded.Info,
+                    containerColor = FsColors.SecondaryContainer,
+                    contentColor = FsColors.OnSecondaryContainer,
+                    iconTint = FsColors.Accent,
+                )
+                CodeStatus.Offline -> CodeStatusPill(
+                    text = OFFLINE,
+                    icon = Icons.Rounded.WarningAmber,
+                    containerColor = FsColors.DestructiveContainer,
+                    contentColor = FsColors.OnDestructiveContainer,
+                    iconTint = FsColors.Destructive,
+                )
+            }
+            if (status is CodeStatus.Offline && !busy) {
+                FsButton(
+                    text = t(R.string.try_again),
+                    onClick = { submit() },
+                    compact = true,
+                )
+            }
+            if (entry.digits.isNotEmpty() && !busy) {
+                FsButton(
+                    text = t(R.string.code_clear),
+                    onClick = {
+                        entry = entry.clear()
+                        status = CodeStatus.Idle
+                        runCatching { first.requestFocus() }
+                    },
+                    kind = ButtonKind.Ghost,
+                    compact = true,
+                )
+            }
+        }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", GO)
         keys.chunked(3).forEachIndexed { r, rowKeys ->
             Row(horizontalArrangement = Arrangement.spacedBy(18.px)) {
                 rowKeys.forEachIndexed { c, k ->
                     val primary = k == GO
                     val activeGo = primary && entry.canSubmit
+                    val lockedKey = busy && !primary
                     val container by animateColorAsState(
                         when {
                             activeGo -> FsColors.Accent
@@ -466,23 +536,34 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                         FsMotion.effects(),
                         label = "keyFg",
                     )
+                    val keyAlpha by animateFloatAsState(
+                        if (lockedKey) 0.45f else 1f,
+                        FsMotion.effects(),
+                        label = "keyAlpha",
+                    )
                     TonalSurface(
                         onClick = {
-                            message = null
+                            if (busy) return@TonalSurface
                             when (k) {
-                                "⌫" -> entry = entry.backspace()
+                                "⌫" -> { entry = entry.backspace(); status = CodeStatus.Idle }
                                 GO -> submit()
-                                else -> entry = entry.press(k[0])
+                                else -> { entry = entry.press(k[0]); status = CodeStatus.Idle }
                             }
                         },
                         modifier = Modifier
                             .width(104.px)
                             .heightIn(min = 62.px)
+                            .graphicsLayer { alpha = keyAlpha }
                             .then(if (r == 0 && c == 0) Modifier.focusRequester(first).topBarDownTarget() else Modifier),
                         shape = FsShapes.Button,
                         container = container,
-                        focusedContainer = if (activeGo) FsColors.Accent else FsColors.SurfaceContainerHighest,
+                        focusedContainer = when {
+                            lockedKey -> container
+                            activeGo -> FsColors.Accent
+                            else -> FsColors.SurfaceContainerHighest
+                        },
                         focusedBorder = if (activeGo) FsColors.FocusRingOnAccent else FsColors.Accent,
+                        focusedScale = if (lockedKey) 1f else 1.04f,
                     ) {
                         when {
                             k == "⌫" -> Icon(
@@ -491,7 +572,10 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                                 tint = FsColors.TextNav,
                                 modifier = Modifier.align(Alignment.Center).size(24.px),
                             )
-                            primary && busy -> Text("…", style = grotesk(26, 700, labelColor), modifier = Modifier.align(Alignment.Center))
+                            primary && busy -> FsContainedLoadingIndicator(
+                                modifier = Modifier.align(Alignment.Center),
+                                size = 32.px,
+                            )
                             primary -> Row(
                                 Modifier.align(Alignment.Center),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -506,6 +590,32 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CodeStatusPill(
+    text: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    iconTint: Color,
+) {
+    Row(
+        modifier = Modifier
+            .clip(FsShapes.Pill)
+            .background(containerColor)
+            .padding(horizontal = 16.px, vertical = 8.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.px),
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.px))
+        Text(
+            text = text,
+            style = inter(14, 500, contentColor),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
