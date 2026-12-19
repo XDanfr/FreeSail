@@ -25,7 +25,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1224,18 +1225,26 @@ fun LeaderboardScreen(
                 Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(28.px))
                 Text(t(R.string.leaderboard), style = FsType.Title)
             }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            var segmentedWidthPx by remember { mutableIntStateOf(0) }
             Column(
-                modifier = Modifier.width(IntrinsicSize.Max),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.px),
             ) {
-                Segmented(
-                    options = Period.entries,
-                    selected = vm.period,
-                    label = ::periodLabel,
-                    onSelect = { vm.select(it, immediate = true) },
-                    onFocusSelect = { vm.select(it, immediate = false) },
-                )
-                Box(Modifier.fillMaxWidth().height(2.px)) {
+                Box(Modifier.onSizeChanged { segmentedWidthPx = it.width }) {
+                    Segmented(
+                        options = Period.entries,
+                        selected = vm.period,
+                        label = ::periodLabel,
+                        onSelect = { vm.select(it, immediate = true) },
+                        onFocusSelect = { vm.select(it, immediate = false) },
+                    )
+                }
+                Box(
+                    Modifier
+                        .width(with(density) { segmentedWidthPx.toDp() })
+                        .height(2.px),
+                ) {
                     if (vm.isRefreshingRows) {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxSize().clip(FsShapes.Pill),
