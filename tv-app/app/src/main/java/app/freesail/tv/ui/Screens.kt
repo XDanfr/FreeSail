@@ -1,6 +1,9 @@
 package app.freesail.tv.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,14 +17,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
@@ -44,6 +51,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -52,7 +60,9 @@ import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,9 +84,11 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
@@ -92,15 +105,19 @@ import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.install.InstallState
+import app.freesail.tv.install.Installed
 import app.freesail.tv.install.UnknownSources
 import app.freesail.tv.install.installState
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.CodeEntry
+import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.byCategory
 import app.freesail.tv.util.t
 import app.freesail.tv.util.tn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // =============================================================== My apps
 
@@ -132,47 +149,105 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
+fun AppsScreen(
+    onOpenApp: (String) -> Unit,
+    chosen: String?,
+    onChoose: (String?) -> Unit,
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onSearch: () -> Unit = {},
+    focusFirstCard: Boolean = false,
+    onFocusedFirstCard: () -> Unit = {},
+) {
     val vm: CatalogVm = viewModel()
-    Loaded(vm.apps, { FsLoadingGrid(4, 8) }) { appsList ->
-        if (appsList.isEmpty()) {
-            Message(t(R.string.none_all))
-            return@Loaded
-        }
-
+    Loaded(
+        loader = vm.apps,
+        skeleton = { FsLoadingGrid(4, 8) },
+        isEmpty = { it.isEmpty() },
+        emptyRecovery = {
+            RecoveryConfig(
+                icon = Icons.Rounded.Apps,
+                title = t(R.string.none_all),
+                body = t(R.string.recovery_apps_empty_body),
+                primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.apps::retry),
+                alternativesTitle = t(R.string.recovery_try_instead),
+                shortcuts = listOf(
+                    RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+                    RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    RecoveryAction(t(R.string.tab_search), Icons.Rounded.Search, onSearch),
+                ),
+            )
+        },
+        errorShortcuts = listOf(
+            RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+            RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+        ),
+    ) { appsList ->
         val groups = remember(appsList) { byCategory(appsList) { it.tags } }
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
-        val chipRowFocus = remember { FocusRequester() }
         val firstAppFocus = remember { FocusRequester() }
-        LaunchedEffect(chosen) {
-            if (chosen != null) {
-                runCatching { firstAppFocus.requestFocus() }
+        val chipRowFocus = remember { FocusRequester() }
+        val chipRowState = rememberLazyListState()
+        val canScrollChipsForward by remember { derivedStateOf { chipRowState.canScrollForward } }
+        val chipFadeAlpha by animateFloatAsState(
+            targetValue = if (canScrollChipsForward) 1f else 0f,
+            animationSpec = FsMotion.fastEffects(),
+            label = "chipFadeAlpha",
+        )
+        LaunchedEffect(focusFirstCard, chosen) {
+            if (focusFirstCard) {
+                if (chosen != null && displayed.isNotEmpty()) {
+                    runCatching { firstAppFocus.requestFocus() }
+                }
+                onFocusedFirstCard()
             }
         }
 
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            LazyRow(
-                modifier = Modifier.focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(),
-                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
-                horizontalArrangement = Arrangement.spacedBy(10.px),
-            ) {
-                item(key = "all") {
-                    CategoryFilterChip(
-                        label = t(R.string.filter_all),
-                        icon = Icons.Rounded.Apps,
-                        selected = activeGroup == null,
-                        onClick = { onChoose(null) },
-                    )
+            Box(Modifier.fillMaxWidth()) {
+                LazyRow(
+                    state = chipRowState,
+                    modifier = Modifier.fillMaxWidth().focusRestorer().focusRequester(chipRowFocus).topBarDownTarget(chipRowFocus),
+                    contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                    horizontalArrangement = Arrangement.spacedBy(10.px),
+                ) {
+                    item(key = "all") {
+                        CategoryFilterChip(
+                            label = t(R.string.filter_all),
+                            icon = Icons.Rounded.Apps,
+                            selected = activeGroup == null,
+                            onClick = { onChoose(null) },
+                        )
+                    }
+                    items(groups, key = { it.first.name }) { (cat, apps) ->
+                        val selected = activeGroup?.first == cat
+                        CategoryFilterChip(
+                            label = "${t(cat.label)} · ${apps.size}",
+                            icon = categoryIcon(cat),
+                            selected = selected,
+                            onClick = { onChoose(if (selected) null else cat.name) },
+                        )
+                    }
                 }
-                items(groups, key = { it.first.name }) { (cat, apps) ->
-                    val selected = activeGroup?.first == cat
-                    CategoryFilterChip(
-                        label = "${t(cat.label)} · ${apps.size}",
-                        icon = categoryIcon(cat),
-                        selected = selected,
-                        onClick = { onChoose(if (selected) null else cat.name) },
-                    )
+                if (chipFadeAlpha > 0.01f) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer { alpha = chipFadeAlpha },
+                    ) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(72.px)
+                                .fillMaxHeight()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, FsColors.Background),
+                                    ),
+                                ),
+                        )
+                    }
                 }
             }
 
@@ -184,8 +259,13 @@ fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     modifier = Modifier.focusRestorer(),
-                    contentPadding = PaddingValues(start = FsSpacing.FocusSafePadding, top = 8.px, end = FsSpacing.FocusSafePadding, bottom = FsSpacing.Xl),
-                    horizontalArrangement = Arrangement.spacedBy(18.px),
+                    contentPadding = PaddingValues(
+                        start = FsSpacing.FocusSafePadding,
+                        top = FsSpacing.FocusSafePadding,
+                        end = FsSpacing.FocusSafePadding,
+                        bottom = FsSpacing.ScreenBottom,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(22.px),
                     verticalArrangement = Arrangement.spacedBy(22.px),
                 ) {
                     items(displayed.size, key = { displayed[it].id }) { index ->
@@ -240,50 +320,201 @@ private fun CategoryFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
-        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1)
+        Text(label, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+internal data class OfflineInstalledCandidate(
+    val packageName: String,
+    val label: String,
+    val isSystemApp: Boolean,
+    val isLaunchable: Boolean,
+)
+
+internal data class OfflineInstalledApp(
+    val packageName: String,
+    val label: String,
+)
+
+internal fun filterOfflineInstalledApps(
+    candidates: Iterable<OfflineInstalledCandidate>,
+    ownPackageName: String,
+): List<OfflineInstalledApp> = candidates
+    .asSequence()
+    .filter { !it.isSystemApp && it.isLaunchable && it.packageName != ownPackageName }
+    .map { OfflineInstalledApp(it.packageName, it.label.ifBlank { it.packageName }) }
+    .sortedBy { it.label.lowercase() }
+    .toList()
+
+private fun resolveOfflineInstalledApps(context: Context, packageNames: Set<String>): List<OfflineInstalledApp> {
+    val pm = context.packageManager
+    val ownPackage = context.packageName
+    val candidates = packageNames.mapNotNull { pkg ->
+        if (pkg == ownPackage) return@mapNotNull null
+        val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
+        val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (isSystem) return@mapNotNull null
+        if (Installed.launchIntent(context, pkg) == null) return@mapNotNull null
+        val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrNull().orEmpty()
+        OfflineInstalledCandidate(
+            packageName = pkg,
+            label = label,
+            isSystemApp = false,
+            isLaunchable = true,
+        )
+    }
+    return filterOfflineInstalledApps(candidates, ownPackage)
+}
+
 @Composable
-fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
+fun MyAppsScreen(
+    onOpenApp: (String) -> Unit,
+    onPopular: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onBrowseApps: () -> Unit = {},
+) {
     val vm: CatalogVm = viewModel(key = "myapps")
-    Loaded(vm.apps, { FsLoadingList(5, 84.px) }) { apps ->
-        MyApps(vm, apps, onOpenApp, onPopular, onEnterCode)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.apps.refreshIfStale() }
+    when (val s = vm.apps.state) {
+        LoadState.Loading -> FsLoadingList(5, 84.px)
+        is LoadState.Failed -> OfflineMyApps(s.message, vm.apps::retry)
+        is LoadState.Loaded -> MyApps(vm, s.value, onOpenApp, onPopular, onEnterCode, onBrowseApps)
     }
 }
 
 @Composable
-private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) -> Unit, onPopular: () -> Unit, onEnterCode: () -> Unit) {
-    val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
-    if (installed.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier
-                    .widthIn(max = 620.px)
-                    .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
-                    .padding(40.px),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.px),
+private fun OfflineMyApps(message: String, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    val installedIndex = Services.installed.index
+    var offlineApps by remember { mutableStateOf<List<OfflineInstalledApp>>(emptyList()) }
+
+    LaunchedEffect(installedIndex) {
+        val packages = installedIndex?.keys ?: emptySet()
+        offlineApps = if (packages.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { resolveOfflineInstalledApps(context, packages) }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(top = 8.px),
+        verticalArrangement = Arrangement.spacedBy(FsSpacing.Md),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .tonalCard(FsShapes.Card, FsColors.SurfaceContainer)
+                .padding(horizontal = 24.px, vertical = 18.px),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FsSpacing.Md),
+        ) {
+            Box(
+                Modifier.size(48.px).clip(CircleShape).background(FsColors.SurfaceContainerHigh),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.size(56.px).clip(CircleShape).background(FsColors.PrimaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Apps, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(28.px))
-                }
-                Text(t(R.string.nothing_here), style = grotesk(36, 700, tracking = -0.02f))
-                Text(t(R.string.nothing_here_text), style = FsType.Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), modifier = Modifier.padding(top = FsSpacing.Xs)) {
-                    FsButton(t(R.string.see_popular), onPopular, Modifier.topBarDownTarget(), kind = ButtonKind.Primary, icon = Icons.Rounded.Leaderboard)
-                    FsButton(t(R.string.enter_a_code), onEnterCode, icon = Icons.Rounded.Dialpad)
+                Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = FsColors.Warning,
+                    modifier = Modifier.size(26.px),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.px)) {
+                Text(message, style = FsType.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    t(R.string.offline_installed_subtitle),
+                    style = FsType.Body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FsButton(
+                text = t(R.string.try_again),
+                onClick = onRetry,
+                modifier = Modifier.topBarDownTarget(),
+                kind = ButtonKind.Primary,
+                icon = Icons.Rounded.Refresh,
+            )
+        }
+
+        if (offlineApps.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).focusRestorer(),
+                contentPadding = PaddingValues(horizontal = 4.px, vertical = 4.px),
+                verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+            ) {
+                items(offlineApps, key = { it.packageName }) { app ->
+                    ListItem(
+                        selected = false,
+                        onClick = {
+                            Installed.launchIntent(context, app.packageName)?.let { intent ->
+                                runCatching { context.startActivity(intent) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ListItemDefaults.shape(FsShapes.Tile),
+                        colors = ListItemDefaults.colors(
+                            containerColor = FsColors.SurfaceContainerLow,
+                            contentColor = FsColors.Text,
+                            focusedContainerColor = FsColors.SurfaceContainerHigh,
+                            focusedContentColor = FsColors.Text,
+                        ),
+                        border = ListItemDefaults.border(
+                            border = Border.None,
+                            focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Tile),
+                        ),
+                        scale = ListItemDefaults.scale(focusedScale = 1f),
+                        leadingContent = { AppIcon(null, app.label, 52.px) },
+                        headlineContent = { Text(app.label, style = FsType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(app.packageName, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
+                                FsStatusBadge(t(R.string.open), FsColors.SurfaceContainerHigh, FsColors.TextNav)
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = FsColors.TextDim,
+                                    modifier = Modifier.size(22.px),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MyApps(
+    vm: CatalogVm,
+    apps: List<AppSummary>,
+    onOpenApp: (String) -> Unit,
+    onPopular: () -> Unit,
+    onEnterCode: () -> Unit,
+    onBrowseApps: () -> Unit,
+) {
+    val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
+    if (installed.isEmpty()) {
+        FsRecoverySurface(
+            RecoveryConfig(
+                icon = Icons.Rounded.Apps,
+                title = t(R.string.nothing_here),
+                body = t(R.string.nothing_here_text),
+                primaryAction = RecoveryAction(t(R.string.see_popular), Icons.Rounded.Leaderboard, onPopular),
+                alternativesTitle = t(R.string.recovery_try_instead),
+                shortcuts = listOf(
+                    RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps),
+                ),
+            ),
+        )
         return
     }
     LazyColumn(
-        modifier = Modifier.focusRestorer(),
-        contentPadding = PaddingValues(horizontal = 4.px, vertical = 14.px),
+        modifier = Modifier.focusRestorer().topBarDownTarget(),
+        contentPadding = PaddingValues(start = 4.px, top = 14.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
     ) {
         items(installed, key = { it.first.id }) { (a, state) ->
@@ -325,27 +556,36 @@ private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) ->
 
 private const val GO = "go"
 
+private sealed interface CodeStatus {
+    data object Idle : CodeStatus
+    data class NotFound(val code: String) : CodeStatus
+    data object StackNotice : CodeStatus
+    data object Offline : CodeStatus
+}
+
 @Composable
 fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
     var entry by remember { mutableStateOf(CodeEntry()) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<CodeStatus>(CodeStatus.Idle) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
 
     fun submit() {
         if (!entry.canSubmit || busy) return
+        val submitted = entry.digits
+        status = CodeStatus.Idle
         busy = true
         scope.launch {
-            val hit = runCatching { Services.catalog.lookupCode(entry.digits) }
+            val hit = runCatching { Services.catalog.lookupCode(submitted) }
             busy = false
             hit.onSuccess { h ->
                 when {
-                    h == null -> message = t(R.string.code_not_found, entry.digits)
+                    h == null -> status = CodeStatus.NotFound(submitted)
                     h.kind == "app" -> onOpenApp(h.id)
-                    else -> message = t(R.string.code_stack)
+                    else -> status = CodeStatus.StackNotice
                 }
-            }.onFailure { message = OFFLINE }
+            }.onFailure { status = CodeStatus.Offline }
         }
     }
 
@@ -358,9 +598,21 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 in 144..153 -> native - 144
                 else -> -1
             }
+            val isCodeKey = digit in 0..9 ||
+                e.key == Key.Backspace || e.key == Key.Delete ||
+                e.key == Key.Enter || e.key == Key.NumPadEnter
+            if (busy && isCodeKey) return@onPreviewKeyEvent true
             when {
-                digit in 0..9 -> { entry = entry.press('0' + digit); message = null; true }
-                e.key == Key.Backspace || e.key == Key.Delete -> { entry = entry.backspace(); true }
+                digit in 0..9 -> { entry = entry.press('0' + digit); status = CodeStatus.Idle; true }
+                e.key == Key.Backspace || e.key == Key.Delete -> { entry = entry.backspace(); status = CodeStatus.Idle; true }
+                e.key == Key.Enter || e.key == Key.NumPadEnter -> {
+                    if (entry.canSubmit) {
+                        submit()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 else -> false
             }
         },
@@ -398,16 +650,65 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 }
             }
         }
-        Text(
-            message ?: t(R.string.code_length),
-            style = inter(14, if (message != null) 500 else 400, if (message != null) FsColors.Warning else FsColors.TextFaint),
-        )
+        Row(
+            modifier = Modifier.heightIn(min = 40.px),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.px),
+        ) {
+            when (val current = status) {
+                CodeStatus.Idle -> Text(
+                    t(R.string.code_length),
+                    style = FsType.Small.copy(color = FsColors.TextFaint),
+                )
+                is CodeStatus.NotFound -> CodeStatusPill(
+                    text = t(R.string.code_not_found, current.code),
+                    icon = Icons.Rounded.WarningAmber,
+                    containerColor = FsColors.DestructiveContainer,
+                    contentColor = FsColors.OnDestructiveContainer,
+                    iconTint = FsColors.Destructive,
+                )
+                CodeStatus.StackNotice -> CodeStatusPill(
+                    text = t(R.string.code_stack),
+                    icon = Icons.Rounded.Info,
+                    containerColor = FsColors.SecondaryContainer,
+                    contentColor = FsColors.OnSecondaryContainer,
+                    iconTint = FsColors.Accent,
+                )
+                CodeStatus.Offline -> CodeStatusPill(
+                    text = OFFLINE,
+                    icon = Icons.Rounded.WarningAmber,
+                    containerColor = FsColors.DestructiveContainer,
+                    contentColor = FsColors.OnDestructiveContainer,
+                    iconTint = FsColors.Destructive,
+                )
+            }
+            if (status is CodeStatus.Offline && !busy) {
+                FsButton(
+                    text = t(R.string.try_again),
+                    onClick = { submit() },
+                    compact = true,
+                )
+            }
+            if (entry.digits.isNotEmpty() && !busy) {
+                FsButton(
+                    text = t(R.string.code_clear),
+                    onClick = {
+                        entry = entry.clear()
+                        status = CodeStatus.Idle
+                        runCatching { first.requestFocus() }
+                    },
+                    kind = ButtonKind.Ghost,
+                    compact = true,
+                )
+            }
+        }
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", GO)
         keys.chunked(3).forEachIndexed { r, rowKeys ->
             Row(horizontalArrangement = Arrangement.spacedBy(18.px)) {
                 rowKeys.forEachIndexed { c, k ->
                     val primary = k == GO
                     val activeGo = primary && entry.canSubmit
+                    val lockedKey = busy && !primary
                     val container by animateColorAsState(
                         when {
                             activeGo -> FsColors.Accent
@@ -426,22 +727,34 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                         FsMotion.effects(),
                         label = "keyFg",
                     )
+                    val keyAlpha by animateFloatAsState(
+                        if (lockedKey) 0.45f else 1f,
+                        FsMotion.effects(),
+                        label = "keyAlpha",
+                    )
                     TonalSurface(
                         onClick = {
-                            message = null
+                            if (busy) return@TonalSurface
                             when (k) {
-                                "⌫" -> entry = entry.backspace()
+                                "⌫" -> { entry = entry.backspace(); status = CodeStatus.Idle }
                                 GO -> submit()
-                                else -> entry = entry.press(k[0])
+                                else -> { entry = entry.press(k[0]); status = CodeStatus.Idle }
                             }
                         },
                         modifier = Modifier
-                            .size(104.px, 62.px)
+                            .width(104.px)
+                            .heightIn(min = 62.px)
+                            .graphicsLayer { alpha = keyAlpha }
                             .then(if (r == 0 && c == 0) Modifier.focusRequester(first).topBarDownTarget() else Modifier),
                         shape = FsShapes.Button,
                         container = container,
-                        focusedContainer = if (activeGo) FsColors.AccentFocused else FsColors.SurfaceContainerHighest,
+                        focusedContainer = when {
+                            lockedKey -> container
+                            activeGo -> FsColors.AccentFocused
+                            else -> FsColors.SurfaceContainerHighest
+                        },
                         focusedBorder = if (activeGo) FsColors.FocusRingOnAccent else FsColors.Accent,
+                        focusedScale = if (lockedKey) 1f else 1.04f,
                     ) {
                         when {
                             k == "⌫" -> Icon(
@@ -450,7 +763,10 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                                 tint = FsColors.TextNav,
                                 modifier = Modifier.align(Alignment.Center).size(24.px),
                             )
-                            primary && busy -> Text("…", style = grotesk(26, 700, labelColor), modifier = Modifier.align(Alignment.Center))
+                            primary && busy -> FsContainedLoadingIndicator(
+                                modifier = Modifier.align(Alignment.Center),
+                                size = 32.px,
+                            )
                             primary -> Row(
                                 Modifier.align(Alignment.Center),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -465,6 +781,32 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CodeStatusPill(
+    text: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    iconTint: Color,
+) {
+    Row(
+        modifier = Modifier
+            .clip(FsShapes.Pill)
+            .background(containerColor)
+            .padding(horizontal = 16.px, vertical = 8.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.px),
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.px))
+        Text(
+            text = text,
+            style = FsType.Small.copy(fontWeight = FontWeight(500), color = contentColor),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -487,7 +829,8 @@ fun SetupGuideScreen(onDone: () -> Unit) {
             .padding(horizontal = 48.px, vertical = 24.px)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(40.px)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .topBarDownTarget(existing = if (allowed) cont else start),
         verticalArrangement = Arrangement.spacedBy(18.px),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {

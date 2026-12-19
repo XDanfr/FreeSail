@@ -6,6 +6,7 @@ import app.freesail.tv.R
 data class CodeEntry(val digits: String = "") {
     fun press(d: Char): CodeEntry = if (d.isDigit() && digits.length < MAX) copy(digits = digits + d) else this
     fun backspace(): CodeEntry = copy(digits = digits.dropLast(1))
+    fun clear(): CodeEntry = CodeEntry()
     val canSubmit: Boolean get() = digits.length in MIN..MAX
 
     companion object {
