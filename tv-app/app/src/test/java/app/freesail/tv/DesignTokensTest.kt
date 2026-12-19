@@ -1,17 +1,22 @@
 package app.freesail.tv
 
 import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freesail.tv.ui.FsColors
+import app.freesail.tv.ui.FsMotion as UiFsMotion
+import app.freesail.tv.ui.FsSpacing
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Sizing
+import app.freesail.tv.ui.Tab
 import app.freesail.tv.ui.m3ColorScheme
 import app.freesail.tv.ui.m3Shapes
 import app.freesail.tv.ui.m3Typography
+import app.freesail.tv.ui.px
 import app.freesail.tv.ui.tvColorScheme
 import app.freesail.tv.ui.tvShapes
 import app.freesail.tv.ui.tvTypography
@@ -175,6 +180,55 @@ class DesignTokensTest {
         assertEquals(240, m.staggerMillis(8))
         assertEquals(240, m.staggerMillis(50)) // capped at 8 items
         assertEquals(0, FsMotion.Reduced.staggerMillis(5))
+    }
+
+    @Test fun screenSlideMotionUsesSpringsAlignedWithPillSpring() {
+        val pill = UiFsMotion.pillSpring() as SpringSpec<*>
+        val enter = UiFsMotion.screenEnter<Int>() as SpringSpec<*>
+        val exit = UiFsMotion.screenExit<Int>() as SpringSpec<*>
+        val effects = UiFsMotion.effects<Float>() as SpringSpec<*>
+
+        assertEquals(0.82f, pill.dampingRatio, 0f)
+        assertEquals(pill.dampingRatio, enter.dampingRatio, 0f)
+        assertEquals(pill.stiffness, enter.stiffness, 0f)
+        assertEquals(pill.dampingRatio, exit.dampingRatio, 0f)
+        assertEquals(pill.stiffness, exit.stiffness, 0f)
+        assertEquals(Spring.DampingRatioNoBouncy, effects.dampingRatio, 0f)
+    }
+
+    // ------------------------------------------------------------ screen insets
+
+    @Test fun screenInsetsAreZeroForImmersiveHomeAndPaddedOtherwise() {
+        Sizing.update(1280, 720)
+
+        val home = screenInsets(route = null, activeTab = Tab.Home)
+        assertEquals(0.px, home.top)
+        assertEquals(0.px, home.side)
+
+        val expectedTop = FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
+        val expectedSide = FsSpacing.ScreenHorizontal
+        assertEquals(116.dp, expectedTop)
+        assertEquals(56.dp, expectedSide)
+
+        for (tab in listOf(Tab.Apps, Tab.Charts, Tab.MyApps)) {
+            val insets = screenInsets(route = null, activeTab = tab)
+            assertEquals(expectedTop, insets.top)
+            assertEquals(expectedSide, insets.side)
+        }
+
+        val routes = listOf(
+            Route.App("sample-app"),
+            Route.Search,
+            Route.Code,
+            Route.Setup,
+            Route.Post,
+            Route.Settings,
+        )
+        for (route in routes) {
+            val insets = screenInsets(route = route, activeTab = Tab.Home)
+            assertEquals(expectedTop, insets.top)
+            assertEquals(expectedSide, insets.side)
+        }
     }
 
     // ------------------------------------------------------------ press

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -158,6 +159,20 @@ sealed interface Route {
     data object Settings : Route
 }
 
+internal data class ScreenInsets(val top: Dp, val side: Dp)
+
+internal fun screenInsets(route: Route?, activeTab: Tab): ScreenInsets {
+    val isItemImmersiveHome = route == null && activeTab == Tab.Home
+    return if (isItemImmersiveHome) {
+        ScreenInsets(top = 0.px, side = 0.px)
+    } else {
+        ScreenInsets(
+            top = FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap,
+            side = FsSpacing.ScreenHorizontal,
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         private var hasPlayedLaunchReveal = false
@@ -259,37 +274,37 @@ class MainActivity : ComponentActivity() {
             LocalScreenKey provides screenKey,
         ) {
             Box(Modifier.fillMaxSize().background(FsColors.Background)) {
-                val topInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap
-                val sideInset = if (isImmersiveHome) 0.px else FsSpacing.ScreenHorizontal
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(start = sideInset, end = sideInset, top = topInset),
-                ) {
-                    AnimatedContent(
-                        targetState = Triple(screenKey, topEntry, tab),
-                        transitionSpec = {
-                            val initialEntry = initialState.second
-                            val targetEntry = targetState.second
-                            val initialTab = initialState.third
-                            val targetTab = targetState.third
-                            if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
-                                val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
-                                (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
-                                    fadeIn(FsMotion.screenEnter()))
-                                    .togetherWith(
-                                        slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
-                                            fadeOut(FsMotion.screenExit()),
-                                    )
-                            } else {
-                                (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
-                                    scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
-                                    .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
-                            }
-                        },
-                        contentKey = { it.first },
-                        label = "mainContent",
-                    ) { (itemKey, entry, activeTab) ->
+                AnimatedContent(
+                    targetState = Triple(screenKey, topEntry, tab),
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val initialEntry = initialState.second
+                        val targetEntry = targetState.second
+                        val initialTab = initialState.third
+                        val targetTab = targetState.third
+                        if (initialEntry == null && targetEntry == null && initialTab != targetTab) {
+                            val dir = if (targetTab.ordinal > initialTab.ordinal) 1 else -1
+                            (slideInHorizontally(FsMotion.screenEnter()) { dir * it / 5 } +
+                                fadeIn(FsMotion.effects()))
+                                .togetherWith(
+                                    slideOutHorizontally(FsMotion.screenExit()) { -dir * it / 5 } +
+                                        fadeOut(FsMotion.effects()),
+                                )
+                        } else {
+                            (fadeIn(tween(240, easing = FsMotion.Emphasized)) +
+                                scaleIn(animationSpec = tween(240, easing = FsMotion.Emphasized), initialScale = 0.985f))
+                                .togetherWith(fadeOut(tween(140, easing = FsMotion.EmphasizedAccelerate)))
+                        }
+                    },
+                    contentKey = { it.first },
+                    label = "mainContent",
+                ) { (itemKey, entry, activeTab) ->
+                    val insets = screenInsets(entry?.route, activeTab)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(start = insets.side, end = insets.side, top = insets.top),
+                    ) {
                         CompositionLocalProvider(LocalScreenKey provides itemKey) {
                             if (entry != null) {
                                 key(entry.key) {
