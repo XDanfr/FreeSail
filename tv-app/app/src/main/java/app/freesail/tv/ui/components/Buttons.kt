@@ -55,3 +55,10 @@ fun FsButton(
         )
     }
 }
+
+/** A quiet text action ("See all", "Back"): no fill or edge until it has focus. */
+@Composable
+fun FsLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, padH: Int = 10, padV: Int = 4) =
+    FsSurface(onClick, modifier, SurfaceColors(Color.Transparent, FsRoles.surfaceContainerHigh, Color.Transparent), pill = true) {
+        Text(text, style = inter(14, color = FsRoles.onSurfaceVariant), maxLines = 1, modifier = Modifier.padding(horizontal = padH.px, vertical = padV.px))
+    }

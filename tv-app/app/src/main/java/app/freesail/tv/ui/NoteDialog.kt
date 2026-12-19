@@ -39,6 +39,7 @@ import app.freesail.tv.util.typeableAddress
 import kotlinx.coroutines.delay
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.theme.FsShapes
 
 /**
  * "Add a note" to this TV's "Is it working?" report, written on a phone (the
@@ -89,7 +90,7 @@ fun NoteDialog(
             ) {
                 val p = pairing
                 if (!done) {
-                    Box(Modifier.size(300.px).clip(RoundedCornerShape(22.px)).background(Color.White).padding(20.px)) {
+                    Box(Modifier.size(300.px).clip(FsShapes.Card).background(Color.White).padding(20.px)) {
                         if (p != null) QrCodeImage(pairingLink(BuildConfig.NOTE_PAGE_URL, p.token), Modifier.fillMaxSize())
                     }
                 }

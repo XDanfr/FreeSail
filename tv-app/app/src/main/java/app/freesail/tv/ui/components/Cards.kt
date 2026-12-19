@@ -2,6 +2,7 @@ package app.freesail.tv.ui.components
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.freesail.tv.ui.theme.FsFocus
 import app.freesail.tv.ui.theme.FsRadius
@@ -21,5 +22,7 @@ fun FsCard(
     radius: Int = FsRadius.CARD,
     colors: SurfaceColors = CardColors,
     focusedScale: Float = FsFocus.SCALE,
+    pill: Boolean = false,
+    contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
-) = FsSurface(onClick, modifier, colors, radius = radius, focusedScale = focusedScale, content = content)
+) = FsSurface(onClick, modifier, colors, radius = radius, pill = pill, focusedScale = focusedScale, contentAlignment = contentAlignment, content = content)

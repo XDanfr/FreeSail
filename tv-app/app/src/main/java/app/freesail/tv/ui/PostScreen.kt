@@ -50,6 +50,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
+import app.freesail.tv.ui.theme.FsShapes
 
 // =============================================================== Post an app (design 4)
 
@@ -114,7 +115,7 @@ fun PostScreen() {
         }
 
         Column(
-            Modifier.width(400.px).glass(RoundedCornerShape(28.px), FsColors.GlassHero, FsColors.HeroBorder).padding(30.px),
+            Modifier.width(400.px).glass(FsShapes.Large, FsColors.GlassHero, FsColors.HeroBorder).padding(30.px),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.px),
         ) {

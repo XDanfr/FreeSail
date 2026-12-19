@@ -21,8 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.freesail.tv.ui.components.AppTile
+import app.freesail.tv.ui.components.ChipRow
+import app.freesail.tv.ui.components.FsChip
+import app.freesail.tv.ui.components.FsLink
+import app.freesail.tv.ui.components.FsRow
+import app.freesail.tv.ui.components.GRID_COLUMNS
+import app.freesail.tv.ui.components.SurfaceColors
+import app.freesail.tv.ui.theme.FsFocusGroup
+import app.freesail.tv.ui.theme.FsRoles
+import app.freesail.tv.ui.theme.fsReveal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +62,7 @@ import coil3.compose.AsyncImage
 import app.freesail.tv.ui.components.FsButton
 import app.freesail.tv.ui.components.ButtonKind
 import app.freesail.tv.data.repo.HomeFeed
+import app.freesail.tv.ui.theme.FsShapes
 
 internal val OFFLINE: String get() = t(R.string.offline)
 
@@ -100,7 +110,7 @@ private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, on
     val hero = d.hero ?: run { Message(noneYet(Period.All)); return }
     val heroRow = d.rows.firstOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(26.px)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 280.px), horizontalArrangement = Arrangement.spacedBy(48.px), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().fsReveal(0).heightIn(min = 280.px), horizontalArrangement = Arrangement.spacedBy(48.px), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {
                 Text(t(if (d.weekly) R.string.home_hot else R.string.home_top).uppercase(Lang.locale), style = FsType.Eyebrow)
                 // Long names step down in size so they fit on one line next to the cover.
@@ -126,7 +136,7 @@ private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, on
                 if (cover != null) {
                     AsyncImage(cover, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.align(Alignment.TopEnd).size(400.px, 225.px)
-                            .glass(RoundedCornerShape(22.px), Color(0xFF12151B), Color(0xFF23262E)).clip(RoundedCornerShape(22.px)))
+                            .glass(FsShapes.Card, Color(0xFF12151B), Color(0xFF23262E)).clip(FsShapes.Card))
                     AppIcon(hero.iconUrl, hero.name, 96.px, Modifier.align(Alignment.BottomStart).offset(x = 4.px, y = (-6).px), radius = 24.px)
                 } else {
                     AppIcon(hero.iconUrl, hero.name, 250.px, Modifier.align(Alignment.TopEnd).offset(x = (-40).px, y = 10.px), radius = 60.px)
@@ -134,7 +144,7 @@ private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, on
                 if (d.weekly && heroRow != null && heroRow.periodLikes > 0) {
                     Column(
                         Modifier.align(if (cover != null) Alignment.BottomEnd else Alignment.BottomStart).offset(y = (-18).px)
-                            .glass(RoundedCornerShape(16.px), FsColors.Chip, Color.White.copy(alpha = 0.1f))
+                            .glass(FsShapes.Medium, FsColors.Chip, Color.White.copy(alpha = 0.1f))
                             .padding(horizontal = 16.px, vertical = 12.px),
                         verticalArrangement = Arrangement.spacedBy(2.px),
                     ) {
@@ -144,17 +154,18 @@ private fun HomeContent(vm: HomeVm, d: HomeFeed, onOpenApp: (String) -> Unit, on
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().fsReveal(1), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(t(if (d.weekly) R.string.most_liked_week else R.string.most_liked), style = inter(19, 600))
-            GlassSurface(onSeeAll, shape = RoundedCornerShape(50), container = Color.Transparent, border = Color.Transparent) {
-                Text(t(R.string.see_all), style = inter(14, color = FsColors.TextDim), modifier = Modifier.padding(horizontal = 10.px, vertical = 4.px))
-            }
+            FsLink(t(R.string.see_all), onSeeAll)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.px)) {
-            d.rows.take(6).forEach { r ->
-                AppTile(r.name, r.iconUrl, if (d.weekly) r.periodLikes.toInt() else r.likeCount, r.workingPct, Modifier.weight(1f).returnFocusTarget(r.appId)) { onOpenApp(r.appId) }
+        FsFocusGroup {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                d.rows.take(GRID_COLUMNS).forEachIndexed { i, r ->
+                    AppTile(r.name, r.iconUrl, if (d.weekly) r.periodLikes.toInt() else r.likeCount, r.workingPct,
+                        Modifier.weight(1f).fsReveal(i + 2).returnFocusTarget(r.appId)) { onOpenApp(r.appId) }
+                }
+                repeat(GRID_COLUMNS - d.rows.size.coerceAtMost(GRID_COLUMNS)) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(6 - d.rows.size.coerceAtMost(6)) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -225,13 +236,19 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                 Text(t(R.string.leaderboard), style = grotesk(34, tracking = -0.02f))
                 Text(t(R.string.ranked_by_likes), style = inter(14, color = FsColors.TextFaint), modifier = Modifier.padding(bottom = 4.px))
             }
-            Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
+            ChipRow {
+                Period.entries.forEach { p ->
+                    val chosen = p == vm.period
+                    // Down from the top bar lands here; by position alone it would go to Settings.
+                    FsChip(periodLabel(p), chosen, { vm.select(p) }, if (chosen) Modifier.topBarDownTarget() else Modifier)
+                }
+            }
         }
         Loaded(vm.rows, { ListSkeleton(rows = 7, modifier = Modifier.fillMaxWidth()) }) { rows ->
             if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.px), contentPadding = PaddingValues(bottom = 24.px)) {
-                    items(rows, key = { it.appId }) { row -> LeaderRowItem(row, vm.period, { vm.focus(row) }) { onOpenApp(row.appId) } }
+                    itemsIndexed(rows, key = { _, r -> r.appId }) { i, row -> LeaderRowItem(row, vm.period, { vm.focus(row) }, Modifier.fsReveal(i)) { onOpenApp(row.appId) } }
                 }
                 vm.focused?.let { f -> LeaderPanel(f, vm.apps[f.appId], vm.period, vm.liked, { onInstall(f.appId) }, vm::toggleLike) }
             }
@@ -240,33 +257,33 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
 }
 
 @Composable
-private fun LeaderRowItem(row: LeaderRow, period: Period, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun LeaderRowItem(row: LeaderRow, period: Period, onFocus: () -> Unit, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    GlassSurface(
-        onClick, Modifier.fillMaxWidth().returnFocusTarget(row.appId).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
-        shape = RoundedCornerShape(20.px), container = FsColors.Row, border = Color.Transparent, borderWidth = 2.px, focusedScale = 1f,
+    FsRow(
+        onClick, modifier.returnFocusTarget(row.appId).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() },
+        colors = SurfaceColors(FsColors.Row, FsRoles.surfaceContainerHigh, Color.Transparent),
+        // The rows sit closer together than the glow is wide.
+        glow = false, padding = PaddingValues(horizontal = 20.px, vertical = 12.px), gap = 20.px,
     ) {
-        Row(Modifier.padding(horizontal = 20.px, vertical = 12.px), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.px)) {
-            Text("%02d".format(row.rank), style = grotesk(40, lineHeight = 1f, color = if (focused) FsColors.Text else FsColors.RankDim), modifier = Modifier.width(56.px))
-            AppIcon(row.iconUrl, row.name, 46.px, radius = 14.px)
-            Column(Modifier.weight(1f)) {
-                Text(row.name, style = inter(17, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(row.developerName, style = inter(13, color = FsColors.TextFaint), maxLines = 1)
-            }
-            WorkingChip(row.workingPct)
-            Text(
-                formatCount(if (period == Period.All) row.likeCount else row.periodLikes.toInt()),
-                style = grotesk(22, color = if (focused) FsColors.Accent else FsColors.Text),
-                textAlign = TextAlign.End, modifier = Modifier.width(76.px),
-            )
+        Text("%02d".format(row.rank), style = grotesk(40, lineHeight = 1f, color = if (focused) FsColors.Text else FsColors.RankDim), modifier = Modifier.width(56.px))
+        AppIcon(row.iconUrl, row.name, 46.px, radius = 14.px)
+        Column(Modifier.weight(1f)) {
+            Text(row.name, style = inter(17, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.developerName, style = inter(13, color = FsColors.TextFaint), maxLines = 1)
         }
+        WorkingChip(row.workingPct)
+        Text(
+            formatCount(if (period == Period.All) row.likeCount else row.periodLikes.toInt()),
+            style = grotesk(22, color = if (focused) FsColors.Accent else FsColors.Text),
+            textAlign = TextAlign.End, modifier = Modifier.width(76.px),
+        )
     }
 }
 
 @Composable
 private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: Boolean, onInstall: () -> Unit, onLike: () -> Unit) {
     Column(
-        Modifier.width(380.px).fillMaxHeight().padding(bottom = 24.px).glass(RoundedCornerShape(28.px)).padding(26.px),
+        Modifier.width(380.px).fillMaxHeight().padding(bottom = 24.px).glass(FsShapes.Large).padding(26.px),
         verticalArrangement = Arrangement.spacedBy(16.px),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.px), verticalAlignment = Alignment.CenterVertically) {

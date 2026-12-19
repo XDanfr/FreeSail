@@ -25,13 +25,10 @@ import app.freesail.tv.ui.theme.rememberFsInteraction
 import app.freesail.tv.ui.theme.LocalFsMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,54 +51,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import app.freesail.tv.util.formatCount
 import coil3.compose.AsyncImage
 import kotlin.math.abs
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import app.freesail.tv.ui.theme.FsShapes
 
-val CardShape get() = RoundedCornerShape(22.px) // a getter: see Sizing
-
-/**
- * The one focusable building block. Focus = 2 dp accent border (FocusBorder) + scale
- * (1.05 per SPEC §7; full-width list rows use 1.0, as in the leaderboard design).
- */
-@Composable
-fun GlassSurface(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    shape: Shape = CardShape,
-    container: Color = FsColors.Glass,
-    focusedContainer: Color = FsColors.GlassFocused,
-    border: Color = FsColors.GlassBorder,
-    borderWidth: Dp = Hairline,
-    focusedBorder: Color = FsColors.Accent,
-    focusedScale: Float = 1.05f,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = ClickableSurfaceDefaults.shape(shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = container,
-            focusedContainerColor = focusedContainer,
-            pressedContainerColor = focusedContainer,
-            contentColor = FsColors.Text,
-            focusedContentColor = FsColors.Text,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(borderWidth, border), shape = shape),
-            focusedBorder = Border(BorderStroke(FocusBorder, focusedBorder), shape = shape),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
-        content = content,
-    )
-}
+val CardShape get() = FsShapes.Card // a getter: see Sizing
 
 /** Non-focusable glass panel. */
 fun Modifier.glass(shape: Shape = CardShape, fill: Color = FsColors.Glass, border: Color = FsColors.GlassBorder): Modifier =
@@ -160,14 +117,14 @@ fun WorkingChip(pct: Double?) {
     val c = workingColor(pct)
     Text(
         t(R.string.pct_working, pct.toInt()), style = inter(13, 600, c),
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.px, vertical = 6.px),
+        modifier = Modifier.clip(FsShapes.Pill).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.px, vertical = 6.px),
     )
 }
 
 /** Green/red split bar. [single] draws one colored bar on a faint track (home tiles). */
 @Composable
 fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single: Boolean = false) {
-    Row(modifier.fillMaxWidth().height(heightPx.px).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))) {
+    Row(modifier.fillMaxWidth().height(heightPx.px).clip(FsShapes.Pill).background(Color.White.copy(alpha = 0.1f))) {
         if (pct == null) return@Row
         val w = (pct / 100).toFloat().coerceIn(0f, 1f)
         if (w > 0f) Box(Modifier.weight(w).fillMaxHeight().background(if (single) workingColor(pct) else FsColors.Working))
@@ -182,22 +139,6 @@ fun CodeText(code: String?, sizePx: Int = 15) {
     Row {
         Text(t(R.string.code_label) + " ", style = inter(sizePx, 400, FsColors.TextDim))
         Text(code, style = inter(sizePx, 700).copy(letterSpacing = 0.06.em))
-    }
-}
-
-/** Home "Most liked" tile and Browse grid tile. */
-@Composable
-fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GlassSurface(onClick, modifier, shape = RoundedCornerShape(20.px)) {
-        Column(Modifier.padding(14.px), verticalArrangement = Arrangement.spacedBy(8.px)) {
-            AppIcon(icon, name, 48.px, radius = 14.px)
-            Text(name, style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatCount(likes), style = inter(13, 600, FsColors.Accent))
-                Text(pct?.let { "${it.toInt()}%" } ?: "–", style = inter(13, 400, pct?.let(::workingColor) ?: FsColors.TextFaint))
-            }
-            SplitBar(pct, 4, single = true)
-        }
     }
 }
 
@@ -303,7 +244,7 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
     FsFocusGroup {
         val states = Tab.entries.associateWith { rememberFsInteraction() }
         Row(
-            modifier.glass(RoundedCornerShape(50), FsColors.Control).padding(5.px)
+            modifier.glass(FsShapes.Pill, FsColors.Control).padding(5.px)
                 .drawBehind {
                     if (shown.value <= 0f) return@drawBehind
                     // Follow the selected tab's focus growth, press squash and dimming.
@@ -343,27 +284,6 @@ private fun TabPill(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier =
                         modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
                     )
                 }
-            }
-        }
-    }
-}
-
-/** Segmented pill control (leaderboard periods). */
-@Composable
-fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.glass(RoundedCornerShape(50), FsColors.Control).padding(4.px), horizontalArrangement = Arrangement.spacedBy(4.px)) {
-        options.forEach { o ->
-            val on = o == selected
-            GlassSurface(
-                onClick = { onSelect(o) }, shape = RoundedCornerShape(50),
-                container = if (on) FsColors.Accent else Color.Transparent,
-                focusedContainer = if (on) FsColors.Accent else FsColors.GlassFocused,
-                border = Color.Transparent,
-            ) {
-                Text(
-                    label(o), style = inter(13, if (on) 700 else 500, if (on) FsColors.OnAccent else FsColors.TextNav),
-                    modifier = Modifier.padding(horizontal = 16.px, vertical = 8.px),
-                )
             }
         }
     }
