@@ -19,7 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,13 +40,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.util.LoadState
 import app.freesail.tv.util.Loader
 import app.freesail.tv.util.t
-import app.freesail.tv.ui.components.FsButton
-import app.freesail.tv.ui.components.ButtonKind
 
 // Loading, error and retry for every screen that loads data (roadmap PR 10).
 
@@ -51,26 +55,86 @@ import app.freesail.tv.ui.components.ButtonKind
  * refreshes data older than a minute, or retries after a failure.
  */
 @Composable
-fun <T> Loaded(loader: Loader<T>, skeleton: @Composable () -> Unit, content: @Composable (T) -> Unit) {
+fun <T> Loaded(
+    loader: Loader<T>,
+    skeleton: @Composable () -> Unit,
+    failed: @Composable (String, () -> Unit) -> Unit = { message, retry -> LoadFailed(message, retry) },
+    content: @Composable (T) -> Unit,
+) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loader.refreshIfStale() }
     when (val s = loader.state) {
         LoadState.Loading -> skeleton()
-        is LoadState.Failed -> LoadFailed(s.message, loader::retry)
+        is LoadState.Failed -> failed(s.message, loader::retry)
         is LoadState.Loaded -> content(s.value)
     }
 }
 
 /** The error, and a Try again button that takes focus so OK on the remote retries at once. */
 @Composable
-fun LoadFailed(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun LoadFailed(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    topBarNavigation: Boolean = false,
+) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(message) { runCatching { focus.requestFocus() } }
-    Column(
-        modifier.fillMaxWidth().padding(top = 96.px),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
-    ) {
-        Text(message, style = FsType.Body, textAlign = TextAlign.Center, maxLines = 3)
-        FsButton(t(R.string.try_again), onRetry, Modifier.focusRequester(focus), kind = ButtonKind.Primary)
+    val parts = remember(message) { message.split(". ", limit = 2) }
+    val buttonModifier = if (topBarNavigation) {
+        Modifier.padding(top = FsSpacing.Xs).focusRequester(focus).topBarDownTarget(focus).upToTopBar()
+    } else {
+        Modifier.padding(top = FsSpacing.Xs).focusRequester(focus)
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .widthIn(max = 580.px)
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                .padding(40.px),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.px),
+        ) {
+            Box(
+                Modifier.size(64.px).clip(CircleShape).background(FsColors.PrimaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = FsColors.OnPrimaryContainer,
+                    modifier = Modifier.size(32.px),
+                )
+            }
+            if (parts.size == 2) {
+                Text(
+                    parts[0],
+                    style = grotesk(34, 700, tracking = -0.02f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+                Text(
+                    parts[1],
+                    style = FsType.Body,
+                    color = FsColors.TextDim,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                )
+            } else {
+                Text(
+                    message,
+                    style = FsType.Heading,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                )
+            }
+            FsButton(
+                text = t(R.string.try_again),
+                onClick = onRetry,
+                modifier = buttonModifier,
+                kind = ButtonKind.Primary,
+                icon = Icons.Rounded.Refresh,
+            )
+        }
     }
 }
 
