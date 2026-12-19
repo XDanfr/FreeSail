@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -145,14 +146,38 @@ internal fun categoryIcon(c: Category): ImageVector = when (c) {
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun AppsScreen(onOpenApp: (String) -> Unit, chosen: String?, onChoose: (String?) -> Unit) {
+fun AppsScreen(
+    onOpenApp: (String) -> Unit,
+    chosen: String?,
+    onChoose: (String?) -> Unit,
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onSearch: () -> Unit = {},
+) {
     val vm: CatalogVm = viewModel()
-    Loaded(vm.apps, { FsLoadingGrid(4, 8) }) { appsList ->
-        if (appsList.isEmpty()) {
-            Message(t(R.string.none_all))
-            return@Loaded
-        }
-
+    Loaded(
+        loader = vm.apps,
+        skeleton = { FsLoadingGrid(4, 8) },
+        isEmpty = { it.isEmpty() },
+        emptyRecovery = {
+            RecoveryConfig(
+                icon = Icons.Rounded.Apps,
+                title = t(R.string.none_all),
+                body = t(R.string.recovery_apps_empty_body),
+                primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.apps::retry),
+                alternativesTitle = t(R.string.recovery_try_instead),
+                shortcuts = listOf(
+                    RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+                    RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    RecoveryAction(t(R.string.tab_search), Icons.Rounded.Search, onSearch),
+                ),
+            )
+        },
+        errorShortcuts = listOf(
+            RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+            RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+        ),
+    ) { appsList ->
         val groups = remember(appsList) { byCategory(appsList) { it.tags } }
         val activeGroup = groups.firstOrNull { it.first.name == chosen }
         val displayed = activeGroup?.second ?: appsList
@@ -334,13 +359,18 @@ private fun resolveOfflineInstalledApps(context: Context, packageNames: Set<Stri
 }
 
 @Composable
-fun MyAppsScreen(onOpenApp: (String) -> Unit, onPopular: () -> Unit = {}, onEnterCode: () -> Unit = {}) {
+fun MyAppsScreen(
+    onOpenApp: (String) -> Unit,
+    onPopular: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onBrowseApps: () -> Unit = {},
+) {
     val vm: CatalogVm = viewModel(key = "myapps")
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.apps.refreshIfStale() }
     when (val s = vm.apps.state) {
         LoadState.Loading -> FsLoadingList(5, 84.px)
         is LoadState.Failed -> OfflineMyApps(s.message, vm.apps::retry)
-        is LoadState.Loaded -> MyApps(vm, s.value, onOpenApp, onPopular, onEnterCode)
+        is LoadState.Loaded -> MyApps(vm, s.value, onOpenApp, onPopular, onEnterCode, onBrowseApps)
     }
 }
 
@@ -449,32 +479,29 @@ private fun OfflineMyApps(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun MyApps(vm: CatalogVm, apps: List<AppSummary>, onOpenApp: (String) -> Unit, onPopular: () -> Unit, onEnterCode: () -> Unit) {
+private fun MyApps(
+    vm: CatalogVm,
+    apps: List<AppSummary>,
+    onOpenApp: (String) -> Unit,
+    onPopular: () -> Unit,
+    onEnterCode: () -> Unit,
+    onBrowseApps: () -> Unit,
+) {
     val installed = apps.mapNotNull { a -> vm.stateOf(a)?.let { a to it } }
     if (installed.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier
-                    .widthIn(max = 620.px)
-                    .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
-                    .padding(40.px),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.px),
-            ) {
-                Box(
-                    Modifier.size(56.px).clip(CircleShape).background(FsColors.PrimaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Apps, contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(28.px))
-                }
-                Text(t(R.string.nothing_here), style = grotesk(36, 700, tracking = -0.02f))
-                Text(t(R.string.nothing_here_text), style = FsType.Body)
-                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm), modifier = Modifier.padding(top = FsSpacing.Xs)) {
-                    FsButton(t(R.string.see_popular), onPopular, Modifier.topBarDownTarget(), kind = ButtonKind.Primary, icon = Icons.Rounded.Leaderboard)
-                    FsButton(t(R.string.enter_a_code), onEnterCode, icon = Icons.Rounded.Dialpad)
-                }
-            }
-        }
+        FsRecoverySurface(
+            RecoveryConfig(
+                icon = Icons.Rounded.Apps,
+                title = t(R.string.nothing_here),
+                body = t(R.string.nothing_here_text),
+                primaryAction = RecoveryAction(t(R.string.see_popular), Icons.Rounded.Leaderboard, onPopular),
+                alternativesTitle = t(R.string.recovery_try_instead),
+                shortcuts = listOf(
+                    RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps),
+                ),
+            ),
+        )
         return
     }
     LazyColumn(

@@ -47,8 +47,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -324,6 +326,9 @@ fun HomeScreen(
     onChooseCategory: (String) -> Unit,
     onScrolledChanged: (Boolean) -> Unit = {},
     onReady: () -> Unit = {},
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+    onBrowseApps: () -> Unit = {},
 ) {
     val vm: HomeVm = viewModel()
     LaunchedEffect(vm.loader.state) {
@@ -332,9 +337,29 @@ fun HomeScreen(
     Loaded(
         loader = vm.loader,
         skeleton = { HomeLoadingSkeleton() },
+        modifier = Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal),
+        errorShortcuts = listOf(
+            RecoveryAction(t(R.string.tab_my_apps), Icons.Rounded.Apps, onMyApps),
+            RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+            RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
+        ),
+        registerTopBarDownTarget = true,
+        upToTopBar = true,
     ) { data ->
         if (data.rows.isEmpty() || data.featured.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(t(R.string.none_all)) }
+            FsRecoverySurface(
+                RecoveryConfig(
+                    icon = Icons.Rounded.Apps,
+                    title = t(R.string.recovery_empty_title),
+                    body = t(R.string.none_all),
+                    primaryAction = RecoveryAction(t(R.string.try_again), Icons.Rounded.Refresh, vm.loader::retry),
+                    shortcuts = listOf(
+                        RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                        RecoveryAction(t(R.string.tab_apps), Icons.Rounded.Category, onBrowseApps),
+                    ),
+                ),
+                modifier = Modifier.padding(top = 110.px, start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal),
+            )
             return@Loaded
         }
 
@@ -1154,8 +1179,17 @@ private fun periodLabel(p: Period) = t(when (p) { Period.Week -> R.string.period
 private fun periodPhrase(p: Period) = t(when (p) { Period.Week -> R.string.phrase_week; Period.Month -> R.string.phrase_month; Period.All -> R.string.phrase_all; Period.Rising -> R.string.phrase_rising })
 private fun noneYet(p: Period) = t(when (p) { Period.Week -> R.string.none_week; Period.Month -> R.string.none_month; Period.All -> R.string.none_all; Period.Rising -> R.string.none_rising })
 
+internal fun fallbackPeriods(current: Period): List<Period> =
+    listOf(Period.Month, Period.All, Period.Week).filter { it != current }.take(2)
+
 @Composable
-fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) {
+fun LeaderboardScreen(
+    onOpenApp: (String) -> Unit,
+    onInstall: (String) -> Unit,
+    onBrowseApps: () -> Unit = {},
+    onMyApps: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+) {
     val vm: LeaderboardVm = viewModel()
     Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Lg)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1166,15 +1200,42 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
             Segmented(Period.entries, vm.period, ::periodLabel, vm::select)
         }
         Loaded(
-            vm.rows,
-            {
+            loader = vm.rows,
+            skeleton = {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                     FsLoadingList(6, 76.px, Modifier.weight(1f))
                     FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.ScreenBottom), FsShapes.Hero)
                 }
             },
+            isEmpty = { it.isEmpty() },
+            emptyRecovery = {
+                val primary = if (vm.period != Period.All) {
+                    RecoveryAction(periodLabel(Period.All), Icons.Rounded.Leaderboard) { vm.select(Period.All) }
+                } else {
+                    RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps)
+                }
+                RecoveryConfig(
+                    icon = Icons.Rounded.Leaderboard,
+                    title = noneYet(vm.period),
+                    body = t(R.string.recovery_charts_empty_body),
+                    primaryAction = primary,
+                    alternativesTitle = t(R.string.recovery_try_instead),
+                    chips = fallbackPeriods(vm.period).map { p ->
+                        RecoveryAction(periodLabel(p), Icons.Rounded.Leaderboard) { vm.select(p) }
+                    },
+                    shortcuts = listOf(
+                        RecoveryAction(t(R.string.recovery_browse_all), Icons.Rounded.Apps, onBrowseApps),
+                        RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+                    ),
+                    upToTopBar = false,
+                )
+            },
+            errorShortcuts = listOf(
+                RecoveryAction(t(R.string.tab_myapps), Icons.Rounded.Apps, onMyApps),
+                RecoveryAction(t(R.string.enter_a_code), Icons.Rounded.Dialpad, onEnterCode),
+            ),
+            upToTopBar = false,
         ) { rows ->
-            if (rows.isEmpty()) { Message(noneYet(vm.period)); return@Loaded }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                 LazyColumn(
                     Modifier.weight(1f).focusRestorer().topBarDownTarget(),

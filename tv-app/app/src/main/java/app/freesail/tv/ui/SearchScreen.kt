@@ -32,15 +32,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.ui.focus.focusRestorer
 import androidx.tv.material3.Icon
 import androidx.compose.foundation.text.BasicTextField
@@ -94,10 +100,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusable
 import app.freesail.tv.R
 import app.freesail.tv.Services
-import app.freesail.tv.ui.components.ButtonKind
-import app.freesail.tv.ui.components.ChipRow
-import app.freesail.tv.ui.components.FsButton
-import app.freesail.tv.ui.components.FsChip
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.SearchModel
 import app.freesail.tv.util.SearchQuery
@@ -120,13 +122,30 @@ class SearchVm(app: Application) : AndroidViewModel(app) {
  * - Voice input when the TV offers it to apps (many Google TV remotes send the
  *   mic button to the Assistant instead, so the keyboard comes first).
  */
+internal fun searchRecoveryTerms(): List<String> = SearchQuery.POPULAR.take(4)
+
 @Composable
-fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
+fun SearchScreen(
+    onOpenApp: (String) -> Unit,
+    onCategory: (Category) -> Unit,
+    onBrowseAll: () -> Unit = {},
+    onEnterCode: () -> Unit = {},
+) {
     val vm: SearchVm = viewModel()
     val m = vm.model
     BackHandler(enabled = m.query.isNotEmpty()) { m.clear() }
     // Coming back after a failure (e.g. the network returned): try again, like the other screens.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (m.state is SearchState.Failed) m.retry() }
+
+    val popularChips = remember(m) {
+        searchRecoveryTerms().map { term ->
+            RecoveryAction(label = term, icon = popularTermIcon(term)) { m.submit(term) }
+        }
+    }
+    val recoveryShortcuts = listOf(
+        RecoveryAction(label = t(R.string.recovery_browse_all), icon = Icons.Rounded.Apps, onClick = onBrowseAll),
+        RecoveryAction(label = t(R.string.enter_a_code), icon = Icons.Rounded.Dialpad, onClick = onEnterCode),
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(22.px)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.px)) {
@@ -135,16 +154,44 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
         }
         when (val s = m.state) {
             SearchState.Suggestions -> Suggestions(onTerm = { m.submit(it) }, onCategory = onCategory)
-            SearchState.Loading -> FsLoadingGrid(4, 8)
-            is SearchState.NoResults -> Message(t(R.string.search_none, s.query))
-            is SearchState.Failed -> Column(
-                Modifier.fillMaxWidth().padding(top = 64.px),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
-            ) {
-                // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
-                Text(s.message, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
-            }
+            SearchState.Loading -> FsLoadingGrid(columns = 4, count = 8, modifier = Modifier.weight(1f))
+            is SearchState.NoResults -> FsRecoverySurface(
+                RecoveryConfig(
+                    icon = Icons.Rounded.SearchOff,
+                    title = t(R.string.search_none, s.query),
+                    body = t(R.string.recovery_search_empty_body),
+                    primaryAction = RecoveryAction(
+                        label = t(R.string.recovery_clear_search),
+                        icon = Icons.Rounded.Close,
+                        onClick = { m.clear() },
+                    ),
+                    alternativesTitle = t(R.string.recovery_try_instead),
+                    chips = popularChips,
+                    shortcuts = recoveryShortcuts,
+                    autoFocusPrimary = false,
+                    registerTopBarDownTarget = false,
+                    upToTopBar = false,
+                ),
+            )
+            is SearchState.Failed -> FsRecoverySurface(
+                RecoveryConfig(
+                    icon = Icons.Rounded.WifiOff,
+                    title = t(R.string.recovery_offline_title),
+                    body = s.message,
+                    primaryAction = RecoveryAction(
+                        label = t(R.string.try_again),
+                        icon = Icons.Rounded.Refresh,
+                        onClick = m::retry,
+                    ),
+                    alternativesTitle = t(R.string.recovery_try_instead),
+                    chips = popularChips,
+                    shortcuts = recoveryShortcuts,
+                    isError = true,
+                    autoFocusPrimary = false,
+                    registerTopBarDownTarget = false,
+                    upToTopBar = false,
+                ),
+            )
             is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
         }
     }

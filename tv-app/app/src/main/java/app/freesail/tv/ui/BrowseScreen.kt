@@ -92,7 +92,7 @@ fun BrowseScreen(onOpenApp: (String) -> Unit, start: Category? = null, onStarted
             ChipRow { BrowseSort.entries.forEach { s -> FsChip(t(s.label), m.sort == s, { vm.select(sort = s) }) } }
         }
         when (val s = m.state) {
-            BrowseState.Loading -> TileGridSkeleton(rows = 3)
+            BrowseState.Loading -> FsLoadingGrid(columns = 4, count = 8)
             is BrowseState.Failed -> LoadFailed(s.message, onRetry = { m.load(); focusChosen++ })
             is BrowseState.Loaded ->
                 if (s.apps.isEmpty()) Message(t(R.string.browse_empty)) else Apps(s, vm.grid, onOpenApp, onEnd = m::loadMore)

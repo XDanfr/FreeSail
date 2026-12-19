@@ -262,6 +262,14 @@
     <string name="trust_updated_now">aggiornata proprio ora</string>
     <string name="read_more">Leggi di più</string>
     <string name="trust_more_details">+%1$d altri · Dettagli</string>
+    <string name="recovery_offline_title">Impossibile raggiungere FreeSail</string>
+    <string name="recovery_try_instead">Prova invece</string>
+    <string name="recovery_clear_search">Cancella ricerca</string>
+    <string name="recovery_search_empty_body">Prova un nome più corto o scegli una ricerca popolare.</string>
+    <string name="recovery_browse_all">Sfoglia tutte le app</string>
+    <string name="recovery_home_empty_body">Torna presto o esplora le tue app installate e i codici brevi.</string>
+    <string name="recovery_apps_empty_body">Nessuna app elencata al momento. Riprova o inserisci un codice breve.</string>
+    <string name="recovery_charts_empty_body">Prova un intervallo più ampio o sfoglia tutte le app.</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s mi piace</item>
         <item quantity="other">%1$s mi piace</item>
