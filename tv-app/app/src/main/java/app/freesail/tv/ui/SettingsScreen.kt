@@ -229,7 +229,7 @@ fun SettingsScreen() {
                                 focusedContentColor = FsColors.Text,
                                 selectedContainerColor = FsColors.PrimaryContainer,
                                 selectedContentColor = FsColors.OnPrimaryContainer,
-                                focusedSelectedContainerColor = FsColors.Accent,
+                                focusedSelectedContainerColor = FsColors.AccentFocused,
                                 focusedSelectedContentColor = FsColors.OnAccent,
                             ),
                             border = FilterChipDefaults.border(

@@ -512,6 +512,10 @@ private fun sampleAmbientColor(bitmap: Bitmap): Color? {
     return Color(rAvg.coerceIn(0f, 1f), gAvg.coerceIn(0f, 1f), bAvg.coerceIn(0f, 1f))
 }
 
+internal const val HERO_AMBIENT_EXPANDED_BLEND = 0.44f
+internal const val HERO_AMBIENT_COLLAPSED_BLEND = 0.34f
+internal const val HERO_LEFT_SCRIM_ALPHA = 0.82f
+
 @Composable
 private fun ImmersiveHeroSlide(
     app: AppDetail,
@@ -548,7 +552,7 @@ private fun ImmersiveHeroSlide(
                 .drawBehind {
                     drawRect(
                         Brush.radialGradient(
-                            0.0f to lerp(FsColors.Background, ambient, if (expanded) 0.44f else 0.34f),
+                            0.0f to lerp(FsColors.Background, ambient, if (expanded) HERO_AMBIENT_EXPANDED_BLEND else HERO_AMBIENT_COLLAPSED_BLEND),
                             0.55f to lerp(FsColors.Background, ambient, if (expanded) 0.16f else 0.12f),
                             1.0f to FsColors.Background,
                             center = Offset(size.width * 0.74f, size.height * 0.50f),
@@ -556,6 +560,20 @@ private fun ImmersiveHeroSlide(
                         ),
                     )
                 },
+        )
+        // Localized dark scrim behind the left metadata column so Accent, Working, and
+        // Broken labels stay >= 4.5:1 during expanded radial glows while preserving the
+        // ambient glow behind the right banner artwork.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to FsColors.Background.copy(alpha = HERO_LEFT_SCRIM_ALPHA),
+                        0.50f to FsColors.Background.copy(alpha = HERO_LEFT_SCRIM_ALPHA),
+                        0.72f to Color.Transparent,
+                    ),
+                ),
         )
         // Subtle bottom fade into #0B0D11 page background so the row below separates cleanly.
         Box(
@@ -643,7 +661,7 @@ private fun ImmersiveHeroSlide(
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
                             contentColor = if (liked) FsColors.Accent else FsColors.Text,
-                            focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
+                            focusedContainerColor = if (liked) FsColors.AccentFocused else FsColors.Text,
                             focusedContentColor = FsColors.Background,
                         ),
                         border = ClickableSurfaceDefaults.border(

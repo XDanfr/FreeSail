@@ -229,7 +229,7 @@ private fun CategoryFilterChip(
             focusedContentColor = FsColors.Background,
             selectedContainerColor = FsColors.PrimaryContainer,
             selectedContentColor = FsColors.OnPrimaryContainer,
-            focusedSelectedContainerColor = FsColors.Accent,
+            focusedSelectedContainerColor = FsColors.AccentFocused,
             focusedSelectedContentColor = FsColors.OnAccent,
         ),
         border = FilterChipDefaults.border(
@@ -440,7 +440,7 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
                             .then(if (r == 0 && c == 0) Modifier.focusRequester(first).topBarDownTarget() else Modifier),
                         shape = FsShapes.Button,
                         container = container,
-                        focusedContainer = if (activeGo) FsColors.Accent else FsColors.SurfaceContainerHighest,
+                        focusedContainer = if (activeGo) FsColors.AccentFocused else FsColors.SurfaceContainerHighest,
                         focusedBorder = if (activeGo) FsColors.FocusRingOnAccent else FsColors.Accent,
                     ) {
                         when {

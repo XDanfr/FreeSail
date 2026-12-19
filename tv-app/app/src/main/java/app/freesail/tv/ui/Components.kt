@@ -307,7 +307,7 @@ fun FsButton(
         destructive -> {
             targetContainer = FsColors.DestructiveContainer
             targetContent = FsColors.OnDestructiveContainer
-            targetFocusedContainer = FsColors.Destructive
+            targetFocusedContainer = FsColors.DestructiveFocused
             targetFocusedContent = FsColors.Background
             focusedBorderColor = FsColors.FocusRingOnAccent
             weight = 600
@@ -316,7 +316,7 @@ fun FsButton(
             val isDefaultAccent = selectedAccent == FsColors.Accent
             targetContainer = if (isDefaultAccent) FsColors.PrimaryContainer else selectedAccent.copy(alpha = 0.20f)
             targetContent = if (isDefaultAccent) FsColors.OnPrimaryContainer else selectedAccent
-            targetFocusedContainer = selectedAccent
+            targetFocusedContainer = if (isDefaultAccent) FsColors.AccentFocused else selectedAccent
             targetFocusedContent = FsColors.OnAccent
             focusedBorderColor = FsColors.FocusRingOnAccent
             weight = 700
@@ -324,7 +324,7 @@ fun FsButton(
         kind == ButtonKind.Primary -> {
             targetContainer = FsColors.Accent
             targetContent = FsColors.OnAccent
-            targetFocusedContainer = FsColors.Accent
+            targetFocusedContainer = FsColors.AccentFocused
             targetFocusedContent = FsColors.OnAccent
             focusedBorderColor = FsColors.FocusRingOnAccent
             weight = 700
@@ -676,7 +676,7 @@ fun AppBannerCard(
                             .align(Alignment.TopEnd)
                             .padding(10.px)
                             .clip(FsShapes.Pill)
-                            .background(if (ok) FsColors.WorkingContainer.copy(alpha = 0.92f) else FsColors.BrokenContainer.copy(alpha = 0.92f))
+                            .background(if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer)
                             .padding(horizontal = 8.px, vertical = 4.px),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.px),

@@ -96,6 +96,7 @@ object FsColors {
     val SurfaceContainerHighest = Color(0xFF273142)
 
     val Accent = Color(0xFF3D9BFF)
+    val AccentFocused = Color(0xFF2B8AF5)
     val OnAccent = Color(0xFF04172E)
     val PrimaryContainer = Color(0xFF0F3561)
     val OnPrimaryContainer = Color(0xFFC7E2FF)
@@ -120,6 +121,7 @@ object FsColors {
     // System feedback (non-report warnings & destructive actions)
     val Warning = Color(0xFFF5A623)
     val Destructive = Color(0xFFF28B82)
+    val DestructiveFocused = Color(0xFFDC6057)
     val DestructiveContainer = Color(0xFF3E1A1D)
     val OnDestructiveContainer = Color(0xFFFFDAD6)
 
@@ -127,12 +129,12 @@ object FsColors {
     val Text = Color(0xFFE8EAED)
     val TextNav = Color(0xFFC4CAD4)
     val TextDim = Color(0xFF9AA3AE)
-    val TextFaint = Color(0xFF7C8592)
-    val RankDim = Color(0xFF5A616C)
+    val TextFaint = Color(0xFF8A93A1)
+    val RankDim = Color(0xFF68717F)
 
     // Outlines & overlays
-    val Outline = Color(0xFF475366)
-    val OutlineVariant = Color(0xFF232B38)
+    val Outline = Color(0xFF808CA0)
+    val OutlineVariant = Color(0xFF748094)
     val Track = SurfaceContainerHighest
     val Chip = Color(0xEB161C27)
     val Scrim = Color(0xCC000000)
