@@ -228,14 +228,14 @@ class FsMotionTokens {
         easing = emphasized,
     )
 
-    fun <T> screenEnter(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 180,
-        easing = emphasized,
+    fun <T> screenEnter(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 460f,
     )
 
-    fun <T> screenExit(): FiniteAnimationSpec<T> = tween(
-        durationMillis = 130,
-        easing = emphasizedAccelerate,
+    fun <T> screenExit(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.82f,
+        stiffness = 460f,
     )
 
     fun pillSpring(): FiniteAnimationSpec<Dp> = spring(
