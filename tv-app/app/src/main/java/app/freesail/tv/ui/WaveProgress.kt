@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -132,7 +133,7 @@ fun FreeSailWaveProgress(
     } else {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
             bar(Modifier.weight(1f))
-            Text(if (indeterminate) "" else "${(target * 100).toInt()}%", style = tabular(inter(14, 600, FsColors.TextNav)), maxLines = 1)
+            Text(if (indeterminate) "" else "${(target * 100).toInt()}%", style = tabular(FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav)), maxLines = 1)
         }
     }
 }

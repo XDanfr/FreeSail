@@ -98,9 +98,9 @@ fun ScreenshotViewer(urls: List<String>, start: Int, onClose: () -> Unit) {
                             )
                         }
                     }
-                    Text("${index + 1} / ${urls.size}", style = inter(14, 700))
+                    Text("${index + 1} / ${urls.size}", style = FsType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(700), color = FsColors.Text))
                 }
-                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = inter(14, color = FsColors.TextDim))
+                Text(if (urls.size > 1) t(R.string.viewer_move) else t(R.string.viewer_close), style = FsType.Small.copy(color = FsColors.TextDim))
             }
         }
     }

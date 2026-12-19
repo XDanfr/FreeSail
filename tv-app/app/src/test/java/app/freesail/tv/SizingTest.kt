@@ -64,7 +64,7 @@ class SizingTest {
         assertEquals(24f, CardShape.topStart.toPx(Size(1000f, 1000f), density), 0.001f)
         assertEquals(18f, small, 0.001f)
         assertEquals(34f, FsType.Title.fontSize.value, 0.001f)
-        assertEquals(16f * 1.5f, FsType.Body.lineHeight.value, 0.001f)
+        assertEquals(17f * 1.5f, FsType.Body.lineHeight.value, 0.001f)
     }
 
     /** One unit: no raw dp sizes in the UI code, and no sizes kept in a `val` at the top of a file or object. */
@@ -79,6 +79,35 @@ class SizingTest {
                     .map { (i, line) -> "${f.name}:${i + 1}: raw dp: ${line.trim()}" }
         }.toList()
         assertEquals("", problems.joinToString("\n"))
+    }
+
+    /** 10-foot readability floor: no UI text literal below 16 design px (12sp at Sizing.STANDARD = 0.75f). */
+    @Test fun noTextBelow12spFloor() {
+        val uiDir = File("src/main/java/app/freesail/tv/ui")
+        assertTrue("run from the app module", uiDir.isDirectory)
+        val problems = uiDir.walk().filter { it.extension == "kt" }.flatMap { f ->
+            val lines = f.readLines()
+            subFloorTextLines(lines).map { i ->
+                "${f.name}:${i + 1}: text below ${FsType.MIN_SIZE_PX}px (12sp floor): ${lines[i].trim()}"
+            }
+        }.toList()
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test fun subFloorTextCheckCatchesViolations() {
+        val lines = """
+            Text("ok", style = inter(16, 600))
+            Text("ok", style = grotesk(24))
+            Text("ok", style = FsType.Small)
+            fun Btn(sizePx: Int = 16) {}
+            Text("bad", style = inter(15, 600))
+            Text("bad", style = grotesk(14))
+            Btn(sizePx = 13)
+            fun Compact(sizePx: Int = if (compact) 14 else 16) {}
+            val bad = 12.fs
+            // inter(11) in comment is ignored
+        """.trimIndent().lines()
+        assertEquals(listOf(4, 5, 6, 7, 8), subFloorTextLines(lines))
     }
 
     @Test fun fixedSizeCheckSeesObjectsNotFunctions() {
@@ -117,6 +146,26 @@ class SizingTest {
             val m = sized.find(line) ?: return@filter false
             val indent = m.groupValues[1].length
             indent == 0 || (indent == 4 && inType)
+        }.map { it.index }
+    }
+
+    /**
+     * Indexes of lines that pass an integer literal below [FsType.MIN_SIZE_PX] (16 design px)
+     * to `inter()`, `grotesk()`, `sizePx` / `textSizePx`, or `.fs`.
+     */
+    private fun subFloorTextLines(lines: List<String>): List<Int> {
+        val fnCall = Regex("""\b(?:inter|grotesk)\s*\(\s*(\d+)\b""")
+        val fsLiteral = Regex("""\b(\d+)\.fs\b""")
+        val sizePxAssign = Regex("""\b(?:textSizePx|sizePx)\s*(?::\s*Int\s*)?=\s*((?:\([^)\n]*\)|[^\n,)])+)""")
+        val intLiteral = Regex("""\b(\d+)\b""")
+        return lines.withIndex().filter { (_, rawLine) ->
+            val line = rawLine.substringBefore("//")
+            val badFn = fnCall.findAll(line).any { it.groupValues[1].toInt() < FsType.MIN_SIZE_PX }
+            val badFs = fsLiteral.findAll(line).any { it.groupValues[1].toInt() < FsType.MIN_SIZE_PX }
+            val badSizePx = sizePxAssign.findAll(line).any { m ->
+                intLiteral.findAll(m.groupValues[1]).any { it.groupValues[1].toInt() < FsType.MIN_SIZE_PX }
+            }
+            badFn || badFs || badSizePx
         }.map { it.index }
     }
 }

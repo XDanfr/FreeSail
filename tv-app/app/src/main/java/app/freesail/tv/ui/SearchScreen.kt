@@ -301,7 +301,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
                                 tint = FsColors.Accent,
                                 modifier = Modifier.size(18.px),
                             )
-                            Text(term, style = inter(15, 600, FsColors.Text), maxLines = 1)
+                            Text(term, style = FsType.Button.copy(color = FsColors.Text), maxLines = 1)
                         }
                     }
                 }

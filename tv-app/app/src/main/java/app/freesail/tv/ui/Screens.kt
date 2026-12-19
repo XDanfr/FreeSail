@@ -73,6 +73,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -240,7 +241,7 @@ private fun CategoryFilterChip(
         ),
         scale = FilterChipDefaults.scale(focusedScale = 1.05f),
     ) {
-        Text(label, style = inter(14, if (selected) 600 else 500, Color.Unspecified), maxLines = 1)
+        Text(label, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified), maxLines = 1)
     }
 }
 
@@ -400,7 +401,10 @@ fun EnterCodeScreen(onOpenApp: (String) -> Unit) {
         }
         Text(
             message ?: t(R.string.code_length),
-            style = inter(14, if (message != null) 500 else 400, if (message != null) FsColors.Warning else FsColors.TextFaint),
+            style = FsType.Small.copy(
+                fontWeight = FontWeight(if (message != null) 500 else 400),
+                color = if (message != null) FsColors.Warning else FsColors.TextFaint,
+            ),
         )
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", GO)
         keys.chunked(3).forEachIndexed { r, rowKeys ->

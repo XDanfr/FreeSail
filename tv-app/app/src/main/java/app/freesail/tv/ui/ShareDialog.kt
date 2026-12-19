@@ -64,7 +64,7 @@ fun ShareDialog(code: String, appName: String, onClose: () -> Unit) {
             Text(appName, style = grotesk(40, 700, tracking = -0.02f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t(R.string.share_text), style = FsType.Body)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
-                Text(t(R.string.tell_code), style = inter(15, 400, FsColors.TextDim))
+                Text(t(R.string.tell_code), style = FsType.Small.copy(color = FsColors.TextDim))
                 Row(
                     Modifier.clip(FsShapes.Pill).background(FsColors.SurfaceContainerHigh).padding(horizontal = 14.px, vertical = 6.px),
                     verticalAlignment = Alignment.CenterVertically,

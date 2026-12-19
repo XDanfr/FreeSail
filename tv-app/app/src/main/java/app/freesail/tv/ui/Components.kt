@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -259,7 +260,7 @@ fun FsButton(
     compact: Boolean = false,
     selectedAccent: Color = FsColors.Accent,
     icon: ImageVector? = null,
-    sizePx: Int = if (compact) 14 else 16,
+    sizePx: Int = 16,
     padH: Int = if (compact) 18 else if (kind == ButtonKind.Primary) 28 else 24,
 ) {
     val contentPad = PaddingValues(horizontal = padH.px, vertical = if (compact) 10.px else 14.px)
@@ -449,7 +450,7 @@ fun AppIcon(url: String?, name: String, size: Dp, modifier: Modifier = Modifier,
 
 /** "♥ 4,812" with Material icon. */
 @Composable
-fun Likes(count: Int, sizePx: Int = 15) {
+fun Likes(count: Int, sizePx: Int = 16) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size((sizePx + 1).px))
         Text(formatCount(count), style = inter(sizePx, 600, FsColors.Accent))
@@ -460,7 +461,7 @@ fun workingColor(pct: Double) = if (pct >= 50) FsColors.Working else FsColors.Br
 
 /** Working/broken indicator with Material icon (green/red strictly here, SPEC §7). */
 @Composable
-fun WorkingDot(pct: Double?, sizePx: Int = 15) {
+fun WorkingDot(pct: Double?, sizePx: Int = 16) {
     if (pct == null) {
         Text(t(R.string.not_enough_reports_yet), style = inter(sizePx, 400, FsColors.TextFaint))
         return
@@ -482,24 +483,24 @@ fun WorkingDot(pct: Double?, sizePx: Int = 15) {
 @Composable
 fun WorkingChip(pct: Double?) {
     if (pct == null) {
-        Text(t(R.string.no_reports_short), style = inter(13, 500, FsColors.TextFaint))
+        Text(t(R.string.no_reports_short), style = FsType.Small.copy(fontWeight = FontWeight(500)))
         return
     }
     val ok = pct >= 50
     val c = workingColor(pct)
     val bg = if (ok) FsColors.WorkingContainer else FsColors.BrokenContainer
     Row(
-        Modifier.clip(FsShapes.Pill).background(bg).padding(horizontal = 10.px, vertical = 5.px),
+        Modifier.clip(FsShapes.Pill).background(bg).padding(horizontal = 12.px, vertical = 6.px),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.px),
+        horizontalArrangement = Arrangement.spacedBy(6.px),
     ) {
         Icon(
             if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
             contentDescription = null,
             tint = c,
-            modifier = Modifier.size(14.px),
+            modifier = Modifier.size(16.px),
         )
-        Text(t(R.string.pct_working, pct.toInt()), style = inter(13, 600, c))
+        Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = c), maxLines = 1)
     }
 }
 
@@ -513,14 +514,14 @@ fun FsStatusBadge(
     icon: ImageVector? = null,
 ) {
     Row(
-        modifier = modifier.clip(FsShapes.Pill).background(containerColor).padding(horizontal = 12.px, vertical = 6.px),
+        modifier = modifier.clip(FsShapes.Pill).background(containerColor).padding(horizontal = 14.px, vertical = 7.px),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.px),
+        horizontalArrangement = Arrangement.spacedBy(7.px),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.px))
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.px))
         }
-        Text(text = text, style = inter(13, 600, contentColor), maxLines = 1)
+        Text(text = text, style = FsType.Small.copy(fontWeight = FontWeight(600), color = contentColor), maxLines = 1)
     }
 }
 
@@ -543,7 +544,7 @@ fun SplitBar(pct: Double?, heightPx: Int, modifier: Modifier = Modifier, single:
 
 /** "# Code 40271" with Material tag icon. */
 @Composable
-fun CodeText(code: String?, sizePx: Int = 15) {
+fun CodeText(code: String?, sizePx: Int = 16) {
     if (code == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
         Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(sizePx.px))
@@ -557,13 +558,17 @@ fun AppTile(name: String, icon: String?, likes: Int, pct: Double?, modifier: Mod
     TonalSurface(onClick, modifier, shape = FsShapes.Tile) {
         Column(Modifier.padding(14.px), verticalArrangement = Arrangement.spacedBy(8.px)) {
             AppIcon(icon, name, 48.px, radius = 14.px)
-            Text(name, style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = FsType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
-                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(13.px))
-                    Text(formatCount(likes), style = inter(13, 600, FsColors.Accent))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1)
                 }
-                Text(pct?.let { "${it.toInt()}%" } ?: "–", style = inter(13, 500, pct?.let(::workingColor) ?: FsColors.TextFaint))
+                Text(
+                    pct?.let { "${it.toInt()}%" } ?: "–",
+                    style = FsType.Small.copy(fontWeight = FontWeight(500), color = pct?.let(::workingColor) ?: FsColors.TextFaint),
+                    maxLines = 1,
+                )
             }
             SplitBar(pct, 4, single = true)
         }
@@ -677,25 +682,25 @@ fun AppBannerCard(
                             .padding(10.px)
                             .clip(FsShapes.Pill)
                             .background(if (ok) FsColors.WorkingContainer.copy(alpha = 0.92f) else FsColors.BrokenContainer.copy(alpha = 0.92f))
-                            .padding(horizontal = 8.px, vertical = 4.px),
+                            .padding(horizontal = 10.px, vertical = 5.px),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.px),
+                        horizontalArrangement = Arrangement.spacedBy(5.px),
                     ) {
                         Icon(
                             if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                             contentDescription = null,
                             tint = workingColor(pct),
-                            modifier = Modifier.size(12.px),
+                            modifier = Modifier.size(15.px),
                         )
-                        Text("${pct.toInt()}%", style = inter(11, 700, workingColor(pct)))
+                        Text("${pct.toInt()}%", style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)), maxLines = 1)
                     }
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(2.px)) {
+        Column(Modifier.padding(horizontal = 4.px), verticalArrangement = Arrangement.spacedBy(4.px)) {
             Text(
                 text = name,
-                style = inter(15, 600, if (isFocused) Color.White else FsColors.Text),
+                style = FsType.CardTitle.copy(color = if (isFocused) Color.White else FsColors.Text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -706,14 +711,14 @@ fun AppBannerCard(
             ) {
                 Text(
                     text = developer.ifBlank { " " },
-                    style = inter(13, 400, FsColors.TextDim),
+                    style = FsType.Small.copy(color = FsColors.TextDim),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.px)) {
-                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(12.px))
-                    Text(formatCount(likes), style = inter(12, 600, FsColors.Accent))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.px)) {
+                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(15.px))
+                    Text(formatCount(likes), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 1)
                 }
             }
         }
@@ -758,7 +763,7 @@ fun TopBar(
     Box(
         modifier
             .fillMaxWidth()
-            .height(60.px)
+            .heightIn(min = 60.px)
             .focusProperties { downTarget?.let { down = it } },
     ) {
         FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
@@ -832,8 +837,8 @@ fun TopBar(
                     ) {
                         Text(
                             text = t(tab.label),
-                            style = inter(15, if (selected) 600 else 500, Color.Unspecified),
-                            modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
+                            style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified),
+                            modifier = Modifier.padding(horizontal = 18.px, vertical = 10.px),
                             maxLines = 1,
                         )
                     }
@@ -873,7 +878,6 @@ fun TopBar(
                 selected = codeSelected,
                 compact = true,
                 icon = Icons.Rounded.Dialpad,
-                sizePx = 14,
                 padH = 16,
             )
 
@@ -916,7 +920,6 @@ fun TopBar(
                 selected = postSelected,
                 compact = true,
                 icon = Icons.Rounded.Add,
-                sizePx = 14,
                 padH = 18,
             )
         }
@@ -986,7 +989,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                 ) {
                     Text(
                         label(option),
-                        style = inter(13, if (isSelected) 700 else 500, Color.Unspecified),
+                        style = FsType.Small.copy(fontWeight = FontWeight(if (isSelected) 700 else 500), color = Color.Unspecified),
                         modifier = Modifier.padding(horizontal = 14.px, vertical = 7.px),
                         maxLines = 1,
                     )

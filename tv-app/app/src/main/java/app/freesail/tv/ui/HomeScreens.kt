@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
@@ -437,8 +439,8 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(10.px))
-                Text(title, style = inter(15, 600), maxLines = 1)
-                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(title, style = FsType.CardTitle, maxLines = 1)
+                Text(subtitle, style = FsType.Small.copy(color = FsColors.TextDim), maxLines = 1)
             }
         }
     }
@@ -448,14 +450,14 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
 private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit) {
     TonalSurface(
         onClick = onClick,
-        modifier = Modifier.width(220.px).height(112.px),
+        modifier = Modifier.width(220.px).heightIn(min = 112.px),
         shape = FsShapes.Card,
         container = FsColors.SurfaceContainerLow,
         focusedContainer = FsColors.SurfaceContainerHigh,
         focusedScale = 1.05f,
     ) {
         Column(
-            Modifier.fillMaxSize().padding(18.px),
+            Modifier.fillMaxSize().padding(16.px),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(
@@ -465,8 +467,8 @@ private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit
                 Icon(categoryIcon(category), contentDescription = null, tint = FsColors.OnPrimaryContainer, modifier = Modifier.size(18.px))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.px)) {
-                Text(t(category.label), style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tn(R.plurals.count_apps, count), style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(t(category.label), style = FsType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tn(R.plurals.count_apps, count), style = FsType.Small.copy(color = FsColors.TextDim), maxLines = 1)
             }
         }
     }
@@ -676,7 +678,7 @@ private fun ImmersiveHeroSlide(
                             ) { count ->
                                 Text(
                                     formatCount(count),
-                                    style = inter(15, 600),
+                                    style = FsType.Button,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -932,7 +934,7 @@ private fun LeaderRowItem(
             Text(row.name, style = inter(17, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            Text(row.developerName, style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.developerName, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.px)) {
@@ -976,21 +978,21 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Column {
             Text(formatCount(f.likeCount), style = grotesk(76, tracking = -0.03f, lineHeight = 0.95f))
             Row(Modifier.padding(top = 6.px), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
+                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(16.px))
                 Spacer(Modifier.width(6.px))
-                Text(t(R.string.likes_word), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.likes_word), style = FsType.Small.copy(color = FsColors.TextDim))
                 if (period == Period.Week || period == Period.Month) {
-                    Text(" · ", style = inter(14, color = FsColors.TextDim))
-                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = inter(14, 600, FsColors.Accent))
+                    Text(" · ", style = FsType.Small.copy(color = FsColors.TextDim))
+                    Text("+${formatCount(f.periodLikes.toInt())} ${periodPhrase(period)}", style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent))
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
             val pct = f.workingPct
-            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = inter(14, color = FsColors.TextFaint))
+            if (pct == null) Text(t(R.string.not_enough_reports_yet), style = FsType.Small)
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(t(R.string.pct_working_label, pct.toInt()), style = inter(14, 600, FsColors.Working))
-                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = inter(14, 600, FsColors.Broken))
+                Text(t(R.string.pct_working_label, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Working))
+                Text(t(R.string.pct_broken_label, 100 - pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Broken))
             }
             SplitBar(pct, 8)
         }
@@ -998,7 +1000,7 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                 Icon(Icons.Rounded.Tag, contentDescription = null, tint = FsColors.TextDim, modifier = Modifier.size(16.px))
-                Text(t(R.string.short_code), style = inter(14, color = FsColors.TextDim))
+                Text(t(R.string.short_code), style = FsType.Small.copy(color = FsColors.TextDim))
             }
             Text(f.shortCode ?: "—", style = grotesk(26, tracking = 0.08f))
         }
@@ -1006,8 +1008,8 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         var sharing by rememberSaveable(f.appId) { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             val state = rememberInstallState(app?.packageName.orEmpty(), app?.latest?.versionCode ?: 0, app?.certSha256.orEmpty())
-            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), sizePx = 14, padH = 12)
-            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), sizePx = 14, padH = 12)
+            MainActionButton(app?.packageName.orEmpty(), state, onInstall, Modifier.weight(1f), padH = 12)
+            UninstallButton(app?.packageName.orEmpty(), state, Modifier.weight(1f), padH = 12)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.px)) {
             FsButton(
@@ -1016,7 +1018,6 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                 modifier = Modifier.weight(1f),
                 selected = liked,
                 icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                sizePx = 14,
                 padH = 12,
             )
             f.shortCode?.let {
@@ -1026,7 +1027,6 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.Ghost,
                     icon = Icons.Rounded.Share,
-                    sizePx = 14,
                     padH = 12,
                 )
             }

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -95,13 +96,13 @@ fun SettingsScreen() {
             }
             Text(
                 t(R.string.no_hosting),
-                style = inter(15, 400, FsColors.TextFaint, lineHeight = 1.5f),
+                style = FsType.Small,
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.px)) {
                 Text(t(R.string.open_source), style = FsType.Small)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.px)) {
                     Icon(Icons.Rounded.Code, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
-                    Text("github.com/gitzero-io/FreeSail", style = inter(15, 500, FsColors.TextNav), maxLines = 1)
+                    Text("github.com/gitzero-io/FreeSail", style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.TextNav), maxLines = 1)
                 }
             }
         }
@@ -127,7 +128,7 @@ fun SettingsScreen() {
                     FsWavyBar(Modifier.fillMaxWidth(), progress = up.progress)
                 }
                 up.message?.takeIf { u != null }?.let {
-                    Text(it, style = inter(15, 400, if (up.failed) FsColors.Destructive else FsColors.TextNav, lineHeight = 1.4f))
+                    Text(it, style = FsType.Small.copy(color = if (up.failed) FsColors.Destructive else FsColors.TextNav))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                     if (u != null) {
@@ -184,7 +185,7 @@ fun SettingsScreen() {
                         Text(t(R.string.auto_check), style = inter(16, 600))
                     },
                     supportingContent = {
-                        Text(t(R.string.upd_note), style = inter(13, 400, FsColors.TextFaint, lineHeight = 1.4f))
+                        Text(t(R.string.upd_note), style = FsType.Small)
                     },
                     trailingContent = {
                         Switch(
@@ -240,7 +241,7 @@ fun SettingsScreen() {
                             ),
                             scale = FilterChipDefaults.scale(focusedScale = 1.04f),
                         ) {
-                            Text(name, style = inter(14, if (selected) 700 else 500, Color.Unspecified))
+                            Text(name, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 700 else 500), color = Color.Unspecified))
                         }
                     }
                 }
@@ -276,7 +277,7 @@ fun SettingsScreen() {
                     val cancel = remember { FocusRequester() }
                     Text(
                         t(R.string.reset_confirm),
-                        style = inter(15, 500, FsColors.Destructive, lineHeight = 1.5f),
+                        style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.Destructive),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
                         FsButton(t(R.string.cancel), { confirmReset = false }, Modifier.focusRequester(cancel), icon = Icons.Rounded.Close)
