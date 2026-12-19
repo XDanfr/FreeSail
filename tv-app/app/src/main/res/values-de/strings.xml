@@ -258,6 +258,8 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">vor %1$s aktualisiert</string>
     <string name="trust_updated_now">gerade aktualisiert</string>
+    <string name="read_more">Mehr lesen</string>
+    <string name="trust_more_details">+%1$d mehr · Details</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s Like</item>
         <item quantity="other">%1$s Likes</item>

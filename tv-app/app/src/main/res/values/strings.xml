@@ -259,6 +259,8 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">updated %1$s ago</string>
     <string name="trust_updated_now">updated just now</string>
+    <string name="read_more">Read more</string>
+    <string name="trust_more_details">+%1$d more · Details</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s like</item>
         <item quantity="other">%1$s likes</item>

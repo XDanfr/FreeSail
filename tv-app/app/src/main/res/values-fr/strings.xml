@@ -258,6 +258,8 @@
     <string name="trust_min_android">Android %1$s+</string>
     <string name="trust_updated">mise à jour il y a %1$s</string>
     <string name="trust_updated_now">mise à jour à l\'instant</string>
+    <string name="read_more">Lire plus</string>
+    <string name="trust_more_details">+%1$d de plus · Détails</string>
     <plurals name="count_likes">
         <item quantity="one">%1$s j\'aime</item>
         <item quantity="other">%1$s j\'aime</item>
