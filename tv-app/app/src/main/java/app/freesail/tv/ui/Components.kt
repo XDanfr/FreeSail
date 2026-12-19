@@ -22,6 +22,7 @@ import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -523,7 +524,7 @@ private fun AnimatedInfoIcon(size: Dp, isFocused: Boolean, isPressed: Boolean, c
     }
 }
 
-/** Reusable FreeSail sails mark + two-tone wordmark ("Free" white, "Sail" #3D9BFF). */
+/** Reusable transparent FreeSail vector sails mark + two-tone wordmark ("Free" white, "Sail" #3D9BFF). */
 @Composable
 fun FreeSailBrandMark(
     modifier: Modifier = Modifier,
@@ -531,14 +532,23 @@ fun FreeSailBrandMark(
     iconRadius: Dp = 10.px,
     textSizePx: Int = 18,
     textWeight: Int = 600,
-    gap: Dp = 10.px,
+    gap: Dp = 8.px,
 ) {
+    val mainSail = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(FreeSailPaths.MAIN_SAIL).toPath() }
+    val accentSail = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(FreeSailPaths.ACCENT_SAIL).toPath() }
+    val jibSail = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(FreeSailPaths.JIB_SAIL).toPath() }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-        Image(
-            painter = painterResource(R.drawable.fs_sails),
-            contentDescription = null,
-            modifier = Modifier.size(iconSize).clip(RoundedCornerShape(iconRadius)).background(Color.Black),
-        )
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(iconSize)) {
+            val scale = size.minDimension / FreeSailPaths.VIEW_SIZE
+            withTransform({
+                scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+                translate(left = -FreeSailPaths.VIEW_X, top = -FreeSailPaths.VIEW_Y)
+            }) {
+                drawPath(path = mainSail, color = Color.White)
+                drawPath(path = accentSail, color = FsColors.Accent)
+                drawPath(path = jibSail, color = Color.White)
+            }
+        }
         Row {
             Text("Free", style = grotesk(textSizePx, textWeight))
             Text("Sail", style = grotesk(textSizePx, textWeight, FsColors.Accent))
@@ -906,15 +916,15 @@ fun TopBar(
     )
     val trackFill = if (overlay) FsColors.Background.copy(alpha = 0.64f) else FsColors.SurfaceContainer
     val inactiveTabFill = if (overlay) FsColors.PrimaryContainer.copy(alpha = 0.90f) else FsColors.PrimaryContainer
-    Box(
+    Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 60.px)
             .onFocusChanged { onTopBarFocusChanged(it.hasFocus) }
             .focusProperties { downTarget?.let { down = it } },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FreeSailBrandMark(Modifier.align(Alignment.CenterStart), iconSize = 36.px, textSizePx = 19)
-
         val selectedIdx = when {
             searchSelected -> 0
             current != null -> current.ordinal + 1
@@ -937,12 +947,16 @@ fun TopBar(
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .tonalCard(FsShapes.Pill, trackFill)
-                .padding(horizontal = 6.px, vertical = 5.px),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(24.px),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            FreeSailBrandMark(iconSize = 36.px, textSizePx = 19)
+            Box(
+                Modifier
+                    .tonalCard(FsShapes.Pill, trackFill)
+                    .padding(horizontal = 8.px, vertical = 6.px),
+            ) {
             TabRow(
                 selectedTabIndex = selectedIdx,
                 modifier = Modifier
@@ -957,7 +971,7 @@ fun TopBar(
                         false
                     }
                     .focusRestorer(tabRowFocus),
-                separator = { Spacer(Modifier.width(4.px)) },
+                separator = { Spacer(Modifier.width(6.px)) },
                 indicator = { tabPositions, doesTabRowHaveFocus ->
                     val indicatorIdx = when {
                         doesTabRowHaveFocus -> focusedTabIndex
@@ -994,18 +1008,18 @@ fun TopBar(
                     ),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.px, vertical = 10.px),
-                        horizontalArrangement = Arrangement.spacedBy(7.px),
+                        modifier = Modifier.padding(horizontal = 22.px, vertical = 13.px),
+                        horizontalArrangement = Arrangement.spacedBy(8.px),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             Icons.Rounded.Search,
                             contentDescription = null,
-                            modifier = Modifier.size(18.px),
+                            modifier = Modifier.size(22.px),
                         )
                         Text(
                             text = t(R.string.tab_search),
-                            style = FsType.Button.copy(fontWeight = FontWeight(if (searchSelected) 600 else 500), color = Color.Unspecified),
+                            style = FsType.Heading.copy(fontWeight = FontWeight(if (searchSelected) 600 else 500), color = Color.Unspecified),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1043,18 +1057,18 @@ fun TopBar(
                     ) {
                         Text(
                             text = t(tab.label),
-                            style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified),
-                            modifier = Modifier.padding(horizontal = 18.px, vertical = 10.px),
+                            style = FsType.Heading.copy(fontWeight = FontWeight(if (selected) 600 else 500), color = Color.Unspecified),
+                            modifier = Modifier.padding(horizontal = 24.px, vertical = 13.px),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+            }
         }
 
         Row(
-            Modifier.align(Alignment.CenterEnd),
             horizontalArrangement = Arrangement.spacedBy(10.px),
             verticalAlignment = Alignment.CenterVertically,
         ) {
