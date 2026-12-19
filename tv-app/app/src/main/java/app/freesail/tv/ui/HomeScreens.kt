@@ -6,7 +6,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -76,6 +83,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -193,8 +202,12 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     onChooseCategory: (String) -> Unit,
     onScrolledChanged: (Boolean) -> Unit = {},
+    onReady: () -> Unit = {},
 ) {
     val vm: HomeVm = viewModel()
+    LaunchedEffect(vm.loaded, vm.error) {
+        if (vm.loaded || vm.error != null) onReady()
+    }
     vm.error?.let {
         Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(it) }
         return
@@ -638,8 +651,48 @@ private fun ImmersiveHeroSlide(
                         kind = ButtonKind.Ghost,
                         icon = Icons.Rounded.Info,
                     )
+                    val likeInteraction = remember { MutableInteractionSource() }
+                    val likeFocused by likeInteraction.collectIsFocusedAsState()
+                    val likeHovered by likeInteraction.collectIsHoveredAsState()
+                    val likePressed by likeInteraction.collectIsPressedAsState()
+                    var prevLiked by remember(app.id) { mutableStateOf(liked) }
+                    val popScale = remember(app.id) { Animatable(1f) }
+                    val breakProgress = remember(app.id) { Animatable(0f) }
+
+                    LaunchedEffect(app.id, liked) {
+                        if (liked && !prevLiked) {
+                            breakProgress.snapTo(0f)
+                            popScale.snapTo(0.72f)
+                            popScale.animateTo(1.26f, FsMotion.fastEffects())
+                            popScale.animateTo(1f, FsMotion.spatial())
+                        } else if (!liked && prevLiked) {
+                            popScale.snapTo(1f)
+                            breakProgress.snapTo(0f)
+                            breakProgress.animateTo(1f, FsMotion.effects())
+                            breakProgress.snapTo(0f)
+                        }
+                        prevLiked = liked
+                    }
+
+                    val fillProgress by animateFloatAsState(
+                        targetValue = if (liked) 1f else 0f,
+                        animationSpec = FsMotion.spatial(),
+                        label = "heartFill",
+                    )
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (likePressed) 0.80f else 1f,
+                        animationSpec = FsMotion.spatial(),
+                        label = "heartPress",
+                    )
+                    val heartOutlineColor by animateColorAsState(
+                        targetValue = if (liked || likeFocused || likeHovered) FsColors.Accent else FsColors.Text,
+                        animationSpec = FsMotion.effects(),
+                        label = "heartOutlineColor",
+                    )
+
                     Surface(
                         onClick = onToggleLike,
+                        interactionSource = likeInteraction,
                         modifier = Modifier
                             .height(48.px)
                             .animateContentSize(animationSpec = FsMotion.spatial())
@@ -647,13 +700,13 @@ private fun ImmersiveHeroSlide(
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHigh,
-                            contentColor = if (liked) FsColors.Accent else FsColors.Text,
-                            focusedContainerColor = if (liked) FsColors.Accent else FsColors.Text,
-                            focusedContentColor = FsColors.Background,
+                            contentColor = if (liked) FsColors.OnPrimaryContainer else FsColors.Text,
+                            focusedContainerColor = if (liked) FsColors.PrimaryContainer else FsColors.SurfaceContainerHighest,
+                            focusedContentColor = if (liked) FsColors.OnPrimaryContainer else FsColors.Text,
                         ),
                         border = ClickableSurfaceDefaults.border(
                             border = Border.None,
-                            focusedBorder = Border(BorderStroke(FocusBorder, if (liked) FsColors.FocusRingOnAccent else FsColors.Accent), shape = CircleShape),
+                            focusedBorder = Border.None,
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     ) {
@@ -662,11 +715,82 @@ private fun ImmersiveHeroSlide(
                             horizontalArrangement = Arrangement.spacedBy(8.px),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = t(if (liked) R.string.liked else R.string.like),
-                                modifier = Modifier.size(20.px),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.px)
+                                    .graphicsLayer {
+                                        val s = popScale.value * pressScale
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.FavoriteBorder,
+                                    contentDescription = t(if (liked) R.string.liked else R.string.like),
+                                    tint = heartOutlineColor,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer {
+                                            alpha = if (breakProgress.value > 0.001f) 1f else (1f - fillProgress * 0.85f).coerceIn(0f, 1f)
+                                        },
+                                )
+                                Icon(
+                                    Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = FsColors.Accent,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer {
+                                            val hidden = breakProgress.value > 0.001f
+                                            scaleX = fillProgress
+                                            scaleY = fillProgress
+                                            alpha = if (hidden) 0f else fillProgress.coerceIn(0f, 1f)
+                                        },
+                                )
+                                if (breakProgress.value > 0.001f) {
+                                    Icon(
+                                        Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = FsColors.Accent,
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer {
+                                                val p = breakProgress.value
+                                                translationX = -size.width * 0.24f * p
+                                                translationY = size.height * 0.10f * p
+                                                rotationZ = -16f * p
+                                                val s = 1f - 0.16f * p
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - p).coerceIn(0f, 1f)
+                                            }
+                                            .drawWithContent {
+                                                clipRect(right = size.width / 2f) { this@drawWithContent.drawContent() }
+                                            },
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = FsColors.Accent,
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer {
+                                                val p = breakProgress.value
+                                                translationX = size.width * 0.24f * p
+                                                translationY = size.height * 0.10f * p
+                                                rotationZ = 16f * p
+                                                val s = 1f - 0.16f * p
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - p).coerceIn(0f, 1f)
+                                            }
+                                            .drawWithContent {
+                                                clipRect(left = size.width / 2f) { this@drawWithContent.drawContent() }
+                                            },
+                                    )
+                                }
+                            }
                             AnimatedContent(
                                 targetState = app.likeCount,
                                 transitionSpec = {

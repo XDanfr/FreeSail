@@ -2,11 +2,24 @@ package app.freesail.tv.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -268,29 +281,6 @@ fun FsButton(
     val contentPad = PaddingValues(horizontal = padH.px, vertical = if (compact) 10.px else 14.px)
     val sizedModifier = modifier.heightIn(min = if (compact) 40.px else 48.px)
 
-    if (kind == ButtonKind.Ghost && !selected && !destructive && enabled) {
-        OutlinedButton(
-            onClick = onClick,
-            modifier = sizedModifier,
-            shape = OutlinedButtonDefaults.shape(FsShapes.Button),
-            colors = OutlinedButtonDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = FsColors.TextNav,
-                focusedContainerColor = FsColors.SurfaceContainerHigh,
-                focusedContentColor = FsColors.Text,
-            ),
-            border = OutlinedButtonDefaults.border(
-                border = Border(BorderStroke(Hairline, FsColors.Outline), shape = FsShapes.Button),
-                focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Button),
-            ),
-            scale = OutlinedButtonDefaults.scale(focusedScale = 1.05f, pressedScale = 0.96f),
-            contentPadding = contentPad,
-        ) {
-            ButtonBody(text, icon, textStyle, FontWeight.Medium, compact)
-        }
-        return
-    }
-
     val targetContainer: Color
     val targetContent: Color
     val targetFocusedContainer: Color
@@ -304,7 +294,7 @@ fun FsButton(
             targetContent = FsColors.TextFaint
             targetFocusedContainer = FsColors.SurfaceContainer
             targetFocusedContent = FsColors.TextFaint
-            focusedBorderColor = FsColors.Outline
+            focusedBorderColor = Color.Transparent
             weight = 600
         }
         destructive -> {
@@ -312,7 +302,7 @@ fun FsButton(
             targetContent = FsColors.OnDestructiveContainer
             targetFocusedContainer = FsColors.Destructive
             targetFocusedContent = FsColors.Background
-            focusedBorderColor = FsColors.FocusRingOnAccent
+            focusedBorderColor = Color.Transparent
             weight = 600
         }
         selected -> {
@@ -321,35 +311,54 @@ fun FsButton(
             targetContent = if (isDefaultAccent) FsColors.OnPrimaryContainer else selectedAccent
             targetFocusedContainer = selectedAccent
             targetFocusedContent = FsColors.OnAccent
-            focusedBorderColor = FsColors.FocusRingOnAccent
+            focusedBorderColor = Color.Transparent
             weight = 700
         }
         kind == ButtonKind.Primary -> {
-            targetContainer = FsColors.Accent
-            targetContent = FsColors.OnAccent
+            targetContainer = FsColors.SurfaceContainerHigh
+            targetContent = FsColors.Text
             targetFocusedContainer = FsColors.Accent
             targetFocusedContent = FsColors.OnAccent
-            focusedBorderColor = FsColors.FocusRingOnAccent
+            focusedBorderColor = Color.Transparent
             weight = 700
+        }
+        kind == ButtonKind.Ghost -> {
+            targetContainer = FsColors.SurfaceContainer
+            targetContent = FsColors.TextNav
+            targetFocusedContainer = FsColors.Text
+            targetFocusedContent = FsColors.Background
+            focusedBorderColor = Color.Transparent
+            weight = 500
         }
         else -> {
             targetContainer = FsColors.SurfaceContainerHigh
             targetContent = FsColors.Text
-            targetFocusedContainer = FsColors.SurfaceContainerHighest
-            targetFocusedContent = FsColors.Text
-            focusedBorderColor = FsColors.Accent
+            targetFocusedContainer = FsColors.Text
+            targetFocusedContent = FsColors.Background
+            focusedBorderColor = Color.Transparent
             weight = 600
         }
     }
 
-    val container by animateColorAsState(targetContainer, FsMotion.effects(), label = "m3BtnBg")
-    val content by animateColorAsState(targetContent, FsMotion.effects(), label = "m3BtnFg")
-    val focusedContainer by animateColorAsState(targetFocusedContainer, FsMotion.effects(), label = "m3BtnFocusBg")
-    val focusedContent by animateColorAsState(targetFocusedContent, FsMotion.effects(), label = "m3BtnFocusFg")
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var clickPulse by remember { mutableIntStateOf(0) }
+
+    val container by animateColorAsState(targetContainer, FsMotion.fastEffects(), label = "m3BtnBg")
+    val content by animateColorAsState(targetContent, FsMotion.fastEffects(), label = "m3BtnFg")
+    val focusedContainer by animateColorAsState(targetFocusedContainer, FsMotion.fastEffects(), label = "m3BtnFocusBg")
+    val focusedContent by animateColorAsState(targetFocusedContent, FsMotion.fastEffects(), label = "m3BtnFocusFg")
 
     Button(
-        onClick = { if (enabled) onClick() },
+        onClick = {
+            if (enabled) {
+                clickPulse++
+                onClick()
+            }
+        },
         modifier = sizedModifier,
+        interactionSource = interactionSource,
         shape = ButtonDefaults.shape(FsShapes.Button),
         colors = ButtonDefaults.colors(
             containerColor = container,
@@ -359,12 +368,12 @@ fun FsButton(
         ),
         border = ButtonDefaults.border(
             border = Border.None,
-            focusedBorder = Border(BorderStroke(FocusBorder, focusedBorderColor), shape = FsShapes.Button),
+            focusedBorder = Border.None,
         ),
-        scale = ButtonDefaults.scale(focusedScale = if (enabled) 1.05f else 1.0f, pressedScale = 0.96f),
+        scale = ButtonDefaults.scale(focusedScale = if (enabled) 1.06f else 1.0f, pressedScale = 0.95f),
         contentPadding = contentPad,
     ) {
-        ButtonBody(text, icon, textStyle, FontWeight(weight), compact)
+        ButtonBody(text, icon, textStyle, FontWeight(weight), compact, isFocused, isPressed, clickPulse)
     }
 }
 
@@ -375,9 +384,35 @@ private fun RowScope.ButtonBody(
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
     weight: FontWeight = FontWeight.SemiBold,
     compact: Boolean = false,
+    isFocused: Boolean = false,
+    isPressed: Boolean = false,
+    clickPulse: Int = 0,
 ) {
     if (icon != null) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 17.px else 20.px))
+        val iconSize = if (compact) 17.px else 20.px
+        when (icon) {
+            Icons.Rounded.Download -> AnimatedDownloadIcon(iconSize, isPressed, clickPulse)
+            Icons.Rounded.Info -> AnimatedInfoIcon(iconSize, isFocused, isPressed, clickPulse)
+            else -> {
+                val pressScale = remember { Animatable(1f) }
+                LaunchedEffect(isPressed, clickPulse) {
+                    if (isPressed || clickPulse > 0) {
+                        pressScale.animateTo(0.84f, FsMotion.fastEffects())
+                        pressScale.animateTo(1f, FsMotion.spatial())
+                    }
+                }
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            scaleX = pressScale.value
+                            scaleY = pressScale.value
+                        },
+                )
+            }
+        }
         Spacer(Modifier.width(if (compact) 7.px else 10.px))
     }
     Text(
@@ -386,6 +421,106 @@ private fun RowScope.ButtonBody(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+/** Down arrow that pushes down into the tray and springs back up on press/click. */
+@Composable
+private fun AnimatedDownloadIcon(size: Dp, isPressed: Boolean, clickPulse: Int) {
+    val drop = remember { Animatable(0f) }
+    LaunchedEffect(isPressed) {
+        if (isPressed) drop.animateTo(1f, FsMotion.fastEffects())
+        else drop.animateTo(0f, FsMotion.spatial())
+    }
+    LaunchedEffect(clickPulse) {
+        if (clickPulse > 0) {
+            drop.animateTo(1f, FsMotion.fastEffects())
+            drop.animateTo(0f, FsMotion.spatial())
+        }
+    }
+    val tint = androidx.tv.material3.LocalContentColor.current
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.115f
+        val offsetY = drop.value * h * 0.16f
+
+        // Tray base line
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.18f, h * 0.82f),
+            end = Offset(w * 0.82f, h * 0.82f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // Arrow shaft
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.50f, h * 0.16f + offsetY),
+            end = Offset(w * 0.50f, h * 0.62f + offsetY),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // Arrow chevron
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.27f, h * 0.44f + offsetY)
+            lineTo(w * 0.50f, h * 0.66f + offsetY)
+            lineTo(w * 0.73f, h * 0.44f + offsetY)
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+/** Circle morphing into an expressive M3E 8-lobed cookie shape while the "i" stays steady. */
+@Composable
+private fun AnimatedInfoIcon(size: Dp, isFocused: Boolean, isPressed: Boolean, clickPulse: Int) {
+    val targetMorph = if (isFocused || isPressed) 1f else 0f
+    val morph by animateFloatAsState(targetMorph, FsMotion.spatial(), label = "infoMorph")
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(clickPulse) {
+        if (clickPulse > 0) {
+            spin.snapTo(0f)
+            spin.animateTo(45f, FsMotion.spatial())
+            spin.animateTo(0f, FsMotion.spatial())
+        }
+    }
+    val tint = androidx.tv.material3.LocalContentColor.current
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val baseR = w * 0.41f
+        val stroke = w * 0.105f
+
+        // Outer ring morphing smoothly between a circle (morph=0) and an 8-lobed M3E badge (morph=1)
+        val steps = 64
+        val ring = androidx.compose.ui.graphics.Path()
+        val rotRad = Math.toRadians(spin.value.toDouble())
+        for (i in 0..steps) {
+            val theta = (2.0 * PI * i) / steps
+            val lobe = 1.0 + 0.09 * morph * cos(8.0 * (theta - rotRad))
+            val r = (baseR * lobe).toFloat()
+            val x = cx + r * cos(theta).toFloat()
+            val y = cy + r * sin(theta).toFloat()
+            if (i == 0) ring.moveTo(x, y) else ring.lineTo(x, y)
+        }
+        ring.close()
+        drawPath(ring, color = tint, style = Stroke(width = stroke, join = StrokeJoin.Round))
+
+        // Stationary "i" dot and stem
+        drawCircle(color = tint, radius = stroke * 0.62f, center = Offset(cx, h * 0.30f))
+        drawLine(
+            color = tint,
+            start = Offset(cx, h * 0.47f),
+            end = Offset(cx, h * 0.72f),
+            strokeWidth = stroke * 1.05f,
+            cap = StrokeCap.Round,
+        )
+    }
 }
 
 /** Reusable FreeSail sails mark + two-tone wordmark ("Free" white, "Sail" #3D9BFF). */
