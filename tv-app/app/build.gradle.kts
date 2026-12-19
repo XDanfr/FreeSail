@@ -72,9 +72,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix = ".m3"
-        }
         release {
             signingConfig = signingConfigs.findByName("release")
             // Release builds talk to the hosted project (freesail.release.* in local.properties).
