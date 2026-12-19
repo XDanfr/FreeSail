@@ -5,6 +5,7 @@
     <string name="language">Idioma</string>
     <string name="language_system">Igual à TV</string>
     <string name="offline">Sem ligação ao FreeSail. Verifica a internet.</string>
+    <string name="offline_installed_subtitle">A mostrar apps instaladas nesta TV</string>
     <string name="install">Instalar</string>
     <string name="like">Curtir</string>
     <string name="liked">Curtido</string>

@@ -5,6 +5,7 @@
     <string name="language">Langue</string>
     <string name="language_system">Comme la TV</string>
     <string name="offline">Impossible de joindre FreeSail. Vérifiez la connexion.</string>
+    <string name="offline_installed_subtitle">Affichage des applications installées sur ce téléviseur</string>
     <string name="install">Installer</string>
     <string name="like">J\'aime</string>
     <string name="liked">Aimé</string>
