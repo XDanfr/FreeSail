@@ -16,6 +16,9 @@ data class CodeEntry(val digits: String = "") {
 }
 
 /** Design style: "4,812" up to 99,999, then "123k", "1.2M". */
+fun formatLikesLabel(count: Int, isDelta: Boolean = false): String =
+    if (isDelta && count > 0) "+${formatCount(count)}" else formatCount(count)
+
 fun formatCount(n: Int): String = when {
     n >= 1_000_000 -> String.format(Lang.locale, "%.1fM", n / 1_000_000.0)
     n >= 100_000 -> "${n / 1000}k"
