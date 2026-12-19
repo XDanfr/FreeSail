@@ -1,12 +1,12 @@
 package app.freesail.tv.util
 
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** What a screen has to show (roadmap PR 10): a skeleton, the data, or an error with Try again. */
@@ -44,7 +44,9 @@ class Loader<T>(
     private val fetch: suspend () -> T,
 ) {
     var state by mutableStateOf<LoadState<T>>(LoadState.Loading); private set
+    var isFetching by mutableStateOf(false); private set
     private var job: Job? = null
+    private var fetchToken = 0
     private var loadedAt = 0L
 
     /** The data, once loaded. */
@@ -59,6 +61,8 @@ class Loader<T>(
 
     /** [replaceOnFailure]: the data on screen answers an earlier question, so a failure takes its place. */
     private fun start(replaceOnFailure: Boolean) {
+        val token = ++fetchToken
+        isFetching = true
         job = scope.launch {
             try {
                 val v = fetch()
@@ -70,6 +74,8 @@ class Loader<T>(
             } catch (e: Throwable) {
                 ensureActive()
                 if (replaceOnFailure || state !is LoadState.Loaded) state = LoadState.Failed(describe(e))
+            } finally {
+                if (fetchToken == token) isFetching = false
             }
         }
     }

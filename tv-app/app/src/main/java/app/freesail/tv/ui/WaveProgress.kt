@@ -1,6 +1,5 @@
 package app.freesail.tv.ui
 
-import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,14 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Text
 import app.freesail.tv.R
 import app.freesail.tv.util.t
@@ -45,6 +45,13 @@ import kotlin.math.sin
 
 /** The part still to download: a flat, quiet line on FreeSail's dark UI. */
 private val WaveTrack = Color.White.copy(alpha = 0.10f)
+
+/** The download button's own see-through fill and edge, so its waves look the same on any card. */
+internal val DownloadButtonColors = app.freesail.tv.ui.components.SurfaceColors(
+    container = Color.White.copy(alpha = 0.06f),
+    focusedContainer = Color.White.copy(alpha = 0.07f),
+    border = Color.White.copy(alpha = 0.12f),
+)
 
 /** One wavelength rolls past every 2 s: an unhurried, steady pace. */
 private const val WAVE_SPEED = (2 * PI / 2.0).toFloat()
@@ -101,10 +108,7 @@ fun FreeSailWaveProgress(
     val glide = animateFloatAsState(if (gliding) 1f else 0f, tween(300), label = "glide")
 
     // People who turned animations off in Android's settings get a still wave.
-    val context = LocalContext.current
-    val motion = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-    }
+    val motion = !FsMotion.reduced
     val clock = remember { mutableFloatStateOf(0f) }   // seconds of motion so far
     LaunchedEffect(isActive, motion) {
         if (!isActive || !motion) return@LaunchedEffect
@@ -132,7 +136,7 @@ fun FreeSailWaveProgress(
     } else {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
             bar(Modifier.weight(1f))
-            Text(if (indeterminate) "" else "${(target * 100).toInt()}%", style = tabular(inter(14, 600, FsColors.TextNav)), maxLines = 1)
+            Text(if (indeterminate) "" else "${(target * 100).toInt()}%", style = tabular(FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -217,7 +221,7 @@ fun DownloadProgressButton(
             if (armed) { armed = false; onCancel() } else armed = true
         },
         modifier = modifier,
-        colors = app.freesail.tv.ui.components.buttonStyle(app.freesail.tv.ui.components.ButtonKind.Tonal).colors,
+        colors = DownloadButtonColors,
         radius = app.freesail.tv.ui.theme.FsRadius.BUTTON,
     ) {
         Column(
@@ -227,7 +231,9 @@ fun DownloadProgressButton(
         ) {
             Text(
                 if (armed) t(R.string.press_again_cancel) else text,
-                style = tabular(inter(16, 600, if (armed) FsColors.Accent else FsColors.Text)), maxLines = 1,
+                style = tabular(inter(16, 600, if (armed) FsColors.Accent else FsColors.Text)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             FreeSailWaveProgress(fraction ?: 0f, Modifier.width(200.px), isActive = isActive, indeterminate = fraction == null)
         }

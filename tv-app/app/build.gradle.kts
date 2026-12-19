@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         applicationId = if (playBuild) "com.freesail.app" else "app.freesail.tv"
-        minSdk = if (playBuild) 24 else 23 // Play automatic protection needs 24
+        minSdk = 24 // Required by Material 3 1.5.0 and Play automatic protection
         targetSdk = 37
         // -Pfreesail.versionCode=N overrides, only for testing self-updates locally.
         versionCode = (findProperty("freesail.versionCode") as String?)?.toInt() ?: 12
@@ -84,9 +84,10 @@ android {
             buildConfigField("String", "UPDATE_APK_PREFIX", if (playBuild) "\"https://updates.invalid/\"" else "\"$RELEASE_UPDATE_PREFIX\"")
             // R8: removes unused code and resources and shortens names, in the GitHub APK and the
             // Play bundle alike. Keep the mapping file of every release: docs/runbooks/release-mapping.md.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            optimization {
+                enable = true
+                keepRules { files.add(file("proguard-rules.pro")) } // on top of Android's own rules
+            }
         }
     }
     compileOptions {
@@ -105,13 +106,16 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.tv.material)
+    implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)

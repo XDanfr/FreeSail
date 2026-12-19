@@ -1,48 +1,80 @@
 package app.freesail.tv.ui
 
-import app.freesail.tv.R
+import androidx.tv.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import app.freesail.tv.util.t
 import app.freesail.tv.util.Lang
 import android.app.Application
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -55,8 +87,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Border
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.FilterChip
+import androidx.tv.material3.FilterChipDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import app.freesail.tv.BuildConfig
+import app.freesail.tv.R
 import app.freesail.tv.Services
 import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.MyReport
@@ -66,7 +104,9 @@ import app.freesail.tv.data.Version
 import app.freesail.tv.install.InstallState
 import app.freesail.tv.install.Progress
 import app.freesail.tv.install.Installed
+import app.freesail.tv.install.PackageChanges
 import app.freesail.tv.install.UnknownSources
+import app.freesail.tv.install.UserException
 import app.freesail.tv.install.installState
 import app.freesail.tv.install.listingCert
 import app.freesail.tv.util.Loader
@@ -85,14 +125,8 @@ import app.freesail.tv.util.formatSize
 import app.freesail.tv.util.galleryImages
 import app.freesail.tv.util.resolveStorageUrl
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import app.freesail.tv.ui.components.FsButton
-import app.freesail.tv.ui.components.FsLink
-import app.freesail.tv.ui.components.FsSurface
-import app.freesail.tv.ui.components.SurfaceColors
-import app.freesail.tv.ui.theme.FsRadius
-import app.freesail.tv.ui.components.ButtonKind
-import app.freesail.tv.ui.theme.FsShapes
 
 /** The app is gone (removed, hidden, or never existed): not worth a Try again. */
 private class AppUnavailable : Exception()
@@ -127,9 +161,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** The download and install run in [Services.installs], so they carry on after Back; this page just shows them. */
     val progress: Progress get() = detail?.let { Services.installs.progress(it.packageName) } ?: Progress.Idle
     var reported by mutableStateOf<String?>(null); private set
-    /** This TV's own working/broken report on the latest version, if any. */
     var mine by mutableStateOf<MyReport?>(null); private set
-    /** "Install" pressed on Home/Leaderboard: start once, as soon as the page has loaded. */
     var autoInstallHandled = false
 
     fun load(id: String) {
@@ -194,22 +226,25 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** App page, docs/designs/3-app-page.html. */
+/** App page, M3 Expressive tonal layout. */
 @Composable
 fun AppScreen(appId: String, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
-    val vm: AppVm = viewModel(key = "app-$appId")
+    val vm: AppVm = pageViewModel("app-$appId")
     LaunchedEffect(appId) { vm.load(appId) }
-    // Back from Android's installer dialog or Settings: re-check what's installed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshInstalled() }
     // The installed-app index was rebuilt (an app was installed, updated or removed).
     LaunchedEffect(Services.installed.index) { vm.refreshInstalled() }
     LaunchedEffect(vm.progress) { if (vm.progress is Progress.Failed) vm.failureShown() }
 
-    Loaded(vm.page, { AppSkeleton() }) { d -> AppPage(vm, d, autoInstall, onBack, needsSetup) }
+    val primaryFocus = remember { FocusRequester() }
+    // The skeleton's Back button has focus while the page loads; it moves on to Install.
+    Loaded(vm.page, { AppScreenLoadingSkeleton(onBack) }, contentFocus = primaryFocus) { d ->
+        AppPage(vm, d, primaryFocus, autoInstall, onBack, needsSetup)
+    }
 }
 
 @Composable
-private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
+private fun AppPage(vm: AppVm, d: AppDetail, primaryFocus: FocusRequester, autoInstall: Boolean, onBack: () -> Unit, needsSetup: () -> Unit) {
     val context = LocalContext.current
     val startInstall = { if (!UnknownSources.allowed(context)) needsSetup() else vm.install() }
 
@@ -219,89 +254,295 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
             if (vm.state == InstallState.NotInstalled || vm.state == InstallState.UpdateAvailable) startInstall()
         }
     }
-    val primaryFocus = remember { FocusRequester() }
-    // The page opens on its main button. After that InstallButtons keeps focus in place, and only if it was there.
-    LaunchedEffect(d.id) { runCatching { primaryFocus.requestFocus() } }
+    val topBarHasFocus = LocalTopBarHasFocus.current
+    LaunchedEffect(d.id) {
+        if (!topBarHasFocus.value) {
+            withFrameNanos { }
+            if (!topBarHasFocus.value) runCatching { primaryFocus.requestFocus() }
+        }
+    }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.px)) {
+    Column(Modifier.fillMaxSize().topBarDownTarget(existing = primaryFocus), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
-        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 32.px), horizontalArrangement = Arrangement.spacedBy(18.px)) {
-            Card { Screenshots(d) }
-            Card { Working(vm, d) }
-            Card { Trust(vm, d) }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.ScreenBottom), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+            Card(weight = 1.2f) { Screenshots(d) }
+            Card(weight = 1f) { Working(vm, d) }
+            Card(weight = 1.3f) { TrustCard(d, vm.state, vm.source) }
+        }
+    }
+}
+
+@Composable
+private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
+    val topBarHasFocus = LocalTopBarHasFocus.current
+    val loadingFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!topBarHasFocus.value) runCatching { loadingFocus.requestFocus() }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 324.px)
+                .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+                .padding(horizontal = 32.px, vertical = 20.px),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(FsSpacing.Md)) {
+                TonalSurface(
+                    onClick = onBack,
+                    modifier = Modifier.focusRequester(loadingFocus).topBarDownTarget(existing = loadingFocus),
+                    shape = FsShapes.Pill,
+                    container = FsColors.SurfaceContainerHigh,
+                    focusedContainer = FsColors.SurfaceContainerHighest,
+                    focusedScale = 1.03f,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.px, vertical = 7.px),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.px),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
+                        Text(t(R.string.back_link), style = FsType.Button.copy(color = FsColors.TextNav))
+                    }
+                }
+                FsSkeletonBox(Modifier.size(160.px, 16.px), FsShapes.Pill)
+                FsSkeletonBox(Modifier.size(380.px, 52.px), FsShapes.Media)
+                FsSkeletonBox(Modifier.size(460.px, 36.px), FsShapes.Media)
+                FsContainedLoadingIndicator(size = 52.px)
+                Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm)) {
+                    FsSkeletonBox(Modifier.size(150.px, 44.px), FsShapes.Button)
+                    FsSkeletonBox(Modifier.size(110.px, 44.px), FsShapes.Button)
+                    FsSkeletonBox(Modifier.size(110.px, 44.px), FsShapes.Button)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.ScreenBottom), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+            FsSkeletonBox(Modifier.weight(1.5f).fillMaxHeight(), FsShapes.Card)
+            FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
+            FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
         }
     }
 }
 
 @Composable
 private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> Unit, onInstall: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 320.px).glass(FsShapes.Large, FsColors.GlassHero, FsColors.HeroBorder)
-            .padding(horizontal = 34.px, vertical = 28.px),
+    val descriptionText = d.description.trim().ifBlank { t(R.string.no_description) }
+    val developerName = d.developerName.trim()
+    var descriptionOverflows by remember(d.id, descriptionText) { mutableStateOf(false) }
+    var readingMore by rememberSaveable(d.id) { mutableStateOf(false) }
+    val readMoreFocus = remember { FocusRequester() }
+    RestoreFocusOnClose(readingMore, readMoreFocus)
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 324.px)
+            .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
+            .padding(horizontal = 32.px, vertical = 20.px),
+        horizontalArrangement = Arrangement.spacedBy(28.px),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Big tilted icon bleeding off the top-right corner (clipped by the card). Like the
-        // design's position: absolute, it doesn't size the card: matchParentSize leaves the
-        // height to the text, so the cards below keep their room (the trust check needs it).
-        Box(Modifier.matchParentSize()) {
-            Box(
-                Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, unbounded = true)
-                    .offset(x = (34 + 50).px, y = (-28 - 60).px).rotate(-10f),
-            ) { AppIcon(d.iconUrl, d.name, 400.px, radius = 100.px) }
-        }
-        Column(Modifier.widthIn(max = 860.px), verticalArrangement = Arrangement.spacedBy(12.px)) {
-            FsLink(t(R.string.back_link), onBack, padH = 8, padV = 2)
-            val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
-            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1)
-            // Long names step down in size so they fit on one line (the hero card is only as tall as it needs to be).
-            val titlePx = when { d.name.length > 30 -> 40; d.name.length > 20 -> 48; else -> 60 }
-            Text(d.name, style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 680.px))
-            Text(
-                listOf(d.description.trim().ifBlank { t(R.string.no_description) }, d.developerName.takeIf { it.isNotBlank() }?.let { t(R.string.by_developer, it) })
-                    .filterNotNull().joinToString(" "),
-                style = inter(16, color = FsColors.TextDim, lineHeight = 1.5f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 680.px),
-            )
-            Row(Modifier.padding(top = 8.px), horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs)) {
+            TonalSurface(
+                onClick = onBack,
+                shape = FsShapes.Pill,
+                container = FsColors.SurfaceContainerHigh,
+                focusedContainer = FsColors.SurfaceContainerHighest,
+                focusedScale = 1.03f,
+            ) {
                 Row(
-                    Modifier.keepFocus(vm.state to vm.progress::class, focus),
-                    horizontalArrangement = Arrangement.spacedBy(12.px), verticalAlignment = Alignment.CenterVertically,
-                ) { InstallButtons(vm, d, focus, onInstall) }
-                FsButton("${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}", vm::toggleLike)
-                // Share needs a code (every live app has one).
-                var sharing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                    Modifier.padding(horizontal = 14.px, vertical = 7.px),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.px),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = FsColors.TextNav, modifier = Modifier.size(16.px))
+                    Text(t(R.string.back_link), style = FsType.Button.copy(color = FsColors.TextNav))
+                }
+            }
+            val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
+            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val titlePx = when {
+                d.name.length > 30 -> 36
+                d.name.length > 20 -> 44
+                else -> 52
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.px)) {
+                Text(
+                    d.name,
+                    style = grotesk(titlePx, tracking = -0.02f, lineHeight = 1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 760.px),
+                )
+                if (developerName.isNotEmpty()) {
+                    Text(
+                        t(R.string.by_developer, developerName),
+                        style = FsType.Small.copy(fontWeight = FontWeight(500), color = FsColors.TextNav),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 760.px),
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.px)) {
+                Text(
+                    descriptionText,
+                    style = FsType.Body,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result -> descriptionOverflows = result.hasVisualOverflow },
+                    modifier = Modifier.widthIn(max = 760.px),
+                )
+                if (descriptionOverflows) {
+                    TonalSurface(
+                        onClick = { readingMore = true },
+                        modifier = Modifier.focusRequester(readMoreFocus),
+                        shape = FsShapes.Pill,
+                        container = FsColors.SurfaceContainerHigh,
+                        focusedContainer = FsColors.SurfaceContainerHighest,
+                        focusedScale = 1.03f,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.px, vertical = 5.px),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.px),
+                        ) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(14.px))
+                            Text(t(R.string.read_more), style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav))
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.padding(top = FsSpacing.Xs),
+                horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InstallButtons(vm.state, vm.progress, d, focus, onInstall, vm::cancelDownload)
+                FsButton(
+                    text = "${t(if (vm.liked) R.string.liked else R.string.like)} · ${formatCount(d.likeCount)}",
+                    onClick = vm::toggleLike,
+                    selected = vm.liked,
+                    icon = if (vm.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                )
+                var sharing by rememberSaveable(d.id) { mutableStateOf(false) }
+                val shareFocus = remember { FocusRequester() }
+                RestoreFocusOnClose(sharing, shareFocus)
                 d.shortCode?.let { code ->
-                    FsButton(t(R.string.share), { sharing = true }, kind = ButtonKind.Ghost)
+                    FsButton(t(R.string.share), { sharing = true }, Modifier.focusRequester(shareFocus), kind = ButtonKind.Ghost, icon = Icons.Rounded.Share)
                     if (sharing) ShareDialog(code, d.name, onClose = { sharing = false })
                 }
-                if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = 8.px)) { CodeText(d.shortCode) }
+                if (vm.state == InstallState.NotInstalled) Box(Modifier.padding(start = FsSpacing.Xs)) { CodeText(d.shortCode) }
             }
-            // Under the buttons (the hero grows to fit), clear of the big icon: some messages,
-            // like a changed file's, take two or three lines.
+            // Under the buttons (the hero grows to fit): some messages, like a changed file's,
+            // take two or three lines.
             (vm.progress as? Progress.Failed)?.let {
-                Text(it.message, style = inter(14, 600, FsColors.Accent, lineHeight = 1.4f), maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
+                Text(it.message, style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.Accent), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.px))
             }
             if (vm.state == InstallState.SignedDifferently) {
-                Text(t(R.string.other_source), style = inter(13, color = FsColors.TextFaint))
+                Text(t(R.string.other_source), style = FsType.Small)
             }
         }
+        Box(
+            Modifier
+                .tonalCard(RoundedCornerShape(52.px), FsColors.SurfaceContainerHigh)
+                .padding(12.px),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(d.iconUrl, d.name, 196.px, radius = 44.px)
+        }
+    }
+    if (readingMore) {
+        DescriptionDialog(
+            appName = d.name,
+            iconUrl = d.iconUrl,
+            developerName = developerName,
+            description = descriptionText,
+            onClose = { readingMore = false },
+        )
     }
 }
 
 @Composable
-private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onInstall: () -> Unit) {
+private fun DescriptionDialog(
+    appName: String,
+    iconUrl: String?,
+    developerName: String,
+    description: String,
+    onClose: () -> Unit,
+) {
+    val close = remember { FocusRequester() }
+    FsDialogShell(onDismissRequest = onClose) {
+        Box(
+            Modifier
+                .tonalCard(RoundedCornerShape(40.px), FsColors.SurfaceContainerHigh)
+                .padding(10.px),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(iconUrl, appName, 140.px, radius = 32.px)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.px)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
+                Icon(Icons.Rounded.Info, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
+                Text(t(R.string.details), style = FsType.Eyebrow)
+            }
+            Text(appName, style = grotesk(36, 700, tracking = -0.02f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (developerName.isNotEmpty()) {
+                Text(t(R.string.by_developer, developerName), style = FsType.Button.copy(color = FsColors.TextNav))
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.px)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(description, style = FsType.Body)
+            }
+            FsButton(t(R.string.close), onClose, Modifier.padding(top = 6.px).focusRequester(close), icon = Icons.Rounded.Close)
+        }
+    }
+    LaunchedEffect(Unit) { delay(50); runCatching { close.requestFocus() } }
+}
+
+@Composable
+private fun RestoreFocusOnClose(open: Boolean, target: FocusRequester) {
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (wasOpen && !open) {
+            delay(50)
+            runCatching { target.requestFocus() }
+        }
+        wasOpen = open
+    }
+}
+
+/** Install, the download's progress, Open: whichever fits. When one replaces another, focus stays on the main button. */
+@Composable
+internal fun InstallButtons(
+    state: InstallState,
+    progress: Progress,
+    d: AppDetail,
+    focus: FocusRequester,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit,
+) = Row(
+    Modifier.keepFocus(Triple(state, progress::class, d.latest?.id), focus),
+    horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+    verticalAlignment = Alignment.CenterVertically,
+) {
     val context = LocalContext.current
     val v = d.latest
     val main = Modifier.focusRequester(focus)
     val size = v?.fileSize?.let { " · ${formatSize(it)}" }.orEmpty()
     val open: @Composable (Modifier) -> Unit = { m ->
         Installed.launchIntent(context, d.packageName)?.let { intent ->
-            FsButton(t(R.string.open), { context.startActivity(intent) }, m, kind = ButtonKind.Primary)
+            FsButton(t(R.string.open), { context.startActivity(intent) }, m, kind = ButtonKind.Primary, icon = Icons.AutoMirrored.Rounded.OpenInNew)
         }
     }
     when {
-        v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false)
-        (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false)
-        else -> when (val p = vm.progress) {
+        v == null -> FsButton(t(R.string.not_available), {}, main, enabled = false, icon = Icons.Rounded.Block)
+        (v.minSdk ?: 0) > Build.VERSION.SDK_INT -> FsButton(t(R.string.needs_android, androidVersionName(v.minSdk!!)), {}, main, enabled = false, icon = Icons.Rounded.Block)
+        else -> when (val p = progress) {
             // One button for both steps, so the waves can ease flat as the download completes.
             is Progress.Downloading, Progress.Installing -> DownloadProgressButton(
                 text = when {
@@ -312,118 +553,199 @@ private fun InstallButtons(vm: AppVm, d: AppDetail, focus: FocusRequester, onIns
                 fraction = if (p is Progress.Downloading) p.fraction else 1f,
                 modifier = main,
                 isActive = p is Progress.Downloading,
-                onCancel = if (p is Progress.Downloading) vm::cancelDownload else null,
+                onCancel = if (p is Progress.Downloading) onCancel else null,
             )
-            else -> when (vm.state) {
-                InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32)
-                InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, padH = 32); open(Modifier) }
+            else -> when (state) {
+                InstallState.NotInstalled -> FsButton(t(R.string.install) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.Download, padH = 26)
+                InstallState.UpdateAvailable -> { FsButton(t(R.string.update) + size, onInstall, main, kind = ButtonKind.Primary, icon = Icons.Rounded.SystemUpdate, padH = 26); open(Modifier) }
                 InstallState.UpToDate, InstallState.SignedDifferently -> open(main)
             }
         }
     }
-    if (vm.progress !is Progress.Downloading && vm.progress !is Progress.Installing) UninstallButton(d.packageName, vm.state)
+    if (progress !is Progress.Downloading && progress !is Progress.Installing) UninstallButton(d.packageName, state)
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Card(content: @Composable ColumnScope.() -> Unit) {
+private fun RowScope.Card(weight: Float = 1f, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.weight(1f).fillMaxHeight().glass(FsShapes.Card).padding(20.px),
-        verticalArrangement = Arrangement.spacedBy(12.px), content = content,
+        Modifier.weight(weight).fillMaxHeight().tonalCard(FsShapes.Card, FsColors.SurfaceContainerLow).padding(20.px),
+        verticalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+        content = content,
     )
 }
 
 @Composable
-private fun CardTitle(text: String) = Text(text, style = inter(16, 600))
+private fun CardTitle(text: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
+        Icon(icon, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
+        Text(text, style = FsType.CardTitle)
+    }
+}
 
-/**
- * Every screenshot (the cover first) in a row the remote moves through; the row
- * scrolls by itself as focus moves. OK opens the full-screen viewer.
- */
 @Composable
 private fun ColumnScope.Screenshots(d: AppDetail) {
     val shots = remember(d.id) { galleryImages(d.coverUrl, d.previewUrls) }
     var focused by remember { mutableIntStateOf(0) }
-    var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var viewing by rememberSaveable(d.id) { mutableStateOf<Int?>(null) }
+    val rowFocus = remember { FocusRequester() }
+    RestoreFocusOnClose(viewing != null, rowFocus)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(t(R.string.screenshots))
-        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = inter(13, color = FsColors.TextFaint))
+        CardTitle(t(R.string.screenshots), Icons.Rounded.PhotoLibrary)
+        if (shots.size > 1) Text(t(R.string.n_of_m, focused + 1, shots.size), style = FsType.Small)
     }
     if (shots.isEmpty()) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(FsShapes.Button).background(Color(0xFF12151B)), contentAlignment = Alignment.Center) {
-            Text(t(R.string.no_screenshots), style = inter(13, color = FsColors.TextFaint))
+        Box(Modifier.fillMaxWidth().weight(1f).clip(FsShapes.Media).background(FsColors.SurfaceContainerLowest), contentAlignment = Alignment.Center) {
+            Text(t(R.string.no_screenshots), style = FsType.Small)
         }
         return
     }
-    // Vertical padding leaves room for the focused picture to grow without being clipped.
-    // Pictures take the card's height (16:9 from there), so they fit however wide the card is.
     LazyRow(
-        Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.px),
-        contentPadding = PaddingValues(vertical = 6.px, horizontal = 4.px),
+        Modifier.fillMaxWidth().weight(1f).focusRequester(rowFocus).focusRestorer(),
+        horizontalArrangement = Arrangement.spacedBy(FsSpacing.Sm),
+        contentPadding = PaddingValues(vertical = 4.px, horizontal = 6.px),
     ) {
         itemsIndexed(shots) { i, url ->
-            FsSurface(
-                { viewing = i },
-                Modifier.fillParentMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+            TonalSurface(
+                onClick = { viewing = i },
+                modifier = Modifier
+                    .fillParentMaxHeight()
+                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                     .onFocusChanged { if (it.isFocused) focused = i },
-                colors = SurfaceColors(Color(0xFF12151B), Color(0xFF12151B), FsColors.GlassBorder),
-                // The picture fills the tile: its corners stay put and the edge goes on top of it.
-                radius = FsRadius.BUTTON, growCorners = false, focusedScale = 1.03f, edgeOnTop = true,
+                shape = FsShapes.Media,
+                container = FsColors.SurfaceContainerLowest,
+                focusedContainer = FsColors.SurfaceContainerLowest,
+                focusedScale = 1.03f,
             ) {
-                AsyncImage(resolveStorageUrl(url, BuildConfig.SUPABASE_URL), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(FsShapes.Button))
+                AsyncImage(
+                    resolveStorageUrl(url, BuildConfig.SUPABASE_URL),
+                    null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(FsShapes.Media),
+                )
             }
         }
     }
     viewing?.let { ScreenshotViewer(shots, it, onClose = { viewing = null }) }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
     val pct = d.workingPct
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        CardTitle(t(R.string.is_it_working))
-        if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = inter(14, 700, workingColor(pct)))
-        else Text(t(R.string.not_enough_reports), style = inter(13, color = FsColors.TextFaint))
+        CardTitle(t(R.string.is_it_working), Icons.Rounded.CheckCircle)
+        if (pct != null) Text(t(R.string.pct_working, pct.toInt()), style = FsType.Small.copy(fontWeight = FontWeight(700), color = workingColor(pct)))
+        else Text(t(R.string.not_enough_reports), style = FsType.Small)
     }
     SplitBar(pct, 6)
     val canReport = vm.state == InstallState.UpToDate || vm.state == InstallState.UpdateAvailable
     var noting by rememberSaveable { mutableStateOf(false) }
     val shown = vm.reports.take(if (canReport) 2 else 3)
-    if (shown.isEmpty()) Text(t(R.string.no_reports), style = inter(14, color = FsColors.TextFaint))
+    if (shown.isEmpty()) Text(t(R.string.no_reports), style = FsType.Small)
     Column(verticalArrangement = Arrangement.spacedBy(10.px)) {
         shown.forEach { r ->
             val ok = r.kind == "working"
-            Row(horizontalArrangement = Arrangement.spacedBy(10.px), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.px).clip(CircleShape).background(if (ok) FsColors.Working else FsColors.Broken))
-                Text(
-                    t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)), style = inter(14),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            Row(horizontalArrangement = Arrangement.spacedBy(8.px), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = if (ok) FsColors.Working else FsColors.Broken,
+                    modifier = Modifier.size(16.px),
                 )
-                Text(ageLabel(r.createdAt), style = inter(13, color = FsColors.TextFaint))
+                Text(
+                    t(if (ok) R.string.works_on else R.string.broken_on, r.deviceModel ?: t(R.string.a_tv)),
+                    style = FsType.Small.copy(color = FsColors.Text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(ageLabel(r.createdAt), style = FsType.Small)
             }
             r.note?.let {
                 Text(
-                    "\u201C$it\u201D", style = inter(13, 400, FsColors.TextDim, lineHeight = 1.4f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.px),
+                    "\u201C$it\u201D",
+                    style = FsType.Small.copy(color = FsColors.TextDim),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 24.px),
                 )
             }
         }
     }
     Spacer(Modifier.weight(1f))
     if (canReport) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.px), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FsSpacing.Xs), verticalAlignment = Alignment.CenterVertically) {
             val mine = vm.mine
-            FsButton((if (mine?.kind == "working") "✓ " else "") + t(R.string.it_works), { vm.report(true) }, sizePx = 13, padH = 14)
-            FsButton((if (mine?.kind == "broken") "✓ " else "") + t(R.string.its_broken), { vm.report(false) }, sizePx = 13, padH = 14)
-            if (mine != null) FsButton(if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note), { noting = true }, sizePx = 13, padH = 14)
-            vm.reported?.let { Text(it, style = inter(12, color = FsColors.TextFaint)) }
+            ReportFilterChip(
+                text = t(R.string.it_works),
+                selected = mine?.kind == "working",
+                accent = FsColors.Working,
+                containerTint = FsColors.WorkingContainer,
+                icon = Icons.Rounded.ThumbUp,
+                onClick = { vm.report(true) },
+            )
+            ReportFilterChip(
+                text = t(R.string.its_broken),
+                selected = mine?.kind == "broken",
+                accent = FsColors.Broken,
+                containerTint = FsColors.BrokenContainer,
+                icon = Icons.Rounded.ThumbDown,
+                onClick = { vm.report(false) },
+            )
+            if (mine != null) {
+                FsButton(
+                    text = if (mine.note == null) t(R.string.add_note) else t(R.string.edit_note),
+                    onClick = { noting = true },
+                    icon = Icons.Rounded.EditNote,
+                    compact = true,
+                    padH = 14,
+                )
+            }
+            vm.reported?.let { Text(it, style = FsType.Small.copy(color = FsColors.Warning)) }
         }
         val mine = vm.mine
         val v = d.latest
         if (noting && mine != null && v != null) {
             NoteDialog(d.name, v.id, mine.id, mine.note, onSaved = vm::noteSaved, onClose = { noting = false })
         }
-    } else Text(t(R.string.install_to_report), style = inter(13, color = FsColors.TextFaint))
+    } else Text(t(R.string.install_to_report), style = FsType.Small)
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ReportFilterChip(
+    text: String,
+    selected: Boolean,
+    accent: Color,
+    containerTint: Color,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(15.px)) },
+        shape = FilterChipDefaults.shape(FsShapes.Pill),
+        colors = FilterChipDefaults.colors(
+            containerColor = FsColors.SurfaceContainerHigh,
+            contentColor = FsColors.TextNav,
+            focusedContainerColor = FsColors.SurfaceContainerHighest,
+            focusedContentColor = FsColors.Text,
+            selectedContainerColor = containerTint,
+            selectedContentColor = accent,
+            focusedSelectedContainerColor = accent,
+            focusedSelectedContentColor = FsColors.OnAccent,
+        ),
+        border = FilterChipDefaults.border(
+            border = Border.None,
+            selectedBorder = Border.None,
+            focusedBorder = Border(BorderStroke(FocusBorder, FsColors.Accent), shape = FsShapes.Pill),
+            focusedSelectedBorder = Border(BorderStroke(FocusBorder, FsColors.FocusRingOnAccent), shape = FsShapes.Pill),
+        ),
+        scale = FilterChipDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Text(text, style = FsType.Button.copy(fontWeight = FontWeight(if (selected) 700 else 600), color = Color.Unspecified))
+    }
 }
 
 /**
@@ -431,57 +753,192 @@ private fun ColumnScope.Working(vm: AppVm, d: AppDetail) {
  * signer, what the app can access, where the file comes from, and the version.
  */
 @Composable
-private fun ColumnScope.Trust(vm: AppVm, d: AppDetail) {
-    CardTitle(t(R.string.trust_check))
+internal fun ColumnScope.TrustCard(d: AppDetail, state: InstallState, posted: SourceInfo?) {
     val v = d.latest
     if (v == null) {
-        Text(t(R.string.trust_scan_none), style = inter(14, color = FsColors.TextFaint))
+        CardTitle(t(R.string.trust_check), Icons.Rounded.Security)
+        Text(t(R.string.trust_scan_none), style = FsType.Small)
         return
     }
     val scan = scanLine(v.scanStatus)
-    val signer = signerLine(vm.state, d.certSha256)
-    // The middle lines fill the card and give way first, whole lines only (see FitColumn),
-    // so the version line always shows at the bottom.
-    FitColumn(Modifier.weight(1f), gap = 8.px) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.px)) {
-        TrustIcon(scan.tone, 18.px, Modifier.padding(top = 1.px))
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = trustColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
-                withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) trustColor(Tone.Warn) else FsColors.TextFaint)) { append(" · " + signer.str()) }
-            },
-            style = inter(14, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+    val signer = signerLine(state, d.certSha256)
+    val source = sourceLine(posted, d.sourceType, v.apkUrl)
+    val version = versionFooter(v)
+    var cut by remember(d.id, v.id) { mutableStateOf(false) }
+    var viewingDetails by rememberSaveable(d.id) { mutableStateOf(false) }
+    val detailsFocus = remember { FocusRequester() }
+    RestoreFocusOnClose(viewingDetails, detailsFocus)
+
+    // "Details" sits beside the title, so it takes no room from the lines below it.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 30.px),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) { CardTitle(t(R.string.trust_check), Icons.Rounded.Security) }
+        if (cut || permissionFacts(v.permissions).sensitive.size > 2) {
+            TonalSurface(
+                onClick = { viewingDetails = true },
+                modifier = Modifier.focusRequester(detailsFocus),
+                shape = FsShapes.Pill,
+                container = FsColors.SurfaceContainerHigh,
+                focusedContainer = FsColors.SurfaceContainerHighest,
+                focusedScale = 1.03f,
+            ) {
+                Text(
+                    t(R.string.details),
+                    style = FsType.Small.copy(fontWeight = FontWeight(600), color = FsColors.TextNav),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.px, vertical = 3.px),
+                )
+            }
+        }
+    }
+    TrustFacts(scan, signer, permissionText(v.permissions), source.str(), version, Modifier.weight(1f), onCut = { cut = it })
+
+    if (viewingDetails) {
+        TrustDetailsDialog(
+            appName = d.name,
+            scan = scan,
+            signer = signer,
+            permissions = fullPermissionText(v.permissions),
+            source = source.str(),
+            version = version,
+            onClose = { viewingDetails = false },
         )
     }
-    Text(permissionText(v.permissions), style = inter(13, color = FsColors.TextNav, lineHeight = 1.45f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Text(sourceLine(vm.source, d.sourceType, v.apkUrl).str(), style = inter(13, color = FsColors.TextDim, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-    Text(versionFooter(v), style = inter(13, color = FsColors.TextFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
+@Composable
+private fun TrustDetailsDialog(
+    appName: String,
+    scan: TrustLine,
+    signer: TrustLine,
+    permissions: String,
+    source: String,
+    version: String,
+    onClose: () -> Unit,
+) {
+    val close = remember { FocusRequester() }
+    FsDialogShell(onDismissRequest = onClose) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.px)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
+                Icon(Icons.Rounded.Security, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(18.px))
+                Text(t(R.string.trust_check), style = FsType.Eyebrow)
+            }
+            Text(appName, style = grotesk(36, 700, tracking = -0.02f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.px)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.px),
+            ) {
+                Text(
+                    scanAndSigner(scan, signer, FsColors.TextNav),
+                    style = inter(16, lineHeight = 1.45f),
+                )
+                Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav))
+                Text(source, style = FsType.Small.copy(color = FsColors.TextDim))
+                if (version.isNotBlank()) {
+                    Text(version, style = FsType.Small)
+                }
+            }
+            FsButton(t(R.string.close), onClose, Modifier.padding(top = 6.px).focusRequester(close), icon = Icons.Rounded.Close)
+        }
+    }
+    LaunchedEffect(Unit) { delay(50); runCatching { close.requestFocus() } }
+}
+
+/** How the trust card's lines share its height: the most lines each may take, and whether the version shows. */
+internal data class TrustLayout(val scan: Int, val permissions: Int, val source: Int, val gap: Int = 6, val version: Boolean = true)
+
 /**
- * A column that shows its children in order while they fit whole, and leaves the
- * rest out (no line cut in half when a long language or an error message above
- * leaves less room).
+ * Roomiest first. The version goes first and the spacing next, so the scan, the signer, the
+ * permissions and the source keep their full lines as long as they can ("Details" has the rest).
+ */
+internal val trustLayouts = listOf(
+    TrustLayout(2, 3, 2), TrustLayout(2, 3, 2, version = false), TrustLayout(2, 3, 2, gap = 3, version = false),
+    TrustLayout(2, 2, 2, gap = 3, version = false), TrustLayout(1, 2, 2, gap = 3, version = false),
+    TrustLayout(1, 2, 1, gap = 3, version = false), TrustLayout(1, 1, 1, gap = 3, version = false),
+)
+
+/** The first of [trustLayouts] that [fits]; the smallest if none does. */
+internal fun trustLayout(fits: (TrustLayout) -> Boolean): TrustLayout = trustLayouts.firstOrNull(fits) ?: trustLayouts.last()
+
+/**
+ * The trust check's lines. What the app can access and where its file comes from always
+ * show, shortened when the hero above leaves less room; [onCut] says whether "Details" has more.
  */
 @Composable
-private fun FitColumn(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
-        val gapPx = gap.roundToPx()
-        val loose = c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)
-        val placed = mutableListOf<Pair<androidx.compose.ui.layout.Placeable, Int>>()
-        var bottom = 0
-        for (m in measurables) {
-            val p = m.measure(loose)
-            val top = if (placed.isEmpty()) 0 else bottom + gapPx
-            if (top + p.height > c.maxHeight) break
-            placed += p to top
-            bottom = top + p.height
-        }
-        layout(c.maxWidth, if (c.hasBoundedHeight) c.maxHeight else bottom) { placed.forEach { (p, top) -> p.placeRelative(0, top) } }
+internal fun TrustFacts(
+    scan: TrustLine,
+    signer: TrustLine,
+    permissions: String,
+    source: String,
+    version: String,
+    modifier: Modifier = Modifier,
+    onCut: (Boolean) -> Unit = {},
+) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    val base = LocalTextStyle.current
+    val density = LocalDensity.current
+    val scanColor = toneColor(scan.tone)
+    val scanIcon = toneIcon(scan.tone)
+    val scanText = scanAndSigner(scan, signer, FsColors.TextFaint)
+    val width = constraints.maxWidth
+    val room = constraints.maxHeight
+    val iconSpace = with(density) { if (scanIcon != null) 21.px.roundToPx() else 0 }
+    fun lines(text: AnnotatedString, max: Int, inset: Int = 0) =
+        measurer.measure(text, base.merge(FsType.Small), TextOverflow.Ellipsis, maxLines = max, constraints = Constraints(maxWidth = (width - inset).coerceAtLeast(0)))
+    val layout = trustLayout { l ->
+        val used = lines(scanText, l.scan, iconSpace).size.height + lines(AnnotatedString(permissions), l.permissions).size.height +
+            lines(AnnotatedString(source), l.source).size.height + if (l.version) lines(AnnotatedString(version), 1).size.height else 0
+        used + with(density) { l.gap.px.roundToPx() } * (if (l.version) 3 else 2) <= room
     }
+    val isCut = !layout.version || lines(scanText, layout.scan, iconSpace).hasVisualOverflow ||
+        lines(AnnotatedString(permissions), layout.permissions).hasVisualOverflow || lines(AnnotatedString(source), layout.source).hasVisualOverflow
+    LaunchedEffect(isCut) { onCut(isCut) }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(layout.gap.px)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.px), verticalAlignment = Alignment.Top) {
+            if (scanIcon != null) {
+                Icon(scanIcon, contentDescription = null, tint = scanColor, modifier = Modifier.padding(top = 2.px).size(15.px))
+            }
+            Text(scanText, style = FsType.Small.copy(color = FsColors.Text), maxLines = layout.scan, overflow = TextOverflow.Ellipsis)
+        }
+        Text(permissions, style = FsType.Small.copy(color = FsColors.TextNav), maxLines = layout.permissions, overflow = TextOverflow.Ellipsis)
+        Text(source, style = FsType.Small.copy(color = FsColors.TextDim), maxLines = layout.source, overflow = TextOverflow.Ellipsis)
+        if (layout.version) {
+            Spacer(Modifier.weight(1f))
+            Text(version, style = FsType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The scan, then the signer: each in its warning color when it is one, the signer otherwise in [quiet]. */
+private fun scanAndSigner(scan: TrustLine, signer: TrustLine, quiet: Color) = buildAnnotatedString {
+    withStyle(SpanStyle(color = toneColor(scan.tone), fontWeight = FontWeight.Bold)) { append(scan.str()) }
+    withStyle(SpanStyle(color = if (signer.tone == Tone.Warn) FsColors.TrustWarn else quiet)) { append(" · " + signer.str()) }
+}
 
 private fun TrustLine.str(): String = t(text, *args.toTypedArray())
+
+// Dedicated trust palette (SPEC §7), keeping report Working/Broken strictly isolated.
+internal fun toneColor(tone: Tone) = when (tone) {
+    Tone.Good -> FsColors.TrustClean
+    Tone.Warn -> FsColors.TrustWarn
+    Tone.Bad -> FsColors.TrustFlagged
+    Tone.Neutral -> FsColors.TextDim
+}
+
+internal fun toneIcon(tone: Tone): ImageVector? = when (tone) {
+    Tone.Good -> Icons.Rounded.VerifiedUser
+    Tone.Warn -> Icons.Rounded.WarningAmber
+    Tone.Bad -> Icons.Rounded.GppBad
+    Tone.Neutral -> null
+}
 
 /**
  * "Uses the internet. No access to your files, microphone, camera or location.", or, when the
@@ -493,6 +950,19 @@ private fun permissionText(raw: List<String>): String {
     if (f.sensitive.isEmpty()) return (if (f.internet) t(R.string.perm_internet) + " " else "") + t(R.string.perm_no_sensitive)
     val names = joinNames(f.sensitive.map { t(it) }, { a, b -> t(R.string.list_and, a, b) }, { a, n -> t(R.string.list_more, a, n) }, max = 2)
     return t(R.string.perm_can_access, names)
+}
+
+/** Full permission summary for the Trust details dialog (lists every sensitive permission). */
+private fun fullPermissionText(raw: List<String>): String {
+    val f = permissionFacts(raw)
+    if (f.sensitive.isEmpty()) return (if (f.internet) t(R.string.perm_internet) + " " else "") + t(R.string.perm_no_sensitive)
+    val names = joinNames(
+        f.sensitive.map { t(it) },
+        { a, b -> t(R.string.list_and, a, b) },
+        { a, n -> t(R.string.list_more, a, n) },
+        max = f.sensitive.size,
+    )
+    return (if (f.internet) t(R.string.perm_internet) + " " else "") + t(R.string.perm_can_access, names)
 }
 
 /** "v29.4 · Android 5.0+ · updated 3d ago". */

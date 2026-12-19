@@ -1,9 +1,11 @@
 package app.freesail.tv.update
 
 import app.freesail.tv.R
+import app.freesail.tv.util.androidVersionName
 import app.freesail.tv.util.t
 import app.freesail.tv.install.UserException
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,7 +33,14 @@ import okhttp3.Request
  *
  * The fields are Compose state, so the top bar and Settings update by themselves.
  */
-class SelfUpdater(private val context: Context, private val http: OkHttpClient, private val pending: PendingInstalls, files: ApkFiles) {
+class SelfUpdater(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val pending: PendingInstalls,
+    files: ApkFiles,
+    /** This TV's Android version (API level); tests pass others. */
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+) {
     private val prefs = context.getSharedPreferences("freesail_update", Context.MODE_PRIVATE)
     private val installer = ApkInstaller(context, http, pending, files)
 
@@ -87,8 +96,13 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient, 
                 }
             }
             prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
-            available = UpdateRules.available(installedCode, info, BuildConfig.UPDATE_APK_PREFIX)
-            if (available == null) message = t(R.string.latest_version)
+            available = UpdateRules.available(installedCode, info, BuildConfig.UPDATE_APK_PREFIX, sdkInt)
+            val tooNew = UpdateRules.tooNew(installedCode, info, BuildConfig.UPDATE_APK_PREFIX, sdkInt)
+            message = when {
+                available != null -> null
+                tooNew != null -> needsAndroid(tooNew) // not a failure: this version keeps working
+                else -> t(R.string.latest_version)
+            }
             true
         } catch (_: Exception) {
             message = t(R.string.check_failed); failed = true
@@ -102,6 +116,10 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient, 
     suspend fun update() {
         val u = available ?: return
         if (progress != null) return
+        if (!UpdateRules.runsOn(u, sdkInt)) { // [check] never offers one like this; nothing is downloaded either way
+            available = null; message = needsAndroid(u); failed = false
+            return
+        }
         message = null; failed = false; progress = 0f
         try {
             val apk = installer.download(PendingInstalls.Kind.SELF, context.packageName, u.url, u.sha256, u.size) { progress = it ?: 0f }
@@ -122,6 +140,9 @@ class SelfUpdater(private val context: Context, private val http: OkHttpClient, 
             progress = null
         }
     }
+
+    private fun needsAndroid(u: UpdateInfo): String =
+        t(R.string.upd_needs_android, u.versionName, androidVersionName(UpdateRules.minSdkOf(u)))
 
     /** Stops the update download, if one is running. */
     fun cancel() {

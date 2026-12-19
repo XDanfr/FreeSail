@@ -20,6 +20,17 @@ class TextTest {
         assertEquals("", CodeEntry().backspace().digits)
     }
 
+    @Test fun codeEntryClear() {
+        var e = CodeEntry()
+        assertEquals("", e.clear().digits)
+        assertFalse(e.clear().canSubmit)
+        "402719".forEach { e = e.press(it) }
+        assertTrue(e.canSubmit)
+        val cleared = e.clear()
+        assertEquals("", cleared.digits)
+        assertFalse(cleared.canSubmit)
+    }
+
     @Test fun counts() {
         assertEquals("999", formatCount(999))
         assertEquals("1,500", formatCount(1500))

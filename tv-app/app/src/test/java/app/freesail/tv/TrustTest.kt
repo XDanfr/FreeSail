@@ -87,4 +87,19 @@ class TrustTest {
         assertEquals("a, b and 3 more", joinNames(listOf("a", "b", "c", "d", "e"), and, more, max = 2))
         assertEquals("a, b and c", joinNames(listOf("a", "b", "c"), and, more, max = 2))
     }
+
+    /** Each line 20 high; the version line too. */
+    private fun layoutIn(room: Int) = app.freesail.tv.ui.trustLayout { l ->
+        (l.scan + l.permissions + l.source + if (l.version) 1 else 0) * 20 + l.gap * (if (l.version) 3 else 2) <= room
+    }
+
+    @Test fun theTrustCardShortensLinesButNeverDropsPermissionsOrSource() {
+        assertEquals(app.freesail.tv.ui.TrustLayout(2, 3, 2), layoutIn(178))
+        // The version goes first, then the spacing; only then do the lines get shorter.
+        assertEquals(app.freesail.tv.ui.TrustLayout(2, 3, 2, version = false), layoutIn(152))
+        assertEquals(app.freesail.tv.ui.TrustLayout(2, 3, 2, gap = 3, version = false), layoutIn(146))
+        assertEquals(app.freesail.tv.ui.TrustLayout(1, 2, 2, gap = 3, version = false), layoutIn(106))
+        assertEquals(app.freesail.tv.ui.TrustLayout(1, 1, 1, gap = 3, version = false), layoutIn(66))
+        (0..200).map(::layoutIn).forEach { assertTrue(it.permissions >= 1 && it.source >= 1) }
+    }
 }
