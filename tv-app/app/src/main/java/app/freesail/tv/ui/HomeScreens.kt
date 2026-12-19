@@ -48,10 +48,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tag
@@ -113,6 +115,7 @@ import app.freesail.tv.data.AppDetail
 import app.freesail.tv.data.AppSummary
 import app.freesail.tv.data.LeaderRow
 import app.freesail.tv.data.Period
+import app.freesail.tv.data.repo.CatalogRepository
 import app.freesail.tv.util.Category
 import app.freesail.tv.util.Lang
 import app.freesail.tv.util.LoadState
@@ -130,6 +133,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.offset
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -148,45 +154,159 @@ internal fun likeFailed(e: Throwable) {
 
 // =============================================================== Home (Immersive Carousel + Banner Rows)
 
-class HomeVm : ViewModel() {
-    var rows by mutableStateOf<List<LeaderRow>>(emptyList()); private set
-    var featured by mutableStateOf<List<AppDetail>>(emptyList()); private set
-    var allApps by mutableStateOf<List<AppSummary>>(emptyList()); private set
-    var likedIds by mutableStateOf<Set<String>>(emptySet()); private set
-    var error by mutableStateOf<String?>(null); private set
-    var weekly by mutableStateOf(true); private set
-    var loaded by mutableStateOf(false); private set
+data class HomeData(
+    val rows: List<LeaderRow>,
+    val featured: List<AppDetail>,
+    val allApps: List<AppSummary>,
+    val weekly: Boolean,
+    val categoriesFailed: Boolean = false,
+)
 
-    init {
-        viewModelScope.launch {
-            runCatching {
-                coroutineScope {
-                    val catalogJob = async { runCatching { Services.catalog.allApps() }.getOrDefault(emptyList()) }
-                    val week = Services.catalog.leaderboard(Period.Week)
-                    weekly = week.isNotEmpty()
-                    rows = week.ifEmpty { Services.catalog.leaderboard(Period.All) }
-                    allApps = catalogJob.await()
+internal fun cachedHomeData(catalog: CatalogRepository): HomeData? {
+    val week = catalog.cachedLeaderboard(Period.Week) ?: return null
+    val weekly = week.isNotEmpty()
+    val rows = if (weekly) week else (catalog.cachedLeaderboard(Period.All) ?: return null)
+    val featured = rows.take(5).mapNotNull { catalog.cachedApp(it.appId) }
+    if (rows.isNotEmpty() && featured.isEmpty()) return null
+    return HomeData(
+        rows = rows,
+        featured = featured,
+        allApps = catalog.cachedApps().orEmpty(),
+        weekly = weekly,
+        categoriesFailed = false,
+    )
+}
+
+internal class HomeController(
+    private val scope: CoroutineScope,
+    private val catalog: CatalogRepository,
+    private val isLiked: suspend (String) -> Boolean?,
+    describe: (Throwable) -> String = { OFFLINE },
+    clock: () -> Long = System::currentTimeMillis,
+) {
+    var likedIds by mutableStateOf<Set<String>>(emptySet()); private set
+    var retryingCategories by mutableStateOf(false); private set
+    private var categoriesJob: Job? = null
+
+    val loader: Loader<HomeData> = Loader(
+        scope = scope,
+        describe = describe,
+        clock = clock,
+        cached = { cachedHomeData(catalog) },
+    ) {
+        val (rows, weekly, allApps, categoriesFailed) = coroutineScope {
+            val catalogJob = async {
+                try {
+                    Result.success(catalog.allApps())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
                 }
-                val details = coroutineScope {
-                    rows.take(5).map { r -> async { runCatching { Services.catalog.app(r.appId) }.getOrNull() } }.awaitAll().filterNotNull()
+            }
+            val week = catalog.leaderboard(Period.Week)
+            val isWeekly = week.isNotEmpty()
+            val boardRows = if (isWeekly) week else catalog.leaderboard(Period.All)
+            val allResult = catalogJob.await()
+            HomeFetchPart(
+                rows = boardRows,
+                weekly = isWeekly,
+                allApps = allResult.getOrNull() ?: catalog.cachedApps().orEmpty(),
+                categoriesFailed = allResult.isFailure,
+            )
+        }
+        val detailResults = coroutineScope {
+            rows.take(5).map { r ->
+                async {
+                    try {
+                        Result.success(catalog.app(r.appId))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
                 }
-                featured = details
-                likedIds = coroutineScope {
-                    details.map { d -> async { if (Services.account.isLiked(d.id) == true) d.id else null } }
-                        .awaitAll().filterNotNull().toSet()
-                }
-            }.onFailure { error = OFFLINE }
-            loaded = true
+            }.awaitAll()
+        }
+        val details = detailResults.mapNotNull { it.getOrNull() }
+        if (rows.isNotEmpty() && details.isEmpty()) {
+            detailResults.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        }
+        likedIds = coroutineScope {
+            details.map { d -> async { if (isLiked(d.id) == true) d.id else null } }
+                .awaitAll().filterNotNull().toSet()
+        }
+        HomeData(
+            rows = rows,
+            featured = details,
+            allApps = allApps,
+            weekly = weekly,
+            categoriesFailed = categoriesFailed,
+        )
+    }
+
+    fun load() = loader.load()
+
+    fun retry() = loader.retry()
+
+    fun refreshIfStale(maxAgeMs: Long = Loader.STALE_AFTER_MS) = loader.refreshIfStale(maxAgeMs)
+
+    fun retryCategories() {
+        if (categoriesJob?.isActive == true) return
+        retryingCategories = true
+        categoriesJob = scope.launch {
+            try {
+                val apps = catalog.allApps()
+                loader.update { it.copy(allApps = apps, categoriesFailed = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Keep hero visible and categoriesFailed = true so the user can retry again.
+            } finally {
+                retryingCategories = false
+            }
         }
     }
+
+    fun applyLikeChange(appId: String, currentlyLiked: Boolean) {
+        likedIds = if (currentlyLiked) likedIds - appId else likedIds + appId
+        val delta = if (currentlyLiked) -1 else 1
+        loader.update { data ->
+            data.copy(
+                featured = data.featured.map { if (it.id == appId) it.copy(likeCount = it.likeCount + delta) else it },
+                rows = data.rows.map {
+                    if (it.appId == appId) it.copy(likeCount = it.likeCount + delta, periodLikes = it.periodLikes + delta) else it
+                },
+            )
+        }
+    }
+
+    private data class HomeFetchPart(
+        val rows: List<LeaderRow>,
+        val weekly: Boolean,
+        val allApps: List<AppSummary>,
+        val categoriesFailed: Boolean,
+    )
+}
+
+class HomeVm : ViewModel() {
+    private val controller = HomeController(viewModelScope, Services.catalog, Services.account::isLiked)
+
+    val loader: Loader<HomeData> get() = controller.loader
+    val likedIds: Set<String> get() = controller.likedIds
+    val retryingCategories: Boolean get() = controller.retryingCategories
+
+    init {
+        controller.load()
+    }
+
+    fun retryCategories() = controller.retryCategories()
 
     fun toggleLike(appId: String) {
         val currentlyLiked = appId in likedIds
         viewModelScope.launch {
             if (toggleLike(appId, currentlyLiked)) {
-                likedIds = if (currentlyLiked) likedIds - appId else likedIds + appId
-                val delta = if (currentlyLiked) -1 else 1
-                featured = featured.map { if (it.id == appId) it.copy(likeCount = it.likeCount + delta) else it }
+                controller.applyLikeChange(appId, currentlyLiked)
             }
         }
     }
@@ -206,223 +326,274 @@ fun HomeScreen(
     onReady: () -> Unit = {},
 ) {
     val vm: HomeVm = viewModel()
-    LaunchedEffect(vm.loaded, vm.error) {
-        if (vm.loaded || vm.error != null) onReady()
+    LaunchedEffect(vm.loader.state) {
+        if (vm.loader.state !is LoadState.Loading) onReady()
     }
-    vm.error?.let {
-        Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(it) }
-        return
-    }
-    if (!vm.loaded) {
-        HomeLoadingSkeleton()
-        return
-    }
-    if (vm.featured.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(t(R.string.none_all)) }
-        return
-    }
-
-    val carouselState = rememberCarouselState()
-    val listState = rememberLazyListState()
-    val heroActionFocus = remember { FocusRequester() }
-    var carouselBoxFocused by remember { mutableStateOf(false) }
-    var carouselHasFocus by remember { mutableStateOf(false) }
-    val scrolled by remember {
-        derivedStateOf { isHomeScrolled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
-    }
-    LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
-    LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex) {
-        if (carouselBoxFocused) {
-            runCatching { heroActionFocus.requestFocus() }
+    Loaded(
+        loader = vm.loader,
+        skeleton = { HomeLoadingSkeleton() },
+    ) { data ->
+        if (data.rows.isEmpty() || data.featured.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(top = 110.px), contentAlignment = Alignment.Center) { Message(t(R.string.none_all)) }
+            return@Loaded
         }
-    }
-    LaunchedEffect(carouselHasFocus) {
-        if (carouselHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-            listState.animateScrollToItem(0)
+
+        val carouselState = rememberCarouselState()
+        val listState = rememberLazyListState()
+        val heroActionFocus = remember { FocusRequester() }
+        var carouselBoxFocused by remember { mutableStateOf(false) }
+        var carouselHasFocus by remember { mutableStateOf(false) }
+        val scrolled by remember {
+            derivedStateOf { isHomeScrolled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
         }
-    }
-    val groups = remember(vm.allApps) { byCategory(vm.allApps) { it.tags } }
-
-    val defaultSpec = LocalBringIntoViewSpec.current
-    val heroAwareSpec = remember(defaultSpec) {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (carouselHasFocus) 0f else defaultSpec.calculateScrollDistance(offset, size, containerSize)
+        LaunchedEffect(scrolled) { onScrolledChanged(scrolled) }
+        LaunchedEffect(carouselBoxFocused, carouselState.activeItemIndex) {
+            if (carouselBoxFocused) {
+                runCatching { heroActionFocus.requestFocus() }
+            }
         }
-    }
+        LaunchedEffect(carouselHasFocus) {
+            if (carouselHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                listState.animateScrollToItem(0)
+            }
+        }
+        val groups = remember(data.allApps) { byCategory(data.allApps) { it.tags } }
 
-    val carouselHeight by animateDpAsState(
-        targetValue = if (carouselHasFocus) 608.px else 418.px,
-        animationSpec = FsMotion.spatial(),
-        label = "carouselHeight",
-    )
+        val defaultSpec = LocalBringIntoViewSpec.current
+        val heroAwareSpec = remember(defaultSpec) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                    if (carouselHasFocus) 0f else defaultSpec.calculateScrollDistance(offset, size, containerSize)
+            }
+        }
 
-    CompositionLocalProvider(LocalBringIntoViewSpec provides heroAwareSpec) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(bottom = FsSpacing.ScreenBottom),
-            verticalArrangement = Arrangement.spacedBy(22.px),
-        ) {
-            item(key = "hero-carousel") {
-                Carousel(
-                    itemCount = vm.featured.size,
-                    carouselState = carouselState,
-                    autoScrollDurationMillis = 7_500L,
-                    contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
-                    contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(carouselHeight)
-                        .upToTopBar()
-                        .focusProperties {
-                            onEnter = { heroActionFocus }
-                        }
-                        .onFocusChanged {
-                            carouselBoxFocused = it.isFocused
-                            carouselHasFocus = it.hasFocus
+        val carouselHeight by animateDpAsState(
+            targetValue = if (carouselHasFocus) 608.px else 418.px,
+            animationSpec = FsMotion.spatial(),
+            label = "carouselHeight",
+        )
+
+        CompositionLocalProvider(LocalBringIntoViewSpec provides heroAwareSpec) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(bottom = FsSpacing.ScreenBottom),
+                verticalArrangement = Arrangement.spacedBy(22.px),
+            ) {
+                item(key = "hero-carousel") {
+                    Carousel(
+                        itemCount = data.featured.size,
+                        carouselState = carouselState,
+                        autoScrollDurationMillis = 7_500L,
+                        contentTransformStartToEnd = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
+                        contentTransformEndToStart = FsMotion.carouselEnter() togetherWith FsMotion.carouselExit(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(carouselHeight)
+                            .upToTopBar()
+                            .focusProperties {
+                                onEnter = { heroActionFocus }
+                            }
+                            .onFocusChanged {
+                                carouselBoxFocused = it.isFocused
+                                carouselHasFocus = it.hasFocus
+                            },
+                        carouselIndicator = {
+                            if (data.featured.size > 1) {
+                                Row(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 20.px)
+                                        .clip(FsShapes.Pill)
+                                        .background(FsColors.SurfaceContainer.copy(alpha = 0.85f))
+                                        .padding(horizontal = 14.px, vertical = 8.px),
+                                ) {
+                                    CarouselDefaults.IndicatorRow(
+                                        itemCount = data.featured.size,
+                                        activeItemIndex = carouselState.activeItemIndex,
+                                    )
+                                }
+                            }
                         },
-                carouselIndicator = {
-                    if (vm.featured.size > 1) {
+                    ) { index ->
+                        val app = data.featured[index]
+                        val row = data.rows.firstOrNull { it.appId == app.id }
+                        val isLiked = app.id in vm.likedIds
+                        ImmersiveHeroSlide(
+                            app = app,
+                            row = row,
+                            rank = index + 1,
+                            weekly = data.weekly,
+                            liked = isLiked,
+                            expanded = carouselHasFocus,
+                            actionFocus = heroActionFocus,
+                            onInstall = { onInstall(app.id) },
+                            onToggleLike = { vm.toggleLike(app.id) },
+                            onDetails = { onOpenApp(app.id) },
+                        )
+                    }
+                }
+
+                item(key = "popular-row") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
                         Row(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 20.px)
-                                .clip(FsShapes.Pill)
-                                .background(FsColors.SurfaceContainer.copy(alpha = 0.85f))
-                                .padding(horizontal = 14.px, vertical = 8.px),
+                            Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.px),
                         ) {
-                            CarouselDefaults.IndicatorRow(
-                                itemCount = vm.featured.size,
-                                activeItemIndex = carouselState.activeItemIndex,
-                            )
+                            Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
+                            Text(t(if (data.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
+                        }
+
+                        LazyRow(
+                            modifier = Modifier
+                                .focusRestorer()
+                                .focusProperties { up = heroActionFocus },
+                            contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                            horizontalArrangement = Arrangement.spacedBy(18.px),
+                        ) {
+                            items(data.rows.take(6), key = { it.appId }) { r ->
+                                AppBannerCard(
+                                    name = r.name,
+                                    developer = r.developerName,
+                                    icon = r.iconUrl,
+                                    cover = r.coverUrl,
+                                    likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
+                                    pct = r.workingPct,
+                                    modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                    onClick = { onOpenApp(r.appId) },
+                                )
+                            }
+                            item(key = "see-all-charts") {
+                                SeeAllCard(
+                                    title = t(R.string.see_all),
+                                    subtitle = t(R.string.tab_leaderboard),
+                                    onClick = onSeeAll,
+                                )
+                            }
                         }
                     }
-                },
-            ) { index ->
-                val app = vm.featured[index]
-                val row = vm.rows.firstOrNull { it.appId == app.id }
-                val isLiked = app.id in vm.likedIds
-                ImmersiveHeroSlide(
-                    app = app,
-                    row = row,
-                    rank = index + 1,
-                    weekly = vm.weekly,
-                    liked = isLiked,
-                    expanded = carouselHasFocus,
-                    actionFocus = heroActionFocus,
-                    onInstall = { onInstall(app.id) },
-                    onToggleLike = { vm.toggleLike(app.id) },
-                    onDetails = { onOpenApp(app.id) },
+                }
+
+                if (groups.isNotEmpty() || data.categoriesFailed) {
+                    item(key = "categories-row") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.px),
+                            ) {
+                                Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
+                                Text(t(R.string.tab_categories), style = FsType.Heading)
+                            }
+                            if (groups.isNotEmpty()) {
+                                LazyRow(
+                                    modifier = Modifier.focusRestorer(),
+                                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                    horizontalArrangement = Arrangement.spacedBy(16.px),
+                                ) {
+                                    items(groups, key = { it.first.name }) { (cat, apps) ->
+                                        HomeCategoryCard(cat, apps.size) { onChooseCategory(cat.name) }
+                                    }
+                                }
+                            } else {
+                                CategoriesRetryRow(
+                                    retrying = vm.retryingCategories,
+                                    onRetry = vm::retryCategories,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (data.rows.size > 6) {
+                    item(key = "more-popular-row") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.px),
+                            ) {
+                                Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
+                                Text(t(R.string.most_liked), style = FsType.Heading)
+                            }
+                            LazyRow(
+                                modifier = Modifier.focusRestorer(),
+                                contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
+                                horizontalArrangement = Arrangement.spacedBy(18.px),
+                            ) {
+                                items(data.rows.drop(6), key = { it.appId }) { r ->
+                                    AppBannerCard(
+                                        name = r.name,
+                                        developer = r.developerName,
+                                        icon = r.iconUrl,
+                                        cover = r.coverUrl,
+                                        likes = if (data.weekly) r.periodLikes.toInt() else r.likeCount,
+                                        pct = r.workingPct,
+                                        modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
+                                        onClick = { onOpenApp(r.appId) },
+                                    )
+                                }
+                                item(key = "see-all-more-charts") {
+                                    SeeAllCard(
+                                        title = t(R.string.see_all),
+                                        subtitle = t(R.string.tab_leaderboard),
+                                        onClick = onSeeAll,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoriesRetryRow(retrying: Boolean, onRetry: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FsSpacing.ScreenHorizontal)
+            .tonalCard(FsShapes.Card, FsColors.SurfaceContainer)
+            .padding(horizontal = 24.px, vertical = 18.px),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.px),
+        ) {
+            Box(
+                Modifier.size(40.px).clip(CircleShape).background(FsColors.PrimaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = FsColors.OnPrimaryContainer,
+                    modifier = Modifier.size(20.px),
                 )
             }
+            Text(
+                t(R.string.offline),
+                style = FsType.Body,
+                color = FsColors.TextNav,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-
-        item(key = "popular-row") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.px),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                    Text(t(if (vm.weekly) R.string.most_liked_week else R.string.most_liked), style = FsType.Heading)
-                }
-
-                LazyRow(
-                    modifier = Modifier
-                        .focusRestorer()
-                        .focusProperties { up = heroActionFocus },
-                    contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = FsSpacing.FocusSafePadding),
-                    horizontalArrangement = Arrangement.spacedBy(22.px),
-                ) {
-                    items(vm.rows.take(6), key = { it.appId }) { r ->
-                        AppBannerCard(
-                            name = r.name,
-                            developer = r.developerName,
-                            icon = r.iconUrl,
-                            cover = r.coverUrl,
-                            likes = if (vm.weekly) r.periodLikes.toInt() else r.likeCount,
-                            pct = r.workingPct,
-                            modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
-                            onClick = { onOpenApp(r.appId) },
-                        )
-                    }
-                    item(key = "see-all-charts") {
-                        SeeAllCard(
-                            title = t(R.string.see_all),
-                            subtitle = t(R.string.tab_leaderboard),
-                            onClick = onSeeAll,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (groups.isNotEmpty()) {
-            item(key = "categories-row") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.px),
-                    ) {
-                        Icon(Icons.Rounded.Category, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                        Text(t(R.string.tab_categories), style = FsType.Heading)
-                    }
-                    LazyRow(
-                        modifier = Modifier.focusRestorer(),
-                        contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = 10.px),
-                        horizontalArrangement = Arrangement.spacedBy(16.px),
-                    ) {
-                        items(groups, key = { it.first.name }) { (cat, apps) ->
-                            HomeCategoryCard(cat, apps.size) { onChooseCategory(cat.name) }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (vm.rows.size > 6) {
-            item(key = "more-popular-row") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.px)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = FsSpacing.ScreenHorizontal),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.px),
-                    ) {
-                        Icon(Icons.Rounded.Leaderboard, contentDescription = null, tint = FsColors.Accent, modifier = Modifier.size(22.px))
-                        Text(t(R.string.most_liked), style = FsType.Heading)
-                    }
-                    LazyRow(
-                        modifier = Modifier.focusRestorer(),
-                        contentPadding = PaddingValues(horizontal = FsSpacing.ScreenHorizontal, vertical = FsSpacing.FocusSafePadding),
-                        horizontalArrangement = Arrangement.spacedBy(22.px),
-                    ) {
-                        items(vm.rows.drop(6), key = { it.appId }) { r ->
-                            AppBannerCard(
-                                name = r.name,
-                                developer = r.developerName,
-                                icon = r.iconUrl,
-                                cover = r.coverUrl,
-                                likes = if (vm.weekly) r.periodLikes.toInt() else r.likeCount,
-                                pct = r.workingPct,
-                                modifier = Modifier.width(236.px).returnFocusTarget(r.appId),
-                                onClick = { onOpenApp(r.appId) },
-                            )
-                        }
-                        item(key = "see-all-more-charts") {
-                            SeeAllCard(
-                                title = t(R.string.see_all),
-                                subtitle = t(R.string.tab_leaderboard),
-                                onClick = onSeeAll,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        }
+        Spacer(Modifier.width(16.px))
+        FsButton(
+            text = t(R.string.try_again),
+            onClick = onRetry,
+            enabled = !retrying,
+            kind = ButtonKind.Secondary,
+            compact = true,
+            icon = Icons.Rounded.Refresh,
+        )
     }
 }
 
