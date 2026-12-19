@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -173,6 +174,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FreeSailTheme {
                 var showLaunch by rememberSaveable { mutableStateOf(!hasPlayedLaunchReveal) }
+                var homeReady by remember { mutableStateOf(false) }
                 val dismissLaunch = {
                     hasPlayedLaunchReveal = true
                     showLaunch = false
@@ -189,9 +191,9 @@ class MainActivity : ComponentActivity() {
                             false
                         },
                 ) {
-                    MainContent()
+                    MainContent(onHomeReady = { homeReady = true })
                     if (showLaunch) {
-                        LaunchOverlay(onFinished = dismissLaunch)
+                        LaunchOverlay(ready = homeReady, onFinished = dismissLaunch)
                     }
                 }
             }
@@ -206,9 +208,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun MainContent() {
+    private fun MainContent(onHomeReady: () -> Unit) {
         var welcomed by remember { mutableStateOf(Welcome.seen(this)) }
         if (!welcomed) {
+            LaunchedEffect(Unit) { onHomeReady() }
             WelcomeScreen(onDone = { welcomed = true })
             return
         }
@@ -339,6 +342,7 @@ class MainActivity : ComponentActivity() {
                                         onMyApps = { homeScrolled = false; tab = Tab.MyApps },
                                         onEnterCode = { homeScrolled = false; nav.clear(); nav.push(Route.Code) },
                                         onBrowseApps = { category = null; homeScrolled = false; tab = Tab.Apps },
+                                        onReady = onHomeReady,
                                     )
                                     Tab.Apps -> AppsScreen(
                                         onOpenApp = open,
