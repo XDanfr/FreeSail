@@ -656,7 +656,7 @@ fun FsStatusBadge(
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.px))
         }
-        Text(text = text, style = inter(13, 600, contentColor), maxLines = 1)
+        Text(text = text, style = inter(13, 600, contentColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -971,6 +971,7 @@ fun TopBar(
                             style = inter(15, if (selected) 600 else 500, Color.Unspecified),
                             modifier = Modifier.padding(horizontal = 20.px, vertical = 10.px),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1125,6 +1126,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                         style = inter(13, if (isSelected) 700 else 500, Color.Unspecified),
                         modifier = Modifier.padding(horizontal = 14.px, vertical = 7.px),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

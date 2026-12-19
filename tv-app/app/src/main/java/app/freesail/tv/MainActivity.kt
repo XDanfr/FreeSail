@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -161,13 +164,13 @@ sealed interface Route {
 
 internal data class ScreenInsets(val top: Dp, val side: Dp)
 
-internal fun screenInsets(route: Route?, activeTab: Tab): ScreenInsets {
+internal fun screenInsets(route: Route?, activeTab: Tab, topBarHeight: Dp = 60.px): ScreenInsets {
     val isItemImmersiveHome = route == null && activeTab == Tab.Home
     return if (isItemImmersiveHome) {
         ScreenInsets(top = 0.px, side = 0.px)
     } else {
         ScreenInsets(
-            top = FsSpacing.ScreenTop + 60.px + FsSpacing.TopBarGap,
+            top = FsSpacing.ScreenTop + topBarHeight + FsSpacing.TopBarGap,
             side = FsSpacing.ScreenHorizontal,
         )
     }
@@ -274,6 +277,10 @@ class MainActivity : ComponentActivity() {
             LocalScreenKey provides screenKey,
         ) {
             Box(Modifier.fillMaxSize().background(FsColors.Background)) {
+                val density = LocalDensity.current
+                val minTopBarHeight = 60.px
+                var topBarHeightPx by remember { mutableIntStateOf(0) }
+                val topBarHeight = if (topBarHeightPx > 0) with(density) { topBarHeightPx.toDp() } else minTopBarHeight
                 AnimatedContent(
                     targetState = Triple(screenKey, topEntry, tab),
                     modifier = Modifier.fillMaxSize(),
@@ -299,7 +306,7 @@ class MainActivity : ComponentActivity() {
                     contentKey = { it.first },
                     label = "mainContent",
                 ) { (itemKey, entry, activeTab) ->
-                    val insets = screenInsets(entry?.route, activeTab)
+                    val insets = screenInsets(entry?.route, activeTab, topBarHeight)
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -367,7 +374,7 @@ class MainActivity : ComponentActivity() {
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(116.px)
+                            .height(FsSpacing.ScreenTop + topBarHeight + FsSpacing.TopBarGap)
                             .alpha(scrimAlpha)
                             .background(
                                 Brush.verticalGradient(
@@ -396,6 +403,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(start = FsSpacing.ScreenHorizontal, end = FsSpacing.ScreenHorizontal, top = FsSpacing.ScreenTop)
+                        .onSizeChanged { topBarHeightPx = it.height }
                         .zIndex(2f),
                 )
             }

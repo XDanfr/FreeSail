@@ -203,8 +203,9 @@ class FsSpacingTokens {
     val lg: Dp get() = 24.px
     val xl: Dp get() = 32.px
     val xxl: Dp get() = 48.px
-    val screenHorizontal: Dp get() = 56.px
-    val screenTop: Dp get() = 32.px
+    val screenHorizontal: Dp get() = 64.px
+    val screenTop: Dp get() = 36.px
+    val screenBottom: Dp get() = 36.px
     val topBarGap: Dp get() = 24.px
     val focusSafePadding: Dp get() = 8.px
 }
@@ -217,8 +218,9 @@ object FsSpacing {
     val Lg: Dp get() = 24.px
     val Xl: Dp get() = 32.px
     val Xxl: Dp get() = 48.px
-    val ScreenHorizontal: Dp get() = 56.px
-    val ScreenTop: Dp get() = 32.px
+    val ScreenHorizontal: Dp get() = 64.px
+    val ScreenTop: Dp get() = 36.px
+    val ScreenBottom: Dp get() = 36.px
     val TopBarGap: Dp get() = 24.px
     val FocusSafePadding: Dp get() = 8.px
 }

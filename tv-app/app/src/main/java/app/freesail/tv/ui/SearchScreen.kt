@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -141,7 +142,7 @@ fun SearchScreen(onOpenApp: (String) -> Unit, onCategory: (Category) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.px),
             ) {
                 // Unlike LoadFailed, Try again doesn't take focus: the person may still be typing.
-                Text(s.message, style = FsType.Body, maxLines = 3)
+                Text(s.message, style = FsType.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 FsButton(t(R.string.try_again), m::retry, kind = ButtonKind.Primary)
             }
             is SearchState.Results -> Results(s, onOpenApp, onEnd = m::loadMore)
@@ -196,7 +197,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
     val active = pillFocused || editing
     val shape = RoundedCornerShape(50)
     Row(
-        modifier.height(56.px).glass(shape, if (active) FsColors.GlassFocused else FsColors.Control)
+        modifier.heightIn(min = 56.px).glass(shape, if (active) FsColors.GlassFocused else FsColors.Control)
             .border(FocusBorder, if (active) FsColors.Accent else Color.Transparent, shape)
             .onPreviewKeyEvent { e ->
                 // OK on the pill starts typing (key-up, so the press doesn't reach the keyboard).
@@ -301,7 +302,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
                                 tint = FsColors.Accent,
                                 modifier = Modifier.size(18.px),
                             )
-                            Text(term, style = inter(15, 600, FsColors.Text), maxLines = 1)
+                            Text(term, style = inter(15, 600, FsColors.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -316,7 +317,7 @@ private fun Suggestions(onTerm: (String) -> Unit, onCategory: (Category) -> Unit
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.focusRestorer(),
-                contentPadding = PaddingValues(horizontal = 4.px, vertical = 6.px),
+                contentPadding = PaddingValues(start = 4.px, top = 6.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
                 horizontalArrangement = Arrangement.spacedBy(16.px),
                 verticalArrangement = Arrangement.spacedBy(16.px),
             ) {
@@ -366,7 +367,7 @@ private fun Results(s: SearchState.Results, onOpenApp: (String) -> Unit, onEnd: 
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last -> if (last >= s.apps.size - 6) onEnd() }
     }
-    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(vertical = 16.px),
+    LazyVerticalGrid(GridCells.Fixed(6), state = grid, contentPadding = PaddingValues(top = 16.px, bottom = FsSpacing.ScreenBottom),
         horizontalArrangement = Arrangement.spacedBy(27.px), verticalArrangement = Arrangement.spacedBy(27.px)) {
         items(s.apps, key = { it.id }) { a -> AppTile(a.name, a.iconUrl, a.likeCount, a.workingPct, Modifier.returnFocusTarget(a.id)) { onOpenApp(a.id) } }
     }

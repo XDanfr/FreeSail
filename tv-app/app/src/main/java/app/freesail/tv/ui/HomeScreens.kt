@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -257,7 +258,7 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(bottom = FsSpacing.Xl),
+            contentPadding = PaddingValues(bottom = FsSpacing.ScreenBottom),
             verticalArrangement = Arrangement.spacedBy(22.px),
         ) {
             item(key = "hero-carousel") {
@@ -450,8 +451,8 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(10.px))
-                Text(title, style = inter(15, 600), maxLines = 1)
-                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(title, style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = inter(12, 400, FsColors.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -461,14 +462,14 @@ private fun SeeAllCard(title: String, subtitle: String, onClick: () -> Unit) {
 private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit) {
     TonalSurface(
         onClick = onClick,
-        modifier = Modifier.width(220.px).height(112.px),
+        modifier = Modifier.width(220.px).heightIn(min = 112.px),
         shape = FsShapes.Card,
         container = FsColors.SurfaceContainerLow,
         focusedContainer = FsColors.SurfaceContainerHigh,
         focusedScale = 1.05f,
     ) {
         Column(
-            Modifier.fillMaxSize().padding(18.px),
+            Modifier.fillMaxWidth().heightIn(min = 112.px).padding(18.px),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(
@@ -479,7 +480,7 @@ private fun HomeCategoryCard(category: Category, count: Int, onClick: () -> Unit
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.px)) {
                 Text(t(category.label), style = inter(15, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tn(R.plurals.count_apps, count), style = inter(12, 400, FsColors.TextDim), maxLines = 1)
+                Text(tn(R.plurals.count_apps, count), style = inter(12, 400, FsColors.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -820,6 +821,7 @@ private fun ImmersiveHeroSlide(
                                     formatCount(count),
                                     style = inter(15, 600),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     softWrap = false,
                                 )
                             }
@@ -994,7 +996,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
             {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.px)) {
                     FsLoadingList(6, 76.px, Modifier.weight(1f))
-                    FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.Lg), FsShapes.Hero)
+                    FsSkeletonBox(Modifier.width(380.px).fillMaxHeight().padding(bottom = FsSpacing.ScreenBottom), FsShapes.Hero)
                 }
             },
         ) { rows ->
@@ -1003,7 +1005,7 @@ fun LeaderboardScreen(onOpenApp: (String) -> Unit, onInstall: (String) -> Unit) 
                 LazyColumn(
                     Modifier.weight(1f).focusRestorer().topBarDownTarget(),
                     verticalArrangement = Arrangement.spacedBy(FsSpacing.Xs),
-                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.Lg),
+                    contentPadding = PaddingValues(start = 4.px, top = 4.px, end = 4.px, bottom = FsSpacing.ScreenBottom),
                 ) {
                     items(rows, key = { it.appId }) { row ->
                         LeaderRowItem(
@@ -1102,7 +1104,7 @@ private fun LeaderPanel(f: LeaderRow, app: AppSummary?, period: Period, liked: B
         Modifier
             .width(380.px)
             .fillMaxHeight()
-            .padding(bottom = FsSpacing.Lg)
+            .padding(bottom = FsSpacing.ScreenBottom)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(26.px),
         verticalArrangement = Arrangement.spacedBy(FsSpacing.Md),

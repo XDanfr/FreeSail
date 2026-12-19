@@ -249,7 +249,7 @@ private fun AppPage(vm: AppVm, d: AppDetail, autoInstall: Boolean, onBack: () ->
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.px)) {
         Hero(vm, d, primaryFocus, onBack, startInstall)
-        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.ScreenBottom), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             Card { Screenshots(d) }
             Card { Working(vm, d) }
             Card { Trust(vm, d) }
@@ -298,7 +298,7 @@ private fun AppScreenLoadingSkeleton(onBack: () -> Unit) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(18.px)) {
+        Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = FsSpacing.ScreenBottom), horizontalArrangement = Arrangement.spacedBy(18.px)) {
             FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
             FsSkeletonBox(Modifier.weight(1f).fillMaxHeight(), FsShapes.Card)
         }
@@ -310,7 +310,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
     Box(
         Modifier
             .fillMaxWidth()
-            .height(324.px)
+            .heightIn(min = 324.px)
             .tonalCard(FsShapes.Hero, FsColors.SurfaceContainer)
             .padding(horizontal = 32.px, vertical = 20.px),
     ) {
@@ -341,7 +341,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
                 }
             }
             val eyebrow = listOfNotNull(d.modifiedOf?.let { t(R.string.modified_version, it.name) }) + d.tags.take(2)
-            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1)
+            if (eyebrow.isNotEmpty()) Text(eyebrow.joinToString(" · ").uppercase(Lang.locale), style = FsType.Eyebrow, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val titlePx = when {
                 d.name.length > 30 -> 36
                 d.name.length > 20 -> 44
@@ -384,7 +384,7 @@ private fun Hero(vm: AppVm, d: AppDetail, focus: FocusRequester, onBack: () -> U
             // Under the buttons (the hero grows to fit), clear of the big icon: some messages,
             // like a changed file's, take two or three lines.
             (vm.progress as? Progress.Failed)?.let {
-                Text(it.message, style = inter(14, 600, FsColors.Warning, lineHeight = 1.4f), maxLines = 3, modifier = Modifier.widthIn(max = 680.px))
+                Text(it.message, style = inter(14, 600, FsColors.Warning, lineHeight = 1.4f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 680.px))
             }
             val prog = vm.progress
             if (prog is Progress.Downloading || prog is Progress.Installing) {

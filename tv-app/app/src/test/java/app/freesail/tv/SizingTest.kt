@@ -2,6 +2,8 @@ package app.freesail.tv
 
 import app.freesail.tv.ui.CardShape
 import app.freesail.tv.ui.FocusBorder
+import app.freesail.tv.ui.FsSpacing
+import app.freesail.tv.ui.FsSpacingTokens
 import app.freesail.tv.ui.FsType
 import app.freesail.tv.ui.Hairline
 import app.freesail.tv.ui.Sizing
@@ -133,6 +135,149 @@ class SizingTest {
             }
         """.trimIndent().lines()
         assertEquals(listOf(0, 3, 11), fixedSizeLines(lines))
+    }
+
+    @Test fun overscanSpacingMeetsTvSafeAreas() {
+        Sizing.update(960, 540)
+        val tokens = FsSpacingTokens()
+        assertEquals(48.dp, FsSpacing.ScreenHorizontal)
+        assertEquals(27.dp, FsSpacing.ScreenTop)
+        assertEquals(27.dp, FsSpacing.ScreenBottom)
+        assertEquals(48.dp, tokens.screenHorizontal)
+        assertEquals(27.dp, tokens.screenTop)
+        assertEquals(27.dp, tokens.screenBottom)
+
+        Sizing.update(1280, 720)
+        assertEquals(64.dp, FsSpacing.ScreenHorizontal)
+        assertEquals(36.dp, FsSpacing.ScreenTop)
+        assertEquals(36.dp, FsSpacing.ScreenBottom)
+    }
+
+    /** Every UI Text(...) call that caps lines with maxLines must also specify TextOverflow. */
+    @Test fun maxLinesAlwaysSetsTextOverflow() {
+        val uiDir = File("src/main/java/app/freesail/tv/ui")
+        assertTrue("run from the app module", uiDir.isDirectory)
+        val problems = uiDir.walk().filter { it.extension == "kt" }.flatMap { f ->
+            bareMaxLinesCallLines(f.readText()).map { line -> "${f.name}:$line: maxLines without TextOverflow" }
+        }.toList()
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    @Test fun bareMaxLinesCheckCatchesMissingOverflow() {
+        val sample = """
+            @Composable
+            fun Demo() {
+                Text("ok", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("bad", style = inter(14), maxLines = 2)
+                Text(
+                    text = t(R.string.app_name),
+                    maxLines = 1,
+                )
+                Text(
+                    text = t(R.string.app_name),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        """.trimIndent()
+        assertEquals(listOf(4, 5), bareMaxLinesCallLines(sample))
+    }
+
+    /** Text-bearing containers must use minimum heights so text expands cleanly at 1.3x font scale. */
+    @Test fun textContainersUseMinimumHeight() {
+        val src = File("src/main/java/app/freesail/tv")
+        assertTrue("run from the app module", src.isDirectory)
+        val problems = mutableListOf<String>()
+
+        fun checkContainer(relPath: String, fnSignature: String, required: List<String>, forbidden: List<String>) {
+            val file = File(src, relPath)
+            assertTrue("missing $relPath", file.isFile)
+            val body = extractFunctionBody(file.readText(), fnSignature)
+            assertTrue("missing $fnSignature in $relPath", body != null)
+            for (token in required) {
+                if (token !in body!!) problems += "$relPath ($fnSignature): missing $token"
+            }
+            for (token in forbidden) {
+                if (token in body!!) problems += "$relPath ($fnSignature): forbidden fixed size $token"
+            }
+        }
+
+        checkContainer("ui/Components.kt", "fun TopBar(", listOf(".heightIn(min = 60.px)"), listOf(".height(60.px)"))
+        checkContainer("ui/AppScreen.kt", "fun Hero(", listOf(".heightIn(min = 324.px)"), listOf(".height(324.px)"))
+        checkContainer(
+            "ui/HomeScreens.kt",
+            "fun HomeCategoryCard(",
+            listOf(".heightIn(min = 112.px)", ".fillMaxWidth()"),
+            listOf(".height(112.px)", "fillMaxSize()"),
+        )
+        checkContainer("ui/SearchScreen.kt", "fun SearchField(", listOf(".heightIn(min = 56.px)"), listOf(".height(56.px)"))
+        checkContainer("ui/Screens.kt", "fun EnterCodeScreen(", listOf(".heightIn(min = 62.px)"), listOf(".size(104.px, 62.px)"))
+
+        val mainActivity = File(src, "MainActivity.kt").readText()
+        if ("FsSpacing.ScreenTop + 60.px" in mainActivity) {
+            problems += "MainActivity.kt: hardcoded 60.px TopBar offset"
+        }
+
+        assertEquals("", problems.joinToString("\n"))
+    }
+
+    /**
+     * 1-based line numbers of `Text(...)` calls that set `maxLines` without mentioning `TextOverflow`.
+     */
+    private fun bareMaxLinesCallLines(source: String): List<Int> {
+        val textCall = Regex("""\bText\s*\(""")
+        val maxLinesProp = Regex("""\bmaxLines\s*=""")
+        val results = mutableListOf<Int>()
+        for (match in textCall.findAll(source)) {
+            val openIdx = source.indexOf('(', match.range.first)
+            if (openIdx < 0) continue
+            val closeIdx = findMatchingDelimiter(source, openIdx, '(', ')') ?: continue
+            val args = source.substring(openIdx + 1, closeIdx)
+            if (maxLinesProp.containsMatchIn(args) && "TextOverflow" !in args) {
+                val lineNumber = source.substring(0, match.range.first).count { it == '\n' } + 1
+                results += lineNumber
+            }
+        }
+        return results
+    }
+
+    private fun extractFunctionBody(source: String, fnSignature: String): String? {
+        val start = source.indexOf(fnSignature)
+        if (start < 0) return null
+        val paramsOpen = source.indexOf('(', start)
+        if (paramsOpen < 0) return null
+        val paramsClose = findMatchingDelimiter(source, paramsOpen, '(', ')') ?: return null
+        val bodyOpen = source.indexOf('{', paramsClose)
+        if (bodyOpen < 0) return null
+        val bodyClose = findMatchingDelimiter(source, bodyOpen, '{', '}') ?: return null
+        return source.substring(bodyOpen, bodyClose + 1)
+    }
+
+    private fun findMatchingDelimiter(source: String, openIndex: Int, open: Char, close: Char): Int? {
+        var depth = 0
+        var i = openIndex
+        var inString = false
+        var inLineComment = false
+        var inBlockComment = false
+        while (i < source.length) {
+            val c = source[i]
+            val next = source.getOrNull(i + 1)
+            when {
+                inLineComment -> if (c == '\n') inLineComment = false
+                inBlockComment -> if (c == '*' && next == '/') { inBlockComment = false; i++ }
+                inString -> if (c == '\\') i++ else if (c == '"') inString = false
+                c == '/' && next == '/' -> { inLineComment = true; i++ }
+                c == '/' && next == '*' -> { inBlockComment = true; i++ }
+                c == '"' -> inString = true
+                c == open -> depth++
+                c == close -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return null
     }
 
     /**
